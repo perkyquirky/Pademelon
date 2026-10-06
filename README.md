@@ -6,6 +6,8 @@ I am developing Pademelon to enhance the functionality of Truenas Scales libvirt
 
 As someone who just wants to run no more than 5 VM's I like the simplicity of just using what is there, rather than virtualising Truenas in something like Proxmox. But that doesn't mean the Truenas virtualisation experience needs to be bad, especially when we can take advantage of QEMU guest agents.
 
+![Pademelon](https://github.com/perkyquirky/Pademelon/blob/main/images/Screenshot.png?raw=true)
+
 ## What is a Pademelon?
 
 A Pademelon is similar to a Kangaroo or Wallaby. It is a marsupial, native to Australia. They are generally small in size, similar to a Quokka, though Pademelons are a group of macropods, where as a Quokka is a sole member of it's genus. 
@@ -41,6 +43,8 @@ Windows and Linux (tested Windows Server 2022 & Ubuntu Server 24.04.4 LTS)
 - Optional token auth — see "Optional auth" below
 
 ## How to use?
+
+For a step-by-step set-up guide — guest agent install, service account, container deploy — see [documentation/SETUP.md](documentation/SETUP.md).
 
 Pademelon requires that you have the QEMU Guest Agent installed in your VM's. 
 
