@@ -1,10 +1,12 @@
 <!doctype html>
-<html lang="en" data-theme="sweetpea" data-mode="light">
+<html lang="en" data-theme="bento" data-mode="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Pademelon</title>
 <style>
+/* Mascot colours. These belong to the mascot, not to a theme: the pixel
+   pademelon keeps its own plumage in every palette. */
 :root {
   --pd-line: #4a3b5c;
   --pd-body: #b9a0e0;
@@ -20,171 +22,126 @@
   color-scheme: dark;
 }
 
-:root[data-theme=sweetpea] {
-  --bg: #f7f2fc;
-  --bg-pattern: repeating-linear-gradient(45deg, rgba(214, 196, 244, 0.28) 0 16px, transparent 16px 32px);
-  --card: #fffdff;
-  --card2: #fbf7ff;
-  --border-dot: #cdb4f2;
-  --border-soft: #e6d9f7;
-  --shadow: #dcc9f5;
-  --text: #463463;
-  --muted: #6f5f92;
-  --accent: #9a6ad8;
-  --accent-soft: #f1e7fd;
-  --ok-bg: #c9f2d3;
-  --ok-tx: #1d5c33;
-  --off-bg: #efeaf5;
-  --off-tx: #575070;
-  --warn-bg: #ffe9b8;
-  --warn-tx: #6d4a05;
-  --bad-bg: #ffd3e0;
-  --bad-tx: #a01a4d;
-  --track: #ece2f8;
-  --fill: linear-gradient(90deg, #b9a0e8, #f0a8d8);
-  --fill-warn: linear-gradient(90deg, #ffd59e, #ffaf87);
-  --fill-bad: linear-gradient(90deg, #ff9eb5, #f26d9d);
-}
-:root[data-theme=sweetpea][data-mode="dark"] {
-  --bg: #1e1631;
-  --bg-pattern: repeating-linear-gradient(45deg, rgba(122, 95, 190, 0.16) 0 16px, transparent 16px 32px);
-  --card: #2b2148;
-  --card2: #251c3e;
-  --border-dot: #7d68b3;
-  --border-soft: #453668;
-  --shadow: #141024;
-  --text: #f0eaff;
-  --muted: #b3a6d6;
-  --accent: #c39bf5;
-  --accent-soft: #43307a;
-  --ok-bg: #1f4630;
-  --ok-tx: #a8e8c0;
-  --off-bg: #3a3352;
-  --off-tx: #c3b9dd;
-  --warn-bg: #4a3814;
-  --warn-tx: #f2cf87;
-  --bad-bg: #512038;
-  --bad-tx: #f4a0bd;
-  --track: #3a2d5e;
-  --fill: linear-gradient(90deg, #b394ec, #eb9ed4);
-  --fill-warn: linear-gradient(90deg, #f2c077, #f0a05e);
-  --fill-bad: linear-gradient(90deg, #f287a8, #e56a92);
-}
-
-:root[data-theme=classic] {
-  --bg: #f6f7f9;
-  --bg-pattern: none;
+/* ---- palettes -------------------------------------------------------------
+   Every block defines the same variable set. The theme tests check the set
+   and the AA contrast of the text pairs, so a palette that ships unreadable
+   text fails the build.
+   --shadow is a base tone: the page mixes it towards transparent for the
+   soft shadows, so one hex serves both light and dark themes. */
+:root[data-theme=bento] {
+  --bg: #f4f4f2;
   --card: #ffffff;
-  --card2: #f1f3f5;
-  --border-dot: #dfe3e8;
-  --border-soft: #e5e7eb;
-  --shadow: #d9dde2;
-  --text: #1c2024;
-  --muted: #626a76;
-  --accent: #2563eb;
-  --accent-soft: #e5edfb;
-  --ok-bg: #d8f2e0;
-  --ok-tx: #166534;
-  --off-bg: #eceef1;
-  --off-tx: #4b5563;
-  --warn-bg: #fdeecb;
-  --warn-tx: #92400e;
-  --bad-bg: #fbdcdf;
-  --bad-tx: #b91c1c;
-  --track: #e5e7eb;
-  --fill: linear-gradient(90deg, #60a5fa, #2563eb);
-  --fill-warn: linear-gradient(90deg, #fbbf24, #d97706);
-  --fill-bad: linear-gradient(90deg, #f87171, #dc2626);
+  --card2: #f7f7f5;
+  --border: #e4e4e0;
+  --border-soft: #ededeb;
+  --shadow: #62625c;
+  --text: #26262b;
+  --muted: #6f6f76;
+  --accent: #4f46e5;
+  --accent-soft: #eef0fd;
+  --accent-tx: #ffffff;
+  --ok-bg: #e5f5ea;
+  --ok-tx: #1c6b3a;
+  --off-bg: #eef0f2;
+  --off-tx: #5b616b;
+  --warn-bg: #fdf0d5;
+  --warn-tx: #8a5a08;
+  --bad-bg: #fde3e7;
+  --bad-tx: #b3274a;
+  --track: #e9e9e6;
+  --fill: #4f46e5;
+  --fill-warn: #d97706;
+  --fill-bad: #dc2626;
 }
-:root[data-theme=classic][data-mode="dark"] {
-  --bg: #14161a;
-  --bg-pattern: none;
-  --card: #1c1f24;
-  --card2: #23272e;
-  --border-dot: #3a3f47;
-  --border-soft: #2c3038;
-  --shadow: #0a0c0e;
-  --text: #e6e8eb;
-  --muted: #9aa2ae;
-  --accent: #60a5fa;
-  --accent-soft: #22314a;
-  --ok-bg: #1d3a27;
-  --ok-tx: #7ee2a1;
-  --off-bg: #2b313a;
-  --off-tx: #a8b0bb;
-  --warn-bg: #423312;
-  --warn-tx: #f5c86a;
-  --bad-bg: #45201f;
-  --bad-tx: #f5988f;
-  --track: #2c3038;
-  --fill: linear-gradient(90deg, #60a5fa, #3b82f6);
-  --fill-warn: linear-gradient(90deg, #fbbf24, #f59e0b);
-  --fill-bad: linear-gradient(90deg, #f87171, #ef4444);
+:root[data-theme=bento][data-mode="dark"] {
+  --bg: #222222;
+  --card: #2a2a2a;
+  --card2: #262626;
+  --border: #3a3a3a;
+  --border-soft: #323232;
+  --shadow: #000000;
+  --text: #f3f3f1;
+  --muted: #b4b4b0;
+  --accent: #818cf8;
+  --accent-soft: #2e2e46;
+  --accent-tx: #1c1c34;
+  --ok-bg: #1d3a2a;
+  --ok-tx: #7ddb9e;
+  --off-bg: #2f2f2f;
+  --off-tx: #b4b4b0;
+  --warn-bg: #3a2f14;
+  --warn-tx: #f2c063;
+  --bad-bg: #3d2229;
+  --bad-tx: #f28da0;
+  --track: #333333;
+  --fill: #818cf8;
+  --fill-warn: #f2c063;
+  --fill-bad: #f28da0;
 }
 
-:root[data-theme=charm] {
-  --bg: #fffdf5;
-  --bg-pattern: repeating-linear-gradient(-45deg, rgba(255, 123, 245, 0.10) 0 14px, transparent 14px 28px);
-  --card: #fffffe;
-  --card2: #fffaf0;
-  --border-dot: #f3b8e3;
-  --border-soft: #f7dcef;
-  --shadow: #efd8ea;
-  --text: #33265b;
-  --muted: #6f6494;
-  --accent: #6b50ff;
-  --accent-soft: #efecff;
-  --ok-bg: #d2f9ec;
-  --ok-tx: #0b5e46;
-  --off-bg: #f0ebe0;
-  --off-tx: #5f5647;
-  --warn-bg: #ffedbb;
-  --warn-tx: #7a4c06;
-  --bad-bg: #ffd9ec;
-  --bad-tx: #a31576;
-  --track: #f4ecdb;
-  --fill: linear-gradient(90deg, #6b50ff, #ff7bf5);
-  --fill-warn: linear-gradient(90deg, #ffd66b, #ff9d2e);
-  --fill-bad: linear-gradient(90deg, #ff7bf5, #ff4f9e);
+:root[data-theme=melon] {
+  --bg: #f6f5f9;
+  --card: #ffffff;
+  --card2: #f8f7fb;
+  --border: #e5e2ee;
+  --border-soft: #edeaf4;
+  --shadow: #5c556e;
+  --text: #292430;
+  --muted: #6e6879;
+  --accent: #7c3aed;
+  --accent-soft: #f1ecfd;
+  --accent-tx: #ffffff;
+  --ok-bg: #e5f5ea;
+  --ok-tx: #1c6b3a;
+  --off-bg: #eeeef2;
+  --off-tx: #5b616b;
+  --warn-bg: #fdf0d5;
+  --warn-tx: #8a5a08;
+  --bad-bg: #fde3e7;
+  --bad-tx: #b3274a;
+  --track: #eae7f1;
+  --fill: #7c3aed;
+  --fill-warn: #d97706;
+  --fill-bad: #dc2626;
 }
-:root[data-theme=charm][data-mode="dark"] {
-  --bg: #1c1240;
-  --bg-pattern: repeating-linear-gradient(-45deg, rgba(255, 123, 245, 0.07) 0 14px, transparent 14px 28px);
-  --card: #291c56;
-  --card2: #221647;
-  --border-dot: #7a5cff;
-  --border-soft: #43337e;
-  --shadow: #120a2b;
-  --text: #fffdf5;
-  --muted: #c4b8ee;
-  --accent: #ff7bf5;
-  --accent-soft: #45327f;
-  --ok-bg: #0f4636;
-  --ok-tx: #5af0c0;
-  --off-bg: #3b2f66;
-  --off-tx: #cdc2ef;
-  --warn-bg: #4d3a0f;
-  --warn-tx: #ffd66b;
-  --bad-bg: #571a4a;
-  --bad-tx: #ff9ade;
-  --track: #3a2c6e;
-  --fill: linear-gradient(90deg, #6b50ff, #ff7bf5);
-  --fill-warn: linear-gradient(90deg, #ffd66b, #ff9d2e);
-  --fill-bad: linear-gradient(90deg, #ff7bf5, #ff4f9e);
+:root[data-theme=melon][data-mode="dark"] {
+  --bg: #18161f;
+  --card: #201d2b;
+  --card2: #1b1826;
+  --border: #342e46;
+  --border-soft: #2a2539;
+  --shadow: #000000;
+  --text: #efecf7;
+  --muted: #afa8c4;
+  --accent: #a78bfa;
+  --accent-soft: #2d2447;
+  --accent-tx: #211a3c;
+  --ok-bg: #1d3a2a;
+  --ok-tx: #7ddb9e;
+  --off-bg: #2e2b3a;
+  --off-tx: #afa8c4;
+  --warn-bg: #3a2f14;
+  --warn-tx: #f2c063;
+  --bad-bg: #3d2229;
+  --bad-tx: #f28da0;
+  --track: #2c2740;
+  --fill: #a78bfa;
+  --fill-warn: #f2c063;
+  --fill-bad: #f28da0;
 }
 
 :root[data-theme=catppuccin-latte] {
   --bg: #eff1f5;
-  --bg-pattern: none;
   --card: #ffffff;
   --card2: #e6e9ef;
-  --border-dot: #bcc0cc;
-  --border-soft: #ccd0da;
-  --shadow: #d8dce4;
+  --border: #ccd0da;
+  --border-soft: #dfe3ea;
+  --shadow: #7d8697;
   --text: #4c4f69;
   --muted: #5c5f77;
   --accent: #8839ef;
   --accent-soft: #ece4fa;
+  --accent-tx: #ffffff;
   --ok-bg: #dbf1d3;
   --ok-tx: #2f6e21;
   --off-bg: #e3e5ec;
@@ -194,75 +151,23 @@
   --bad-bg: #f8d8dd;
   --bad-tx: #b41531;
   --track: #dce0e8;
-  --fill: linear-gradient(90deg, #8839ef, #ea76cb);
-  --fill-warn: linear-gradient(90deg, #df8e1d, #fe640b);
-  --fill-bad: linear-gradient(90deg, #d20f39, #e64553);
-}
-
-:root[data-theme=catppuccin-frappe] {
-  --bg: #303446;
-  --bg-pattern: none;
-  --card: #292c3c;
-  --card2: #232634;
-  --border-dot: #626880;
-  --border-soft: #414559;
-  --shadow: #1a1d2b;
-  --text: #c6d3f5;
-  --muted: #a5adce;
-  --accent: #ca9ee6;
-  --accent-soft: #4a4364;
-  --ok-bg: #424d4b;
-  --ok-tx: #a6d189;
-  --off-bg: #414559;
-  --off-tx: #b5bfe2;
-  --warn-bg: #4f4b4d;
-  --warn-tx: #e5c890;
-  --bad-bg: #4f3d51;
-  --bad-tx: #f2a5a7;
-  --track: #414559;
-  --fill: linear-gradient(90deg, #ca9ee6, #f4b8e4);
-  --fill-warn: linear-gradient(90deg, #e5c890, #ef9f76);
-  --fill-bad: linear-gradient(90deg, #e78284, #ea999c);
-}
-
-:root[data-theme=catppuccin-macchiato] {
-  --bg: #24273a;
-  --bg-pattern: none;
-  --card: #1e2030;
-  --card2: #181926;
-  --border-dot: #5b6078;
-  --border-soft: #363a4f;
-  --shadow: #10121d;
-  --text: #cad3f5;
-  --muted: #a5adcb;
-  --accent: #c6a0f6;
-  --accent-soft: #403a58;
-  --ok-bg: #394544;
-  --ok-tx: #a6da95;
-  --off-bg: #363a4f;
-  --off-tx: #b8c0e8;
-  --warn-bg: #484446;
-  --warn-tx: #eed49f;
-  --bad-bg: #473544;
-  --bad-tx: #ed8796;
-  --track: #363a4f;
-  --fill: linear-gradient(90deg, #c6a0f6, #f5bde6);
-  --fill-warn: linear-gradient(90deg, #eed49f, #f5a97f);
-  --fill-bad: linear-gradient(90deg, #ed8796, #ee99a0);
+  --fill: #8839ef;
+  --fill-warn: #df8e1d;
+  --fill-bad: #d20f39;
 }
 
 :root[data-theme=catppuccin-mocha] {
   --bg: #1e1e2e;
-  --bg-pattern: none;
   --card: #181825;
   --card2: #11111b;
-  --border-dot: #585b70;
-  --border-soft: #313244;
+  --border: #313244;
+  --border-soft: #262637;
   --shadow: #0b0b12;
   --text: #cdd6f4;
   --muted: #a6adc8;
   --accent: #cba6f7;
   --accent-soft: #3c344f;
+  --accent-tx: #1e1e2e;
   --ok-bg: #34403e;
   --ok-tx: #a6e3a1;
   --off-bg: #313244;
@@ -272,23 +177,23 @@
   --bad-bg: #442f3f;
   --bad-tx: #f38ba8;
   --track: #313244;
-  --fill: linear-gradient(90deg, #cba6f7, #f5c2e7);
-  --fill-warn: linear-gradient(90deg, #f9e2af, #fab387);
-  --fill-bad: linear-gradient(90deg, #f38ba8, #f5a2b6);
+  --fill: #cba6f7;
+  --fill-warn: #f9e2af;
+  --fill-bad: #f38ba8;
 }
 
 :root[data-theme=dracula] {
   --bg: #191a21;
-  --bg-pattern: none;
   --card: #21222c;
   --card2: #282a36;
-  --border-dot: #6272a4;
-  --border-soft: #44475a;
+  --border: #44475a;
+  --border-soft: #3a3c4a;
   --shadow: #0f1015;
   --text: #f8f8f2;
   --muted: #9ba5c9;
   --accent: #bd93f9;
   --accent-soft: #483f5f;
+  --accent-tx: #21222c;
   --ok-bg: #2a4d3c;
   --ok-tx: #50fa7b;
   --off-bg: #44475a;
@@ -298,490 +203,525 @@
   --bad-bg: #4d2c34;
   --bad-tx: #ff7d7d;
   --track: #44475a;
-  --fill: linear-gradient(90deg, #bd93f9, #ff79c6);
-  --fill-warn: linear-gradient(90deg, #f1fa8c, #ffb86c);
-  --fill-bad: linear-gradient(90deg, #ff5555, #ff9db0);
+  --fill: #bd93f9;
+  --fill-warn: #f1fa8c;
+  --fill-bad: #ff5555;
 }
 
-:root[data-theme=noctis] {
-  --bg: #fef8ec;
-  --bg-pattern: none;
-  --card: #fffdf6;
-  --card2: #f9f1e1;
-  --border-dot: #e5c9a8;
-  --border-soft: #efe2c8;
-  --shadow: #e7dbc2;
-  --text: #005661;
-  --muted: #4f6d70;
-  --accent: #e64100;
-  --accent-soft: #f9e8dd;
-  --ok-bg: #d4f0dd;
-  --ok-tx: #006a3e;
-  --off-bg: #eee9da;
-  --off-tx: #6b6455;
-  --warn-bg: #f9ecd0;
-  --warn-tx: #8a6400;
-  --bad-bg: #fadde3;
-  --bad-tx: #b02554;
-  --track: #efe2c8;
-  --fill: linear-gradient(90deg, #5842ff, #ff5792);
-  --fill-warn: linear-gradient(90deg, #fa8900, #ffb85c);
-  --fill-bad: linear-gradient(90deg, #ff530f, #ff7d8f);
-}
-:root[data-theme=noctis][data-mode="dark"] {
-  --bg: #041d20;
-  --bg-pattern: none;
-  --card: #052529;
-  --card2: #062d31;
-  --border-dot: #2f5b60;
-  --border-soft: #17383c;
-  --shadow: #01100f;
-  --text: #b2cacd;
-  --muted: #86a3a9;
-  --accent: #49e9a6;
-  --accent-soft: #0b3a37;
-  --ok-bg: #0c3b2f;
-  --ok-tx: #49e9a6;
-  --off-bg: #17383c;
-  --off-tx: #8fa8ad;
-  --warn-bg: #43331a;
-  --warn-tx: #e4b781;
-  --bad-bg: #46232f;
-  --bad-tx: #df769b;
-  --track: #17383c;
-  --fill: linear-gradient(90deg, #7060eb, #df769b);
-  --fill-warn: linear-gradient(90deg, #e4b781, #e66533);
-  --fill-bad: linear-gradient(90deg, #e3541c, #df769b);
-}
+/* ---- base ----------------------------------------------------------------- */
 
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-html { scrollbar-gutter: stable; min-height: 100%; }
+html { height: 100%; }
 body {
   margin: 0;
-  padding: 24px;
-  background-color: var(--bg);
-  background-image: var(--bg-pattern, none);
-  color: var(--text);
-  font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-}
-h1, h2, h3, .badge, button, select, .status {
-  font-family: ui-rounded, "SF Pro Rounded", "Hiragino Maru Gothic ProN", "Trebuchet MS", system-ui, sans-serif;
-}
-.wrap {
-  max-width: 1180px;
-  margin: 0 auto;
+  height: 100%;
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  background: var(--bg);
+  color: var(--text);
+  font: 13.5px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
 }
-.card {
-  background: var(--card);
-  border: 2px dotted var(--border-dot);
-  border-radius: 20px;
-  box-shadow: 0 5px 0 var(--shadow);
-  padding: 18px 20px;
+.mono, .snap-name, .xmlpre, .statline .num {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
-.card-title {
-  margin: 0 0 14px;
-  font-size: 17px;
-  font-weight: 800;
-  letter-spacing: 0.01em;
-}
-.card-title .squig {
-  border-bottom: 3px dotted var(--border-dot);
-}
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-.masthead {
+/* ---- top bar -------------------------------------------------------------- */
+
+.topbar {
+  flex: none;
   display: flex;
   align-items: center;
-  gap: 16px;
-  flex-wrap: wrap;
+  gap: 12px;
+  height: 54px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
 }
-.masthead h1 {
-  margin: 0;
-  font-size: 32px;
-  font-weight: 800;
-  letter-spacing: 0.02em;
-  border-bottom: 4px dotted var(--pd-ear);
-}
-.tagline { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
-.masthead-right {
-  margin-left: auto;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 10px;
-}
+.brand { display: flex; align-items: center; gap: 10px; flex: none; }
+.brand h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: -0.01em; }
+.logo-pdm { flex: none; }
+.pdm { image-rendering: pixelated; vertical-align: middle; }
 .status {
+  min-width: 0;
+  max-width: 40vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--muted);
-  font-size: 12.5px;
-  background: var(--card2);
-  border: 2px dotted var(--border-soft);
-  border-radius: 999px;
-  padding: 4px 12px;
-  max-width: 480px;
-  word-break: break-word;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }
 .status.bad {
   color: var(--bad-tx);
   background: var(--bad-bg);
-  border-color: var(--bad-bg);
-  font-weight: 700;
+  border-radius: 6px;
+  padding: 2px 8px;
 }
-.controls {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
+.controls { margin-left: auto; display: flex; align-items: center; gap: 8px; flex: none; }
 .ctl {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   color: var(--muted);
-  font-size: 12px;
-  font-weight: 700;
+  font-size: 11px;
+  font-weight: 650;
 }
+
+/* ---- controls ------------------------------------------------------------- */
+
 button {
   font-size: 12.5px;
-  font-weight: 700;
+  font-weight: 650;
   color: var(--text);
-  background: var(--card2);
-  border: 2px dotted var(--border-dot);
-  border-radius: 999px;
-  padding: 6px 14px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px 12px;
   cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
 }
-button:hover { background: var(--accent-soft); }
-
-/* Masthead pills get solid borders: CSS `dotted` renders unevenly around a
-   full-pill curve (dot spacing isn't controllable), and the mix of solid and
-   dotted pills in one row made it obvious. Panels and the table keep the
-   dotted/dashed handmade look. */
-.controls button,
-.controls select {
-  border: 2px solid var(--border-dot);
+button:hover {
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
 }
-.controls button:hover { border-color: var(--accent); }
+button:disabled { opacity: 0.55; cursor: not-allowed; }
+#btn-auth.auth-ok { color: var(--muted); }
 select {
-  font-size: 12.5px;
-  font-weight: 700;
+  font-size: 12px;
+  font-weight: 650;
   color: var(--text);
-  background: var(--card2);
-  border: 2px dotted var(--border-dot);
-  border-radius: 999px;
-  padding: 5px 10px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 5px 8px;
   cursor: pointer;
 }
 select:disabled { opacity: 0.55; cursor: not-allowed; }
-:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 
-#btn-auth.auth-ok { color: var(--muted); }
-dialog {
-  border: 2px dotted var(--border-dot);
-  border-radius: 20px;
-  background: var(--card);
-  color: var(--text);
-  box-shadow: 0 5px 0 var(--shadow);
-  padding: 18px 20px;
-  max-width: 340px;
-  width: calc(100vw - 48px);
+/* Filled action buttons. --accent-tx is the text colour that passes AA on
+   --accent, so a theme cannot ship an unreadable primary button. */
+.btn-primary,
+#auth-form button[type="submit"],
+#rs-go,
+#cf-ok:not(.btn-danger) {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-tx);
 }
-dialog::backdrop { background: rgba(0, 0, 0, 0.45); }
-dialog .card-title { margin-bottom: 4px; }
-.auth-hint { color: var(--muted); font-size: 12.5px; margin: 0 0 12px; }
-#auth-form input {
-  width: 100%;
-  box-sizing: border-box;
-  font: inherit;
-  color: var(--text);
-  background: var(--card2);
-  border: 2px dotted var(--border-dot);
-  border-radius: 12px;
-  padding: 8px 12px;
+.btn-primary:hover,
+#auth-form button[type="submit"]:hover,
+#rs-go:hover,
+#cf-ok:not(.btn-danger):hover {
+  background: color-mix(in srgb, var(--accent) 88%, #000000);
+  border-color: color-mix(in srgb, var(--accent) 88%, #000000);
 }
-#auth-form input:focus { border-style: solid; outline: none; }
-.auth-row { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
-.auth-msg { color: var(--bad-tx); font-size: 12px; font-weight: 700; margin-right: auto; }
+.btn-danger {
+  color: var(--bad-tx);
+  border-color: color-mix(in srgb, var(--bad-tx) 45%, var(--border));
+  background: var(--bad-bg);
+}
+.btn-danger:hover {
+  background: color-mix(in srgb, var(--bad-tx) 18%, var(--bad-bg));
+  border-color: color-mix(in srgb, var(--bad-tx) 65%, var(--border));
+}
 
-.table-scroll { overflow-x: auto; }
-table { width: 100%; border-collapse: collapse; min-width: 900px; }
-th {
-  text-align: left;
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
+/* ---- split layout ---------------------------------------------------------- */
+
+.main { flex: 1; display: flex; min-height: 0; }
+.vms {
+  flex: 0 0 clamp(320px, 36%, 460px);
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--border);
+}
+.vms-head {
+  flex: none;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 14px 16px 10px;
   color: var(--muted);
-  font-weight: 800;
-  padding: 8px 12px;
-  border-bottom: 2px dotted var(--border-dot);
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.vms-count { letter-spacing: 0; font-variant-numeric: tabular-nums; }
+
+/* The box list is a one-column bento grid: hairline gaps on a line-coloured
+   background, the boxes themselves flat surfaces. No ragged last row exists
+   in one column, so the grid lines always close. */
+.vmgrid {
+  flex: 1;
+  overflow-y: auto;
+  padding: 0 12px 12px;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--muted) 40%, transparent) transparent;
+}
+#rows {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  background: var(--border);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+#rows:empty { display: none; }
+
+/* ---- the vm boxes ----------------------------------------------------------- */
+
+.vmcell {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: var(--card);
+  border: 0;
+  border-radius: 0;
+  padding: 12px 14px 11px;
+  cursor: pointer;
+}
+.vmcell:hover { background: var(--accent-soft); }
+.vmcell.selected {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.vmcell.stopped { opacity: 0.62; }
+.vm-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.vm-name {
+  font-weight: 650;
+  font-size: 13.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
-td {
-  padding: 12px;
-  border-bottom: 1px dashed var(--border-soft);
-  vertical-align: top;
-}
-tr:last-child td { border-bottom: none; }
-tbody tr:not(.detail):hover td { background: var(--card2); }
-tr.stopped td { opacity: 0.55; }
-
-.name { font-weight: 700; }
-.sub { color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
-.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
-
-.badge {
-  display: inline-block;
-  padding: 3px 12px;
-  border-radius: 999px;
+.vm-dot { flex: none; width: 7px; height: 7px; border-radius: 99px; background: var(--off-tx); }
+.vm-dot.on { background: var(--ok-tx); animation: dot-pulse 2.4s ease-in-out infinite; }
+.vm-dot.warn { background: var(--warn-tx); }
+.vm-dot.bad { background: var(--bad-tx); }
+@keyframes dot-pulse { 50% { opacity: 0.45; } }
+.vm-top .badge { margin-left: auto; }
+.vm-meters { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 10px; }
+.vm-cell { display: block; min-width: 0; }
+.vm-sub {
+  display: block;
+  margin-top: 8px;
+  color: var(--muted);
   font-size: 11.5px;
-  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
-  box-shadow: 0 2px 0 var(--shadow);
+}
+
+/* ---- meters, badges, notes --------------------------------------------------- */
+
+.meter { min-width: 0; }
+.bar {
+  height: 5px;
+  border-radius: 99px;
+  background: var(--track);
+  overflow: hidden;
+  margin-top: 3px;
+}
+.bar > span { display: block; height: 100%; border-radius: 99px; background: var(--fill); }
+.bar > span.warn { background: var(--fill-warn); }
+.bar > span.bad { background: var(--fill-bad); }
+.val {
+  color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sub { color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 99px;
+  font-size: 10.5px;
+  font-weight: 650;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
 }
 .badge.running { background: var(--ok-bg); color: var(--ok-tx); }
 .badge.stopped { background: var(--off-bg); color: var(--off-tx); }
 .badge.other   { background: var(--warn-bg); color: var(--warn-tx); }
 .badge.err     { background: var(--bad-bg); color: var(--bad-tx); }
-
-.meter { min-width: 120px; }
-.bar {
-  height: 12px;
-  background: var(--track);
-  border-radius: 999px;
-  box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.12);
-  overflow: hidden;
-  margin-top: 4px;
-}
-.bar > span {
-  display: block;
-  height: 100%;
-  border-radius: 999px;
-  background: var(--fill);
-}
-.bar > span.warn { background: var(--fill-warn); }
-.bar > span.bad  { background: var(--fill-bad); }
-.val { font-variant-numeric: tabular-nums; font-size: 12.5px; }
-
-.fs { margin-bottom: 8px; }
-.fs:last-child { margin-bottom: 0; }
 .dash { color: var(--muted); }
-
-/* ---- expansion panel ---- */
-td.vmcell { cursor: pointer; }
-.chev {
-  display: inline-block;
-  width: 1em;
-  font-size: 11px;
-  color: var(--muted);
-  transition: transform 0.15s ease;
-}
-tr.open .chev { transform: rotate(90deg); }
-tr.detail > td { padding: 8px 12px 14px 30px; }
-.panel {
-  border: 2px dotted var(--border-dot);
-  border-radius: 16px;
-  background: var(--card);
-  padding: 14px 16px;
+.fs { margin-bottom: 10px; }
+.fs:last-child { margin-bottom: 0; }
+.dev { margin-bottom: 10px; }
+.dev:last-child { margin-bottom: 0; }
+.dev-name { font-weight: 650; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dev-name .sub { margin-left: 6px; font-weight: 400; }
+.statline {
   display: flex;
-  flex-direction: column;
-  gap: 14px;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 11.5px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
+.statline .num { font-size: 11px; }
+.note { color: var(--muted); font-size: 12px; }
+.note.warn { color: var(--warn-tx); }
+
+/* ---- the details panel -------------------------------------------------------- */
+
+.detail {
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--muted) 40%, transparent) transparent;
+}
+.detail-inner { max-width: 780px; margin: 0 auto; padding: 20px 24px 40px; }
+.placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 320px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.panel-title { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.panel-title h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+.panel-title .badge { margin-left: auto; }
+.panel-sub { margin-top: 5px; color: var(--muted); font-size: 12.5px; }
+.guestline {
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.guestline .warn { color: var(--warn-tx); font-weight: 650; }
 .panel-actions {
   display: flex;
   gap: 8px;
   flex-wrap: wrap;
   align-items: center;
+  margin-top: 14px;
 }
-.panel-actions button {
-  font-size: 12px;
-  border: 2px solid var(--border-dot);
-}
-.panel-actions button:hover { border-color: var(--accent); }
-.guestline {
-  margin-left: auto;
-  color: var(--muted);
-  font-size: 12.5px;
-  font-variant-numeric: tabular-nums;
-}
-.guestline .warn { color: var(--warn-tx); font-weight: 700; }
-.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-@media (max-width: 780px) { .grid2 { grid-template-columns: 1fr; } }
+.minis { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; }
 .mini {
-  border: 2px dashed var(--border-soft);
-  border-radius: 14px;
-  background: var(--card2);
-  padding: 10px 14px 8px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px 14px;
   min-width: 0;
 }
+.mini.wide { grid-column: 1 / -1; }
 .mini h3 {
-  display: inline-block;
-  margin: 0 0 8px;
-  font-size: 11px;
+  margin: 0 0 10px;
+  font-size: 10.5px;
+  font-weight: 650;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--muted);
-  border-bottom: 2px dotted var(--border-dot);
-  padding-bottom: 2px;
-}
-.dev { margin-bottom: 8px; }
-.dev:last-child { margin-bottom: 0; }
-.dev-name { font-weight: 700; font-size: 12.5px; }
-.dev-name .sub { margin-left: 6px; }
-.statline {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  font-size: 12px;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-.statline .num {
-  color: var(--text);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 11.5px;
-}
-.note { color: var(--muted); font-size: 12.5px; }
-.note.warn { color: var(--warn-tx); }
-.snap-day {
-  margin: 7px 0 3px;
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
   color: var(--muted);
 }
-.snap-day:first-child { margin-top: 0; }
-.snap {
-  display: flex;
-  gap: 10px;
-  align-items: baseline;
-  font-size: 12.5px;
-}
-.snap .snap-name {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 11.5px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.snap .sub { margin-left: auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.snap-act { display: flex; gap: 4px; margin-left: 8px; }
-.snap-btn { font-size: 11px; padding: 2px 8px; }
-.snap-btn.danger { color: var(--warn-tx); border-color: var(--warn-tx); }
-#restore-dialog { max-width: 480px; }
-#restore-dialog .ctl { display: flex; gap: 8px; margin: 6px 0; text-align: left; align-items: baseline; }
-#job-dialog { max-width: 480px; }
-.stepper { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 6px; }
+
+/* ---- job steps ------------------------------------------------------------------ */
+
+.jobstrip { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 12px; }
+.jobstrip-label { font-size: 11.5px; font-weight: 650; color: var(--muted); }
+.stepper { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 6px; }
 .step {
   display: inline-flex;
   align-items: center;
-  padding: 4px 12px;
-  border-radius: 999px;
-  border: 2px dashed var(--border-soft);
-  font-size: 12px;
-  font-weight: 700;
+  padding: 3px 10px;
+  border-radius: 99px;
+  border: 1px solid var(--border);
+  font-size: 11px;
+  font-weight: 600;
   color: var(--muted);
   white-space: nowrap;
 }
 .step.pending { opacity: 0.65; }
-.step.active { border-style: solid; border-color: var(--accent); color: var(--text); animation: step-pulse 1.2s ease-in-out infinite; }
-.step.done { border-style: solid; background: var(--ok-bg); color: var(--ok-tx); border-color: var(--ok-bg); }
-.step.failed { border-style: solid; background: var(--bad-bg); color: var(--bad-tx); border-color: var(--bad-bg); }
-.step.skipped { opacity: 0.5; }
-@keyframes step-pulse { 50% { background: var(--accent-soft); } }
-.jobstrip { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-.jobstrip .step { font-size: 11px; padding: 2px 9px; }
-.jobstrip-label { font-size: 12px; color: var(--muted); font-weight: 700; }
-#xml-dialog { max-width: 480px; }
-.xmlpre {
-  max-height: 50vh;
-  overflow: auto;
-  margin: 0;
-  background: var(--card2);
-  border: 2px dashed var(--border-soft);
-  border-radius: 12px;
-  padding: 10px 12px;
-  font-size: 11.5px;
-  line-height: 1.45;
-  white-space: pre;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+.step.active {
+  border-color: var(--accent);
+  color: var(--text);
+  background: var(--accent-soft);
+  animation: step-pulse 1.6s ease-in-out infinite;
 }
+.step.done { background: var(--ok-bg); color: var(--ok-tx); border-color: transparent; }
+.step.failed { background: var(--bad-bg); color: var(--bad-tx); border-color: transparent; }
+.step.skipped { opacity: 0.5; }
+@keyframes step-pulse { 50% { background: color-mix(in srgb, var(--accent-soft) 60%, var(--card)); } }
 
-/* ---- action menus and confirmations ---- */
+/* ---- snapshots -------------------------------------------------------------------- */
+
+.snap-day {
+  margin: 8px 0 4px;
+  font-size: 10.5px;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.snap-day:first-child { margin-top: 0; }
+.snap { display: flex; gap: 10px; align-items: baseline; font-size: 12px; padding: 3px 0; }
+.snap .snap-name { font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.snap .sub { margin-left: auto; white-space: nowrap; }
+.snap-act { display: flex; gap: 4px; margin-left: 8px; flex: none; }
+.snap-btn { font-size: 11px; padding: 2px 8px; }
+.snap-btn.danger { color: var(--bad-tx); border-color: color-mix(in srgb, var(--bad-tx) 45%, var(--border)); background: var(--bad-bg); }
+
+/* ---- the power menu ----------------------------------------------------------------- */
+
 .menu-wrap { position: relative; display: inline-block; }
 .menu {
   position: absolute;
   top: calc(100% + 6px);
   left: 0;
   z-index: 40;
-  min-width: 180px;
+  min-width: 170px;
   background: var(--card);
-  border: 2px solid var(--border-dot);
-  border-radius: 14px;
-  box-shadow: 0 5px 0 var(--shadow);
-  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 5px;
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--shadow) 35%, transparent);
 }
 .menu button {
   display: block;
   width: 100%;
   text-align: left;
-  border: none;
   background: none;
-  border-radius: 9px;
-  padding: 7px 12px;
+  border: none;
+  border-radius: 5px;
+  padding: 7px 10px;
   font-size: 12.5px;
+  font-weight: 500;
 }
 .menu button:hover { background: var(--accent-soft); }
-.menu button.danger { color: var(--bad-tx); font-weight: 700; }
-#confirm-dialog { max-width: 360px; }
-button.btn-danger {
-  background: var(--bad-bg);
-  color: var(--bad-tx);
-  border-color: var(--bad-bg);
-}
+.menu button.danger { color: var(--bad-tx); font-weight: 650; }
 
-.empty {
-  padding: 32px;
-  text-align: center;
-  color: var(--muted);
-}
-.empty-pdm { display: block; margin-bottom: 8px; }
-.empty-pdm .pdm { animation: bob 3s ease-in-out infinite; }
-@keyframes bob {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-6px); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .empty-pdm .pdm { animation: none; }
-}
+/* ---- dialogs --------------------------------------------------------------------------- */
 
-.foot {
-  text-align: center;
-  color: var(--muted);
+dialog {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--text);
+  box-shadow: 0 16px 48px color-mix(in srgb, var(--shadow) 45%, transparent);
+  padding: 18px 20px;
+  max-width: 380px;
+  width: calc(100vw - 48px);
+}
+dialog::backdrop { background: rgba(0, 0, 0, 0.5); }
+#restore-dialog, #job-dialog { max-width: 480px; }
+.card-title { margin: 0 0 4px; font-size: 15px; font-weight: 700; letter-spacing: -0.01em; }
+.auth-hint { margin: 0 0 12px; color: var(--muted); font-size: 12px; }
+#auth-form input {
+  width: 100%;
+  font: inherit;
+  color: var(--text);
+  background: var(--card2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px 10px;
+}
+#auth-form input:focus { border-color: var(--accent); outline: none; }
+.auth-row, .auth-actions { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+.auth-msg { color: var(--bad-tx); font-size: 12px; font-weight: 650; margin-right: auto; }
+#restore-dialog .ctl {
+  display: flex;
+  gap: 8px;
+  margin: 6px 0;
+  text-align: left;
+  align-items: baseline;
+  font-weight: 400;
   font-size: 12.5px;
-  padding: 12px 20px;
+  color: var(--text);
 }
-.pdm { image-rendering: pixelated; vertical-align: middle; }
-.logo-pdm { flex: none; }
+.xmlpre {
+  max-height: 50vh;
+  overflow: auto;
+  margin: 0;
+  background: var(--card2);
+  border: 1px solid var(--border-soft);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: pre;
+}
+
+/* ---- empty state and foot ------------------------------------------------------------------ */
+
+.empty { padding: 48px 20px; text-align: center; color: var(--muted); font-size: 12.5px; }
+.empty-pdm { display: block; margin-bottom: 10px; }
+.foot {
+  flex: none;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 11.5px;
+  padding: 8px 16px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---- scrollbars ------------------------------------------------------------------------------ */
+
+.vmgrid::-webkit-scrollbar,
+.detail::-webkit-scrollbar,
+.xmlpre::-webkit-scrollbar { width: 10px; height: 10px; }
+.vmgrid::-webkit-scrollbar-track,
+.detail::-webkit-scrollbar-track,
+.xmlpre::-webkit-scrollbar-track { background: transparent; }
+.vmgrid::-webkit-scrollbar-thumb,
+.detail::-webkit-scrollbar-thumb,
+.xmlpre::-webkit-scrollbar-thumb {
+  border-radius: 99px;
+  border: 3px solid transparent;
+  background-clip: content-box;
+  background-color: color-mix(in srgb, var(--muted) 40%, transparent);
+}
+
+/* ---- small screens ----------------------------------------------------------------------------- */
+
+@media (max-width: 880px) {
+  .main { flex-direction: column; }
+  .vms {
+    flex: 0 0 auto;
+    max-height: 45vh;
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+  }
+  .detail-inner { padding: 16px; }
+  .minis { grid-template-columns: 1fr; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vm-dot.on, .step.active { animation: none; }
+}
 </style>
 <script>
 (function () {
   "use strict";
   var THEMES = {
-    "sweetpea": ["light", "dark"],
-    "classic": ["light", "dark"],
-    "charm": ["light", "dark"],
+    "bento": ["light", "dark"],
+    "melon": ["light", "dark"],
     "catppuccin-latte": ["light"],
-    "catppuccin-frappe": ["dark"],
-    "catppuccin-macchiato": ["dark"],
     "catppuccin-mocha": ["dark"],
-    "dracula": ["dark"],
-    "noctis": ["light", "dark"]
+    "dracula": ["dark"]
   };
   var root = document.documentElement;
   var theme = root.getAttribute("data-theme");
-  if (!THEMES[theme]) theme = "sweetpea";
+  if (!THEMES[theme]) theme = "bento";
   var mode = "auto";
   var media = window.matchMedia("(prefers-color-scheme: dark)");
   try {
@@ -826,83 +766,61 @@ button.btn-danger {
 </head>
 <body>
 
-<div class="wrap">
-
-  <header class="card masthead">
+<header class="topbar">
+  <div class="brand">
     <span class="logo-pdm" id="logo-pdm" aria-hidden="true"></span>
-    <div>
-      <h1>pademelon</h1>
-      <p class="tagline">a soft little window into your NAS ✿</p>
+    <h1>pademelon</h1>
+  </div>
+  <span class="status" id="status">loading…</span>
+  <div class="controls" role="group" aria-label="Controls">
+    <button id="btn-shutdown-all" hidden title="ask every running VM with an agent to shut down, a second apart">shut down all…</button>
+    <button id="btn-refresh" title="ask for a fresh poll right now">refresh</button>
+    <label class="ctl">theme
+      <select id="theme-select" aria-label="Colour theme">
+        <optgroup label="pademelon">
+          <option value="bento">bento</option>
+          <option value="melon">melon</option>
+        </optgroup>
+        <optgroup label="catppuccin">
+          <option value="catppuccin-latte">latte</option>
+          <option value="catppuccin-mocha">mocha</option>
+        </optgroup>
+        <optgroup label="more">
+          <option value="dracula">dracula</option>
+        </optgroup>
+      </select>
+    </label>
+    <label class="ctl">mode
+      <select id="mode-select" aria-label="Light or dark mode">
+        <option value="auto">auto</option>
+        <option value="light">light</option>
+        <option value="dark">dark</option>
+      </select>
+    </label>
+    <button id="btn-auth" hidden title="log in to unlock private routes">log in</button>
+  </div>
+</header>
+
+<main class="main">
+  <aside class="vms">
+    <div class="vms-head">virtual machines <span class="vms-count" id="vms-count"></span></div>
+    <div class="vmgrid" id="rows"></div>
+    <div class="empty" id="empty" hidden>
+      <span class="empty-pdm" id="empty-pdm" aria-hidden="true"></span>
+      <p>no VMs found — the paddock is empty</p>
     </div>
-    <div class="masthead-right">
-      <span class="status" id="status">loading…</span>
-      <div class="controls" role="group" aria-label="Controls">
-        <button id="btn-shutdown-all" hidden title="ask every running VM with an agent to shut down, a second apart">shut down all…</button>
-        <button id="btn-refresh" title="ask for a fresh poll right now">refresh</button>
-        <label class="ctl">theme
-          <select id="theme-select" aria-label="Colour theme">
-            <optgroup label="pademelon">
-              <option value="sweetpea">sweetpea</option>
-              <option value="classic">classic</option>
-              <option value="charm">charm</option>
-            </optgroup>
-            <optgroup label="catppuccin">
-              <option value="catppuccin-latte">latte</option>
-              <option value="catppuccin-frappe">frappé</option>
-              <option value="catppuccin-macchiato">macchiato</option>
-              <option value="catppuccin-mocha">mocha</option>
-            </optgroup>
-            <optgroup label="more">
-              <option value="dracula">dracula</option>
-              <option value="noctis">noctis</option>
-            </optgroup>
-          </select>
-        </label>
-        <label class="ctl">mode
-          <select id="mode-select" aria-label="Light or dark mode">
-            <option value="auto">auto</option>
-            <option value="light">light</option>
-            <option value="dark">dark</option>
-          </select>
-        </label>
-        <button id="btn-auth" hidden title="log in to unlock private routes">log in</button>
-      </div>
-    </div>
-  </header>
+  </aside>
 
-  <main>
-    <section class="card">
-      <h2 class="card-title"><span class="squig">vm garden</span> <span aria-hidden="true">🌷</span></h2>
-      <div class="table-scroll">
-        <table>
-          <thead>
-            <tr>
-              <th>VM</th>
-              <th>State</th>
-              <th>CPU</th>
-              <th>Memory</th>
-              <th>Addresses</th>
-              <th>OS</th>
-              <th>Storage</th>
-            </tr>
-          </thead>
-          <tbody id="rows"></tbody>
-        </table>
-      </div>
-      <div class="empty" id="empty" hidden>
-        <span class="empty-pdm" id="empty-pdm" aria-hidden="true"></span>
-        <p>no VMs found… the paddock is empty!</p>
-      </div>
-    </section>
-  </main>
+  <section class="detail" id="detail">
+    <div class="placeholder"><p>select a virtual machine to open its pouch</p></div>
+  </section>
+</main>
 
-  <footer class="card foot" id="foot"></footer>
-
-</div>
+<footer class="foot" id="foot"></footer>
 
 <dialog id="auth-dialog">
   <form id="auth-form" autocomplete="on">
-    <h2 class="card-title"><span class="squig">log in</span></h2>
+    <h2 class="card-title">log in</h2>
     <p class="auth-hint">paste this instance's token or password (generate one with "openssl rand -hex 32")</p>
     <input type="password" id="token" name="token" autocomplete="current-password"
            placeholder="token" required spellcheck="false">
@@ -915,7 +833,7 @@ button.btn-danger {
 </dialog>
 
 <dialog id="xml-dialog">
-  <h2 class="card-title"><span class="squig">raw xml</span> → <span id="xml-vm"></span></h2>
+  <h2 class="card-title">raw xml — <span id="xml-vm"></span></h2>
   <p class="auth-hint">the poller's cached copy of the domain definition — read-only.</p>
   <pre class="xmlpre" id="xml-pre">loading…</pre>
   <div class="auth-row">
@@ -926,7 +844,7 @@ button.btn-danger {
 </dialog>
 
 <dialog id="restore-dialog">
-  <h2 class="card-title"><span class="squig">restore</span> → <span id="rs-name"></span></h2>
+  <h2 class="card-title">restore — <span id="rs-name"></span></h2>
   <p class="auth-hint" id="rs-summary"></p>
   <label class="ctl"><input type="radio" name="rs-mode" value="staged" checked>
     staged — stop the VM, roll back, optionally start again</label>
@@ -937,11 +855,12 @@ button.btn-danger {
   <p class="auth-hint" id="rs-warn"></p>
   <div class="auth-actions">
     <button type="button" id="rs-cancel">cancel</button>
-    <button type="button" id="rs-go">restore</button>
+    <button type="button" id="rs-go" class="btn-primary">restore</button>
   </div>
 </dialog>
 
-<dialog id="confirm-dialog">  <h2 class="card-title" id="cf-title"></h2>
+<dialog id="confirm-dialog">
+  <h2 class="card-title" id="cf-title"></h2>
   <p class="auth-hint" id="cf-desc"></p>
   <div class="auth-row">
     <button type="button" id="cf-cancel">cancel</button>
@@ -950,7 +869,7 @@ button.btn-danger {
 </dialog>
 
 <dialog id="job-dialog">
-  <h2 class="card-title"><span class="squig" id="jb-title"></span></h2>
+  <h2 class="card-title" id="jb-title"></h2>
   <p class="auth-hint" id="jb-sub"></p>
   <div class="stepper" id="jb-steps"></div>
   <p class="auth-hint" id="jb-note"></p>
@@ -1065,7 +984,7 @@ function osHtml(vm) {
     : `<span class="dash">—</span>`;
 }
 
-// --- expansion panel pieces -----------------------------------------------
+// --- panel pieces -----------------------------------------------------------
 
 function fmtDuration(s) {
   if (s < 90) return s.toFixed(1) + "s";
@@ -1115,10 +1034,6 @@ function drivesInner(vm) {
   return items || `<div class="note">—</div>`;
 }
 
-function drivesHtml(vm) {
-  return `<div class="mini drives"><h3>drives</h3>${drivesInner(vm)}</div>`;
-}
-
 function networkInner(vm) {
   let items;
   if (!vm.running) {
@@ -1142,15 +1057,11 @@ function networkInner(vm) {
   return items;
 }
 
-function networkHtml(vm) {
-  return `<div class="mini network"><h3>network</h3>${networkInner(vm)}</div>`;
-}
-
 // --- snapshots (zvol, via the TrueNAS middleware) ---------------------------
 
 // The list is fetched on demand — /api/vms deliberately doesn't carry it
 // (a dataset with years of auto-* snapshots would bloat the main fetch),
-// and the server only asks the middleware when a panel opens, when the
+// and the server only asks the middleware when the panel opens, when the
 // refresh button is pressed, or when the auto-refresh timer is on. While
 // the server is fetching, the reply says fetching:true and the tick keeps
 // polling until the data lands.
@@ -1198,15 +1109,13 @@ function snapshotsInner(domain, data) {
 }
 
 function paintSnapshots(domain) {
-  const entry = store.get(domain);
-  if (!entry || !entry.refs.snapshotsEl) return;
+  if (domain !== selectedDomain || !panelRefs || !panelRefs.snapshotsEl) return;
   const held = snapStore.get(domain);
-  entry.refs.snapshotsEl.innerHTML = snapshotsInner(domain, held && held.data);
+  panelRefs.snapshotsEl.innerHTML = snapshotsInner(domain, held && held.data);
 }
 
 async function refreshSnapshots(domain, force) {
-  const entry = store.get(domain);
-  if (!entry || !entry.open || !capsTruenas) return;
+  if (domain !== selectedDomain || !capsTruenas) return;
   try {
     const res = await fetch(`/api/vm/${encodeURIComponent(domain)}/snapshots${force ? "?force=1" : ""}`, { cache: "no-store" });
     if (!res.ok) throw new Error("HTTP " + res.status);
@@ -1214,33 +1123,10 @@ async function refreshSnapshots(domain, force) {
     snapStore.set(domain, { fetchedAt: Date.now(), data });
     paintSnapshots(domain);
   } catch (e) {
-    const cur = store.get(domain);
-    if (cur && cur.refs.snapshotsEl) {
-      cur.refs.snapshotsEl.innerHTML = `<div class="note warn">couldn't load snapshots: ${esc(e.message)}</div>`;
+    if (domain === selectedDomain && panelRefs && panelRefs.snapshotsEl) {
+      panelRefs.snapshotsEl.innerHTML = `<div class="note warn">couldn't load snapshots: ${esc(e.message)}</div>`;
     }
   }
-}
-
-function detailHtml(vm, open) {
-  const power = capsActions ? powerMenuHtml(vm) : "";
-  // The snapshot button needs both switches: actions (it queues a job)
-  // and the middleware (the snapshots actually land somewhere).
-  const snapBtn = capsActions && capsTruenas
-    ? `<button data-act="snapshot" data-domain="${esc(vm.domain)}" title="freeze the guest, snapshot its disks, thaw">snapshot…</button>`
-    : "";
-  return `<tr class="detail" data-domain="${esc(vm.domain)}"${open ? "" : " hidden"}><td colspan="7">
-    <div class="panel">
-      <div class="panel-actions">
-        ${power}
-        ${snapBtn}
-        <button data-xml="${esc(vm.domain)}">raw xml</button>
-        <span class="guestline"></span>
-      </div>
-      <div class="jobstrip" hidden></div>
-      <div class="grid2">${drivesHtml(vm)}${networkHtml(vm)}</div>
-      <div class="mini snapshots" style="margin-top:12px"><h3>snapshots</h3><div class="snaplist"><div class="note">loading…</div></div></div>
-    </div>
-  </td></tr>`;
 }
 
 // --- power actions ----------------------------------------------------------
@@ -1270,37 +1156,50 @@ function powerMenuHtml(vm) {
   </div>`;
 }
 
-function row(vm) {
-  const cpu = vm.running
-    ? (vm.cpuKnown ? meter(vm.cpuPercent, vm.cpuPercent.toFixed(1) + "%")
-                   : `<span class="dash">measuring…</span>`)
-    : `<span class="dash">—</span>`;
+// --- the vm boxes (the left column) -----------------------------------------
 
-  const mem = vm.running
-    ? (vm.memKnown
-        ? meter(vm.memUsedKiB / vm.memTotalKiB * 100,
-                `${fmtKiB(vm.memUsedKiB)} / ${fmtKiB(vm.memTotalKiB)}`)
-        : `<div class="val sub">${fmtKiB(vm.memTotalKiB)} allocated</div>`)
-    : `<div class="val sub">${fmtKiB(vm.memTotalKiB)} allocated</div>`;
+const store = new Map();    // domain -> { el, refs, sig }
+let latestVMs = [];
+let selectedDomain = null; // the domain whose details fill the right panel
+let panelRefs = null;      // live refs into the right panel's dom
 
-  return `<tr class="${vm.running ? "" : "stopped"}">
-    <td class="vmcell" data-domain="${esc(vm.domain)}" title="click to open the pouch">
-      <span class="chev" aria-hidden="true">▶</span>
-      <span class="name">${esc(vm.hostname || vm.name)}</span>
-      <div class="sub">${esc(vm.domain)} · ${vm.vcpus} vCPU</div>
-      ${agentNote(vm)}
-    </td>
-    <td>${stateBadge(vm)}</td>
-    <td>${cpu}</td>
-    <td>${mem}</td>
-    <td>${addresses(vm)}</td>
-    <td>${osHtml(vm)}</td>
-    <td>${storage(vm)}</td>
-  </tr>`;
+function dotCls(vm) {
+  return vm.running ? "on" : vm.state === "crashed" ? "bad"
+       : vm.state === "stopped" ? "" : "warn";
 }
 
-const store = new Map();
-let latestVMs = [];
+function firstAddress(vm) {
+  for (const i of (vm.interfaces || [])) {
+    if (i.virtual) continue;
+    for (const ip of (i.ipv4 || [])) return `${ip} <span class="sub">${esc(i.name)}</span>`;
+  }
+  return "";
+}
+
+function boxHtml(vm) {
+  const cpu = vm.running
+    ? (vm.cpuKnown ? meter(vm.cpuPercent, "cpu " + vm.cpuPercent.toFixed(1) + "%")
+                   : `<span class="dash">cpu measuring…</span>`)
+    : `<span class="dash">cpu —</span>`;
+  const mem = vm.running && vm.memKnown
+    ? meter(vm.memUsedKiB / vm.memTotalKiB * 100,
+            "mem " + fmtKiB(vm.memUsedKiB) + " / " + fmtKiB(vm.memTotalKiB))
+    : `<div class="val sub">${fmtKiB(vm.memTotalKiB)} allocated</div>`;
+  const addr = firstAddress(vm);
+  return `<button type="button" class="vmcell" data-domain="${esc(vm.domain)}" title="open the pouch">
+    <span class="vm-top">
+      <span class="vm-dot ${dotCls(vm)}" aria-hidden="true"></span>
+      <span class="vm-name">${esc(vm.hostname || vm.name)}</span>
+      ${stateBadge(vm)}
+    </span>
+    <span class="vm-meters">
+      <span class="vm-cell">${cpu}</span>
+      <span class="vm-cell">${mem}</span>
+    </span>
+    <span class="vm-sub">${vm.vcpus} vCPU · ${addr || `<span class="dash">no address yet</span>`}</span>
+    ${agentNote(vm)}
+  </button>`;
+}
 
 function sig(vm) {
   const ips = [];
@@ -1313,9 +1212,9 @@ function sig(vm) {
     vm.agent, vm.agentError || "", vm.cpuKnown, vm.memKnown,
     ips, vm.os || "", vm.kernel || "",
     (vm.filesystems || []).map(f => f.mountpoint),
-    // Structural bits for the expansion panel: which devices exist and
+    // Structural bits for the detail panel: which devices exist and
     // what the agent calls itself. Rates update in place, so they do
-    // not belong here — rebuilding the row on every poll would work
+    // not belong here — rebuilding the box on every poll would work
     // against the meters.
     (vm.disks || []).map(d => d.dev),
     (vm.nics || []).map(n => n.device),
@@ -1335,7 +1234,11 @@ function setBadge(el, vm) {
   el.textContent = vm.state;
 }
 
+// setMeter pours a rate into an existing meter. A missing meter means the
+// box was built before this value was known; the sig covers that flip, so
+// this guard is belt and braces, not a normal path.
 function setMeter(meterEl, pct, label) {
+  if (!meterEl) return;
   const p = Math.max(0, Math.min(100, pct));
   meterEl.querySelector(".val").textContent = label;
   const span = meterEl.querySelector(".bar > span");
@@ -1343,50 +1246,133 @@ function setMeter(meterEl, pct, label) {
   span.style.width = p.toFixed(1) + "%";
 }
 
-function updateValues(refs, vm) {
+function buildBox(vm) {
+  const el = fromHTML(boxHtml(vm));
+  el.classList.toggle("stopped", !vm.running);
+  el.classList.toggle("selected", vm.domain === selectedDomain);
+  const cells = el.querySelectorAll(".vm-meters > .vm-cell");
+  return {
+    el,
+    sig: sig(vm),
+    refs: {
+      badge: el.querySelector(".badge"),
+      cpuMeter: cells[0].querySelector(".meter"),
+      memMeter: cells[1].querySelector(".meter"),
+      memVal: cells[1].querySelector(".val.sub"),
+    }
+  };
+}
+
+function updateBox(refs, vm) {
   setBadge(refs.badge, vm);
   if (vm.running && vm.cpuKnown)
-    setMeter(refs.cpuMeter, vm.cpuPercent, vm.cpuPercent.toFixed(1) + "%");
+    setMeter(refs.cpuMeter, vm.cpuPercent, "cpu " + vm.cpuPercent.toFixed(1) + "%");
   if (vm.running && vm.memKnown)
     setMeter(refs.memMeter, vm.memUsedKiB / vm.memTotalKiB * 100,
-      fmtKiB(vm.memUsedKiB) + " / " + fmtKiB(vm.memTotalKiB));
-  else
+      "mem " + fmtKiB(vm.memUsedKiB) + " / " + fmtKiB(vm.memTotalKiB));
+  else if (refs.memVal)
     refs.memVal.textContent = fmtKiB(vm.memTotalKiB) + " allocated";
+}
+
+// --- the detail panel (the right column) ------------------------------------
+
+function panelHtml(vm) {
+  const power = capsActions ? powerMenuHtml(vm) : "";
+  // The snapshot button needs both switches: actions (it queues a job)
+  // and the middleware (the snapshots actually land somewhere).
+  const snapBtn = capsActions && capsTruenas
+    ? `<button data-act="snapshot" data-domain="${esc(vm.domain)}" title="freeze the guest, snapshot its disks, thaw">snapshot…</button>`
+    : "";
+  return `<div class="detail-inner">
+    <div class="panel-head">
+      <div class="panel-title"><h2>${esc(vm.hostname || vm.name)}</h2>${stateBadge(vm)}</div>
+      <div class="panel-sub">${esc(vm.domain)} · ${vm.vcpus} vCPU</div>
+      <div class="guestline"></div>
+    </div>
+    <div class="panel-actions">
+      ${power}
+      ${snapBtn}
+      <button data-xml="${esc(vm.domain)}">raw xml</button>
+    </div>
+    <div class="jobstrip" hidden></div>
+    <div class="minis">
+      <div class="mini addresses"><h3>addresses</h3>${addresses(vm)}</div>
+      <div class="mini os"><h3>os</h3>${osHtml(vm)}</div>
+      <div class="mini drives"><h3>drives</h3><div class="devs">${drivesInner(vm)}</div></div>
+      <div class="mini network"><h3>network</h3><div class="devs">${networkInner(vm)}</div></div>
+      <div class="mini storage wide"><h3>storage</h3>${storage(vm)}</div>
+      <div class="mini snapshots wide"><h3>snapshots</h3><div class="snaplist"><div class="note">loading…</div></div></div>
+    </div>
+  </div>`;
+}
+
+// The panel refs point at the inner .devs wrappers, never at the whole
+// mini. An update pass that wrote to the whole mini would erase the
+// heading — the panel lost its "drives" and "network" labels that way
+// once the second tick arrived.
+function buildPanel(vm) {
+  const host = document.getElementById("detail");
+  host.innerHTML = panelHtml(vm);
+  panelRefs = {
+    badge: host.querySelector(".panel-title .badge"),
+    fsMeters: [...host.querySelectorAll(".mini.storage .fs .meter")],
+    drivesEl: host.querySelector(".mini.drives .devs"),
+    netEl: host.querySelector(".mini.network .devs"),
+    guestEl: host.querySelector(".guestline"),
+    jobEl: host.querySelector(".jobstrip"),
+    snapshotsEl: host.querySelector(".snaplist")
+  };
+}
+
+function paintPlaceholder() {
+  panelRefs = null;
+  document.getElementById("detail").innerHTML =
+    `<div class="placeholder"><p>select a virtual machine to open its pouch</p></div>`;
+}
+
+function updatePanelValues(vm) {
+  if (!panelRefs) return;
+  setBadge(panelRefs.badge, vm);
   (vm.filesystems || []).forEach((f, i) => {
-    if (!refs.fsMeters[i]) return;
-    setMeter(refs.fsMeters[i],
+    if (!panelRefs.fsMeters[i]) return;
+    setMeter(panelRefs.fsMeters[i],
       f.totalBytes ? f.usedBytes / f.totalBytes * 100 : 0,
       f.mountpoint + " · " + fmtBytes(f.usedBytes) + " / " + fmtBytes(f.totalBytes));
   });
   // The panel's numbers move every poll too — re-pour them in place so an
   // open pouch stays open and its text stays selectable.
-  refs.drivesEl.innerHTML = drivesInner(vm);
-  refs.netEl.innerHTML = networkInner(vm);
-  refs.guestEl.innerHTML = guestInner(vm);
+  panelRefs.drivesEl.innerHTML = drivesInner(vm);
+  panelRefs.netEl.innerHTML = networkInner(vm);
+  panelRefs.guestEl.innerHTML = guestInner(vm);
 }
 
-function buildRow(vm, open) {
-  const tr = fromHTML(row(vm));
-  const detail = fromHTML(detailHtml(vm, open));
-  return {
-    el: tr,
-    detailEl: detail,
-    sig: sig(vm),
-    open,
-    refs: {
-      badge: tr.children[1].firstElementChild,
-      cpuMeter: tr.children[2].querySelector(".meter"),
-      memMeter: tr.children[3].querySelector(".meter"),
-      memVal: tr.children[3].querySelector(".val.sub"),
-      fsMeters: [...tr.children[6].querySelectorAll(".fs .meter")],
-      drivesEl: detail.querySelector(".mini.drives"),
-      netEl: detail.querySelector(".mini.network"),
-      guestEl: detail.querySelector(".guestline"),
-      jobEl: detail.querySelector(".jobstrip"),
-      snapshotsEl: detail.querySelector(".snaplist")
-    }
-  };
+// --- selection ---------------------------------------------------------------
+
+function selectVM(domain) {
+  const vm = latestVMs.find(v => v.domain === domain);
+  if (!vm) return;
+  selectedDomain = domain;
+  for (const [d, entry] of store) entry.el.classList.toggle("selected", d === domain);
+  buildPanel(vm);
+  paintSnapshots(domain);
+  refreshSnapshots(domain, true);
 }
+
+document.getElementById("rows").addEventListener("click", (e) => {
+  const cell = e.target.closest(".vmcell");
+  if (!cell) return;
+  // A click on the selected box closes the pouch, the way the old
+  // expansion row did.
+  if (cell.classList.contains("selected")) {
+    selectedDomain = null;
+    for (const [, entry] of store) entry.el.classList.remove("selected");
+    paintPlaceholder();
+    return;
+  }
+  selectVM(cell.dataset.domain);
+});
+
+// --- render -------------------------------------------------------------------
 
 function frozenSet(store) {
   const sel = document.getSelection();
@@ -1394,11 +1380,10 @@ function frozenSet(store) {
   if (!sel || sel.rangeCount === 0 || sel.isCollapsed) return out;
   const range = sel.getRangeAt(0);
   for (const [, entry] of store) {
-    if (range.intersectsNode(entry.el) || range.intersectsNode(entry.detailEl)) {
-      out.add(entry.el);
-      out.add(entry.detailEl);
-    }
+    if (range.intersectsNode(entry.el)) out.add(entry.el);
   }
+  const detail = document.getElementById("detail");
+  if (range.intersectsNode(detail)) out.add(detail);
   return out;
 }
 
@@ -1418,10 +1403,9 @@ function renderVMs(vms) {
     seen.add(vm.domain);
     let entry = store.get(vm.domain);
     if (!entry) {
-      entry = buildRow(vm, false);
+      entry = buildBox(vm);
       store.set(vm.domain, entry);
       host.appendChild(entry.el);
-      host.appendChild(entry.detailEl);
     }
     if (frozen.has(entry.el)) {
       ordered.push(entry);
@@ -1429,41 +1413,48 @@ function renderVMs(vms) {
     }
     const next = sig(vm);
     if (entry.sig !== next) {
-      const fresh = buildRow(vm, entry.open);
+      const fresh = buildBox(vm);
       entry.el.replaceWith(fresh.el);
-      entry.detailEl.replaceWith(fresh.detailEl);
       store.set(vm.domain, fresh);
       entry = fresh;
-      // A rebuilt panel loses its fetched list; repaint from the store
-      // so an open pouch keeps its snapshots without a refetch.
-      if (entry.open) paintSnapshots(vm.domain);
+      // A selected VM whose structure changed needs its panel rebuilt,
+      // and the held snapshot list repainted so the pouch keeps its
+      // snapshots without a refetch. Mid-selection rebuilds stay out:
+      // the text the user is copying must not move under the cursor.
+      if (vm.domain === selectedDomain && !selectionTouches(document.getElementById("detail"))) {
+        buildPanel(vm);
+        paintSnapshots(vm.domain);
+      }
     } else {
-      updateValues(entry.refs, vm);
+      updateBox(entry.refs, vm);
       entry.el.classList.toggle("stopped", !vm.running);
+      if (vm.domain === selectedDomain) updatePanelValues(vm);
     }
     ordered.push(entry);
   }
   for (const [key, entry] of [...store]) {
     if (!seen.has(key) && !frozen.has(entry.el)) {
       entry.el.remove();
-      entry.detailEl.remove();
       store.delete(key);
+      if (key === selectedDomain) paintPlaceholder();
     }
   }
-  // Each entry is a pair (main row + detail row); keep them adjacent and in
-  // the running-first order, while frozen (text-selected) entries stay put.
+  // Keep the DOM order in step with the running-first poll order, while
+  // frozen (text-selected) entries stay put.
   let prev = null;
   for (const entry of ordered) {
     if (entry.el.previousElementSibling !== prev) {
       host.insertBefore(entry.el, prev ? prev.nextSibling : host.firstChild);
-      host.insertBefore(entry.detailEl, entry.el.nextSibling);
-    } else if (entry.detailEl.previousElementSibling !== entry.el) {
-      host.insertBefore(entry.detailEl, entry.el.nextSibling);
     }
-    prev = entry.detailEl;
+    prev = entry.el;
   }
   document.getElementById("empty").hidden = store.size > 0;
+  if (!store.size && selectedDomain) {
+    selectedDomain = null;
+    paintPlaceholder();
+  }
 }
+
 
 async function tick() {
   const statusEl = document.getElementById("status");
@@ -1480,25 +1471,25 @@ async function tick() {
     latestVMs = vms;
 
     renderVMs(vms);
+    document.getElementById("vms-count").textContent = String(vms.length);
 
-    // Open panels: keep polling while the server is mid-fetch, and when
-    // the auto-refresh timer is on, refetch a panel whose copy has aged
-    // past it. With the timer off, an open panel only fetches on open
+    // The open panel keeps polling while the server is mid-fetch, and
+    // when the auto-refresh timer is on, a panel whose copy has aged
+    // past it refetches. With the timer off, the panel fetches on open
     // and on the refresh button — no background load.
-    for (const [domain, entry] of store) {
-      if (!entry.open) continue;
-      const held = snapStore.get(domain);
+    if (selectedDomain) {
+      const held = snapStore.get(selectedDomain);
       const data = held && held.data;
       if (data && data.fetching) {
-        refreshSnapshots(domain, false);
+        refreshSnapshots(selectedDomain, false);
       } else if (capsSnapAutoRefresh > 0 && (!data || Date.now() - held.fetchedAt >= capsSnapAutoRefresh)) {
-        refreshSnapshots(domain, true);
+        refreshSnapshots(selectedDomain, true);
       }
     }
 
     // Job progress: poll only while something is in flight (and only
     // while logged in — the route is token-tier); the dialog and the
-    // panel strips repaint from the store every tick.
+    // panel strip repaint from the store every tick.
     if (authOK && [...jobStore.values()].some(j => !TERMINAL_STATES.has(j.state))) {
       await pollJobs();
     }
@@ -1531,7 +1522,7 @@ async function tick() {
         foot = "TrueNAS " + (truenasStatus.connected ? "connected" : "offline") +
           (truenasStatus.version ? " (" + truenasStatus.version + ")" : "") + " · " + foot;
       }
-      footEl.textContent = foot + " · made with ♥ (˶ˆᗜˆ˵)";
+      footEl.textContent = foot + " · made with ♥";
     }
   } catch (e) {
     statusEl.className = "status bad";
@@ -1539,7 +1530,7 @@ async function tick() {
   }
 }
 
-document.getElementById("logo-pdm").innerHTML = pdmSVG(4);
+document.getElementById("logo-pdm").innerHTML = pdmSVG(3);
 document.getElementById("empty-pdm").innerHTML = pdmSVG(9);
 
 function paintAppearance() {
@@ -1565,7 +1556,7 @@ modeSelect.addEventListener("change", () => {
 });
 paintAppearance();
 
-// --- auth ---------------------------------------------------------------
+// --- auth -----------------------------------------------------------------
 // The server tells us (once, publicly) whether auth is on; the login form
 // sends the token once as a Bearer header and the server replies with a
 // session cookie that rides along on every later fetch automatically.
@@ -1592,7 +1583,16 @@ async function checkCapabilities() {
     // open and on the refresh button only.
     capsSnapAutoRefresh = Math.max(0, Number(caps.snapshotAutoRefreshMs) || 0);
     if (capsActions) btnShutdownAll.hidden = false;
-    renderVMs(latestVMs); // redraw the panels with or without power menus
+    renderVMs(latestVMs);
+    // Capabilities can land after the first paint. Rebuild the open
+    // panel so the power menu and the snapshot button follow the flags.
+    if (selectedDomain) {
+      const vm = latestVMs.find(v => v.domain === selectedDomain);
+      if (vm) {
+        buildPanel(vm);
+        paintSnapshots(selectedDomain);
+      }
+    }
     // A previous login may still be valid via the session cookie.
     if (!caps.authRequired) return;
     const chk = await fetch("/api/auth/check", { cache: "no-store" });
@@ -1645,26 +1645,13 @@ authForm.addEventListener("submit", async (e) => {
 
 checkCapabilities();
 
-// --- expansion panel: click a VM name to open its pouch -------------------
-
-document.getElementById("rows").addEventListener("click", (e) => {
-  const cell = e.target.closest(".vmcell");
-  if (!cell) return;
-  const entry = store.get(cell.dataset.domain);
-  if (!entry) return;
-  entry.open = !entry.open;
-  entry.el.classList.toggle("open", entry.open);
-  entry.detailEl.hidden = !entry.open;
-  if (entry.open) refreshSnapshots(cell.dataset.domain, true);
-});
-
 // --- raw xml viewer --------------------------------------------------------
 
 const xmlDialog = document.getElementById("xml-dialog");
 const xmlPre = document.getElementById("xml-pre");
 const btnXmlCopy = document.getElementById("xml-copy");
 
-document.getElementById("rows").addEventListener("click", async (e) => {
+document.getElementById("detail").addEventListener("click", async (e) => {
   const btn = e.target.closest("[data-xml]");
   if (!btn) return;
   const domain = btn.dataset.xml;
@@ -1701,12 +1688,10 @@ btnRefresh.addEventListener("click", async () => {
   try {
     await fetch("/api/refresh", { method: "POST", cache: "no-store" });
     // The refresh button also pulls the middleware snapshot lists — the
-    // server sweeps every VM, one at a time. Open panels discover the
-    // sweep and follow it via their ticks.
+    // server sweeps every VM, one at a time. The open panel discovers the
+    // sweep and follows it via its ticks.
     fetch("/api/refresh-snapshots", { method: "POST", cache: "no-store" }).catch(() => {});
-    for (const [domain, entry] of store) {
-      if (entry.open) refreshSnapshots(domain, false);
-    }
+    if (selectedDomain) refreshSnapshots(selectedDomain, false);
     const statusEl = document.getElementById("status");
     if (!selectionTouches(statusEl)) {
       statusEl.textContent = "refresh requested — fresh data in a moment";
@@ -1857,8 +1842,11 @@ function openJobDialog(job) {
   trackJob(job);
   jbJobId = job.id;
   document.getElementById("jb-title").textContent = `${job.action} → ${job.domain}`;
-  paintJobDialog();
+  // Show the dialog first, then paint: paintJobDialog refuses to run
+  // while the dialog is closed, so painting first left the dialog blank
+  // until the next tick.
   jobDialog.showModal();
+  paintJobDialog();
 }
 
 function paintJobDialog() {
@@ -1881,8 +1869,8 @@ document.getElementById("jb-close").addEventListener("click", () => {
   jobDialog.close();
 });
 
-// The newest job for one VM that is still worth showing: anything in
-// flight, or a finished one inside the linger window.
+// The newest job for the selected VM that is still worth showing: anything
+// in flight, or a finished one inside the linger window.
 function stripJobFor(domain) {
   let best = null;
   for (const j of jobStore.values()) {
@@ -1897,18 +1885,16 @@ function stripJobFor(domain) {
 }
 
 function paintJobStrips() {
-  for (const [domain, entry] of store) {
-    if (!entry.refs.jobEl) continue;
-    const job = stripJobFor(domain);
-    if (!job) {
-      if (!entry.refs.jobEl.hidden) entry.refs.jobEl.hidden = true;
-      continue;
-    }
-    entry.refs.jobEl.hidden = false;
-    entry.refs.jobEl.innerHTML =
-      `<span class="jobstrip-label">${esc(job.action)}</span>` +
-      (job.steps || []).map(stepPillHtml).join("");
+  if (!panelRefs || !panelRefs.jobEl) return;
+  const job = selectedDomain ? stripJobFor(selectedDomain) : null;
+  if (!job) {
+    if (!panelRefs.jobEl.hidden) panelRefs.jobEl.hidden = true;
+    return;
   }
+  panelRefs.jobEl.hidden = false;
+  panelRefs.jobEl.innerHTML =
+    `<span class="jobstrip-label">${esc(job.action)}</span>` +
+    (job.steps || []).map(stepPillHtml).join("");
 }
 
 // pollJobs refreshes tracked jobs. The tick calls it only while something
@@ -2087,9 +2073,9 @@ function closeMenus() {
   openMenuEl = null;
 }
 
-document.getElementById("rows").addEventListener("click", (e) => {
-  // Snapshot-row buttons come first: they carry a snapshot id, not a
-  // per-VM verb, and open their own dialogs.
+// One router owns the panel's buttons. Snapshot-row buttons come first:
+// they carry a snapshot id, not a per-VM verb, and open their own dialogs.
+document.getElementById("detail").addEventListener("click", (e) => {
   const rb = e.target.closest("[data-snaprestore]");
   if (rb) {
     const snap = findSnap(rb.dataset.domain, rb.dataset.snaprestore);
@@ -2127,7 +2113,6 @@ document.getElementById("rows").addEventListener("click", (e) => {
     return;
   }
   if (e.target.closest(".menu")) return; // clicks inside the menu, not on items
-  if (e.target.closest(".vmcell")) return; // the expand/collapse handler owns these
 });
 
 document.addEventListener("click", e => {

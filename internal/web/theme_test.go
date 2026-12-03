@@ -75,14 +75,15 @@ func TestThemeInjection(t *testing.T) {
 
 // requiredVars are the custom properties every palette block must define.
 var requiredVars = []string{
-	"bg", "bg-pattern", "card", "card2", "border-dot", "border-soft", "shadow",
-	"text", "muted", "accent", "accent-soft",
+	"bg", "card", "card2", "border", "border-soft", "shadow",
+	"text", "muted", "accent", "accent-soft", "accent-tx",
 	"ok-bg", "ok-tx", "off-bg", "off-tx", "warn-bg", "warn-tx", "bad-bg", "bad-tx",
 	"track", "fill", "fill-warn", "fill-bad",
 }
 
 // contrastPairs are foreground/background var pairs that must reach WCAG AA
-// (4.5:1) so no theme ships unreadable text.
+// (4.5:1) so no theme ships unreadable text. accent-tx sits on the filled
+// accent buttons, so it is held to the same bar.
 var contrastPairs = [][2]string{
 	{"text", "card"},
 	{"text", "bg"},
@@ -92,6 +93,7 @@ var contrastPairs = [][2]string{
 	{"off-tx", "off-bg"},
 	{"warn-tx", "warn-bg"},
 	{"bad-tx", "bad-bg"},
+	{"accent-tx", "accent"},
 }
 
 // TestThemePaletteBlocksAreComplete parses every palette block out of
@@ -127,7 +129,7 @@ func TestThemePaletteBlocksAreComplete(t *testing.T) {
 	}
 	// Two-variant themes must also ship a dark block; single-variant themes
 	// must not (the base block is the only variant).
-	twoVariant := map[string]bool{"sweetpea": true, "classic": true, "charm": true, "noctis": true}
+	twoVariant := map[string]bool{"bento": true, "melon": true}
 	for _, name := range themes {
 		if twoVariant[name] && found[name+"/dark"] == nil {
 			t.Errorf("theme %q needs a [data-mode=dark] palette block", name)
