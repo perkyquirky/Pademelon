@@ -2,21 +2,17 @@ package web
 
 // DefaultTheme is the theme name baked into index.html's <html> tag. The
 // server swaps it for the configured default; -theme sets that.
-const DefaultTheme = "sweetpea"
+const DefaultTheme = "bento"
 
 // themes is the allowlist of palettes defined in index.html. It must stay in
 // sync with the THEMES map in the page's head script and the picker options —
 // the tests in theme_test.go enforce all three.
 var themes = []string{
-	"sweetpea",
-	"classic",
-	"charm",
+	"bento",
+	"melon",
 	"catppuccin-latte",
-	"catppuccin-frappe",
-	"catppuccin-macchiato",
 	"catppuccin-mocha",
 	"dracula",
-	"noctis",
 }
 
 // ValidTheme reports whether name is a theme embedded in the page.
