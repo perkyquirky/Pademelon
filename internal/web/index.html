@@ -585,6 +585,9 @@ select:disabled { opacity: 0.55; cursor: not-allowed; }
    with the panel edges — no outer chrome, square corners. */
 .vmgrid {
   flex: 1;
+  /* Flex items refuse to shrink below their content by default; without
+     this the list grows past its panel instead of scrolling. */
+  min-height: 0;
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: color-mix(in srgb, var(--muted) 40%, transparent) transparent;
@@ -815,9 +818,8 @@ select:disabled { opacity: 0.55; cursor: not-allowed; }
   min-width: 170px;
   background: var(--card);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: 0;
   padding: 5px;
-  box-shadow: 0 8px 24px color-mix(in srgb, var(--shadow) 35%, transparent);
 }
 .menu button {
   display: block;
@@ -837,10 +839,9 @@ select:disabled { opacity: 0.55; cursor: not-allowed; }
 
 dialog {
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: 0;
   background: var(--card);
   color: var(--text);
-  box-shadow: 0 16px 48px color-mix(in srgb, var(--shadow) 45%, transparent);
   padding: 18px 20px;
   max-width: 380px;
   width: calc(100vw - 48px);
@@ -877,7 +878,7 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.5); }
   margin: 0;
   background: var(--card2);
   border: 1px solid var(--border-soft);
-  border-radius: 8px;
+  border-radius: 0;
   padding: 10px 12px;
   font-size: 11px;
   line-height: 1.5;
@@ -920,6 +921,20 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.5); }
 
 @media (max-width: 880px) {
   .main { flex-direction: column; }
+  .topbar {
+    height: auto;
+    flex-wrap: wrap;
+    row-gap: 8px;
+    padding: 8px 16px;
+  }
+  /* The controls claim their own row under the brand, and wrap again if
+     a very narrow screen cannot fit them on one line. */
+  .controls {
+    flex-basis: 100%;
+    margin-left: 0;
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
   .vms {
     flex: 0 0 auto;
     max-height: 45vh;
