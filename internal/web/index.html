@@ -208,6 +208,144 @@
   --fill-bad: #ff5555;
 }
 
+/* lotus garden — botanical pastels: mint-tinted surfaces, coral accent,
+   blush stopped states, cocoa ink. */
+:root[data-theme=lotus-garden] {
+  --bg: #f4faf5;
+  --card: #ffffff;
+  --card2: #f6fbf6;
+  --border: #dcebdd;
+  --border-soft: #e9f4ea;
+  --shadow: #6f8a70;
+  --text: #38251f;
+  --muted: #7a5a50;
+  --accent: #c94137;
+  --accent-soft: #fdecea;
+  --accent-tx: #ffffff;
+  --ok-bg: #ddf1de;
+  --ok-tx: #276036;
+  --off-bg: #f7e9f2;
+  --off-tx: #6e4a62;
+  --warn-bg: #f9eedc;
+  --warn-tx: #6f4e14;
+  --bad-bg: #fce1dc;
+  --bad-tx: #99291b;
+  --track: #e9f2ea;
+  --fill: #f06558;
+  --fill-warn: #c79526;
+  --fill-bad: #d9482b;
+}
+
+/* ink wash — paper cream, silver hairlines, charcoal ink, one slate accent. */
+:root[data-theme=ink-wash] {
+  --bg: #ffffe3;
+  --card: #ffffff;
+  --card2: #fcfcea;
+  --border: #cbcbcb;
+  --border-soft: #deded4;
+  --shadow: #8a8a7e;
+  --text: #4a4a4a;
+  --muted: #6b6b62;
+  --accent: #5f7189;
+  --accent-soft: #eaeee4;
+  --accent-tx: #ffffff;
+  --ok-bg: #e3eddf;
+  --ok-tx: #3b6144;
+  --off-bg: #f0f0e4;
+  --off-tx: #5e5e54;
+  --warn-bg: #f7efcf;
+  --warn-tx: #6e5a16;
+  --bad-bg: #f3e3e3;
+  --bad-tx: #8f4040;
+  --track: #ebebdf;
+  --fill: #5f7189;
+  --fill-warn: #c09a2e;
+  --fill-bad: #a85656;
+}
+
+/* cotton candy skies — lavender accent, aqua stopped states, plum ink. */
+:root[data-theme=cotton-candy-skies] {
+  --bg: #fbf7fc;
+  --card: #ffffff;
+  --card2: #f9f4fc;
+  --border: #e6d9f0;
+  --border-soft: #f0e8f6;
+  --shadow: #75648f;
+  --text: #3a2c4e;
+  --muted: #6f5f85;
+  --accent: #7b58c4;
+  --accent-soft: #f1e9fb;
+  --accent-tx: #ffffff;
+  --ok-bg: #e0f4e2;
+  --ok-tx: #2c663e;
+  --off-bg: #e1f1f4;
+  --off-tx: #3e6873;
+  --warn-bg: #fbedda;
+  --warn-tx: #775215;
+  --bad-bg: #fadfea;
+  --bad-tx: #a73068;
+  --track: #efe7f6;
+  --fill: #8a69ce;
+  --fill-warn: #d69c3f;
+  --fill-bad: #dc6aa0;
+}
+
+/* sharp edge — white on white with silver hairlines, coral-red accent,
+   mint running states, grey meters. */
+:root[data-theme=sharp-edge] {
+  --bg: #ffffff;
+  --card: #ffffff;
+  --card2: #f4f4f4;
+  --border: #d9d9d9;
+  --border-soft: #e7e7e7;
+  --shadow: #898989;
+  --text: #1a1a1a;
+  --muted: #676767;
+  --accent: #ff4d4d;
+  --accent-soft: #fde7e7;
+  --accent-tx: #3d0b0b;
+  --ok-bg: #dffbec;
+  --ok-tx: #0e5c3b;
+  --off-bg: #f0f0ee;
+  --off-tx: #5e5e5a;
+  --warn-bg: #fbefd9;
+  --warn-tx: #6f5212;
+  --bad-bg: #fce3e3;
+  --bad-tx: #a61d1d;
+  --track: #ececea;
+  --fill: #898989;
+  --fill-warn: #c79526;
+  --fill-bad: #ff4d4d;
+}
+
+/* tropical punch — warm paper, teal accent, orange meters, pink insets,
+   yellow warnings. */
+:root[data-theme=tropical-punch] {
+  --bg: #fff8f0;
+  --card: #ffffff;
+  --card2: #fdf0f2;
+  --border: #f0e2d6;
+  --border-soft: #f6eae0;
+  --shadow: #8a7460;
+  --text: #26201a;
+  --muted: #75604f;
+  --accent: #047a7a;
+  --accent-soft: #dff2f0;
+  --accent-tx: #ffffff;
+  --ok-bg: #dff2e1;
+  --ok-tx: #1e5b33;
+  --off-bg: #f4eeeb;
+  --off-tx: #6b5a52;
+  --warn-bg: #fbf0c9;
+  --warn-tx: #6f5511;
+  --bad-bg: #fae0d6;
+  --bad-tx: #a03418;
+  --track: #f2e9df;
+  --fill: #ff8243;
+  --fill-warn: #d8a318;
+  --fill-bad: #d9482b;
+}
+
 /* ---- base ----------------------------------------------------------------- */
 
 * { box-sizing: border-box; }
@@ -714,7 +852,12 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.5); }
     "melon": ["light", "dark"],
     "catppuccin-latte": ["light"],
     "catppuccin-mocha": ["dark"],
-    "dracula": ["dark"]
+    "dracula": ["dark"],
+    "lotus-garden": ["light"],
+    "ink-wash": ["light"],
+    "cotton-candy-skies": ["light"],
+    "sharp-edge": ["light"],
+    "tropical-punch": ["light"]
   };
   var root = document.documentElement;
   var theme = root.getAttribute("data-theme");
@@ -781,6 +924,13 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.5); }
         <optgroup label="catppuccin">
           <option value="catppuccin-latte">latte</option>
           <option value="catppuccin-mocha">mocha</option>
+        </optgroup>
+        <optgroup label="palettes">
+          <option value="lotus-garden">lotus garden</option>
+          <option value="ink-wash">ink wash</option>
+          <option value="cotton-candy-skies">cotton candy skies</option>
+          <option value="sharp-edge">sharp edge</option>
+          <option value="tropical-punch">tropical punch</option>
         </optgroup>
         <optgroup label="more">
           <option value="dracula">dracula</option>
