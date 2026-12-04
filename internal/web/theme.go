@@ -13,6 +13,11 @@ var themes = []string{
 	"catppuccin-latte",
 	"catppuccin-mocha",
 	"dracula",
+	"lotus-garden",
+	"ink-wash",
+	"cotton-candy-skies",
+	"sharp-edge",
+	"tropical-punch",
 }
 
 // ValidTheme reports whether name is a theme embedded in the page.
