@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="bento" data-mode="light">
+<html lang="en" data-theme="indigo-night" data-mode="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -53,7 +53,9 @@
   --fill-warn: #d97706;
   --fill-bad: #dc2626;
 }
-:root[data-theme=bento][data-mode="dark"] {
+/* indigo night — bento's dark half, split into its own theme: the BentoPDF
+   look, near-black neutral with indigo. */
+:root[data-theme=indigo-night] {
   --bg: #222222;
   --card: #2a2a2a;
   --card2: #262626;
@@ -104,7 +106,9 @@
   --fill-warn: #d97706;
   --fill-bad: #dc2626;
 }
-:root[data-theme=melon][data-mode="dark"] {
+/* violet dusk — melon's dark half, split into its own theme: dusk navy
+   with a light violet accent. */
+:root[data-theme=violet-dusk] {
   --bg: #18161f;
   --card: #201d2b;
   --card2: #1b1826;
@@ -931,59 +935,44 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.5); }
 (function () {
   "use strict";
   var THEMES = {
-    "bento": ["light", "dark"],
-    "melon": ["light", "dark"],
+    "bento": ["light"],
+    "melon": ["light"],
     "catppuccin-latte": ["light"],
-    "catppuccin-mocha": ["dark"],
-    "dracula": ["dark"],
     "lotus-garden": ["light"],
     "ink-wash": ["light"],
     "cotton-candy-skies": ["light"],
     "sharp-edge": ["light"],
     "tropical-punch": ["light"],
+    "indigo-night": ["dark"],
+    "violet-dusk": ["dark"],
+    "catppuccin-mocha": ["dark"],
+    "dracula": ["dark"],
     "cinder-rose": ["dark"],
     "deep-forest-night": ["dark"],
     "shadowed-copper": ["dark"]
   };
+  // Every theme ships one fixed variant, named in the map. The variant
+  // drives data-mode, so the mascot colours and the native form controls
+  // follow the theme on their own.
   var root = document.documentElement;
   var theme = root.getAttribute("data-theme");
-  if (!THEMES[theme]) theme = "bento";
-  var mode = "auto";
-  var media = window.matchMedia("(prefers-color-scheme: dark)");
+  if (!THEMES[theme]) theme = "indigo-night";
   try {
     var savedTheme = localStorage.getItem("pademelon.theme");
     if (savedTheme && THEMES[savedTheme]) theme = savedTheme;
-    var savedMode = localStorage.getItem("pademelon.mode");
-    if (savedMode === "auto" || savedMode === "light" || savedMode === "dark") mode = savedMode;
   } catch (e) {}
-  function resolve() {
-    var variants = THEMES[theme];
-    if (variants.length === 1) return variants[0];
-    var wantsDark = mode === "dark" || (mode === "auto" && media.matches);
-    return wantsDark ? "dark" : "light";
-  }
   function apply() {
     root.setAttribute("data-theme", theme);
-    root.setAttribute("data-mode", resolve());
+    root.setAttribute("data-mode", THEMES[theme][0]);
   }
-  media.addEventListener("change", function () {
-    if (mode === "auto") apply();
-  });
   apply();
   window.__pdTheme = {
     themes: THEMES,
     get theme() { return theme; },
-    get mode() { return mode; },
     setTheme: function (t) {
       if (!THEMES[t]) return;
       theme = t;
       try { localStorage.setItem("pademelon.theme", t); } catch (e) {}
-      apply();
-    },
-    setMode: function (m) {
-      if (m !== "auto" && m !== "light" && m !== "dark") return;
-      mode = m;
-      try { localStorage.setItem("pademelon.mode", m); } catch (e) {}
       apply();
     }
   };
@@ -1014,19 +1003,14 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.5); }
           <option value="tropical-punch">tropical punch</option>
         </optgroup>
         <optgroup label="dark">
+          <option value="indigo-night">indigo night</option>
+          <option value="violet-dusk">violet dusk</option>
           <option value="catppuccin-mocha">catppuccin mocha</option>
           <option value="dracula">dracula</option>
           <option value="cinder-rose">cinder rose</option>
           <option value="deep-forest-night">deep forest night</option>
           <option value="shadowed-copper">shadowed copper</option>
         </optgroup>
-      </select>
-    </label>
-    <label class="ctl">mode
-      <select id="mode-select" aria-label="Light or dark mode">
-        <option value="auto">auto</option>
-        <option value="light">light</option>
-        <option value="dark">dark</option>
       </select>
     </label>
     <button id="btn-auth" hidden title="log in to unlock private routes">log in</button>
@@ -1773,23 +1757,12 @@ document.getElementById("empty-pdm").innerHTML = pdmSVG(9);
 
 function paintAppearance() {
   if (!window.__pdTheme) return;
-  const themeSelect = document.getElementById("theme-select");
-  const modeSelect = document.getElementById("mode-select");
-  themeSelect.value = window.__pdTheme.theme;
-  modeSelect.value = window.__pdTheme.mode;
-  const singleVariant = window.__pdTheme.themes[window.__pdTheme.theme].length < 2;
-  modeSelect.disabled = singleVariant;
-  modeSelect.title = singleVariant ? "this theme has one fixed variant" : "";
+  document.getElementById("theme-select").value = window.__pdTheme.theme;
 }
 
 const themeSelect = document.getElementById("theme-select");
-const modeSelect = document.getElementById("mode-select");
 themeSelect.addEventListener("change", () => {
   if (window.__pdTheme) window.__pdTheme.setTheme(themeSelect.value);
-  paintAppearance();
-});
-modeSelect.addEventListener("change", () => {
-  if (window.__pdTheme) window.__pdTheme.setMode(modeSelect.value);
   paintAppearance();
 });
 paintAppearance();
