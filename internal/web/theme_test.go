@@ -127,14 +127,12 @@ func TestThemePaletteBlocksAreComplete(t *testing.T) {
 			t.Errorf("theme %q has no base palette block", name)
 		}
 	}
-	// Two-variant themes must also ship a dark block; single-variant themes
-	// must not (the base block is the only variant).
-	twoVariant := map[string]bool{"bento": true, "melon": true}
+	// Every theme ships one fixed variant, so no palette block may carry a
+	// [data-mode=dark] qualifier. A light+dark pair is two named themes
+	// (bento / indigo-night), so a qualified block means the split was not
+	// finished.
 	for _, name := range themes {
-		if twoVariant[name] && found[name+"/dark"] == nil {
-			t.Errorf("theme %q needs a [data-mode=dark] palette block", name)
-		}
-		if !twoVariant[name] && found[name+"/dark"] != nil {
+		if found[name+"/dark"] != nil {
 			t.Errorf("theme %q should be single-variant but has a dark block", name)
 		}
 	}
