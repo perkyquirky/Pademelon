@@ -451,6 +451,9 @@ body {
 .mono, .snap-name, .xmlpre, .statline .num {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
+::selection {
+  background: color-mix(in srgb, var(--accent) 32%, transparent);
+}
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* ---- top bar -------------------------------------------------------------- */
@@ -503,7 +506,7 @@ button {
   color: var(--text);
   background: var(--card);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: 0;
   padding: 6px 12px;
   cursor: pointer;
   transition: background-color 0.15s ease, border-color 0.15s ease;
@@ -520,7 +523,7 @@ select {
   color: var(--text);
   background: var(--card);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: 0;
   padding: 5px 8px;
   cursor: pointer;
 }
@@ -822,7 +825,7 @@ select:disabled { opacity: 0.55; cursor: not-allowed; }
   text-align: left;
   background: none;
   border: none;
-  border-radius: 5px;
+  border-radius: 0;
   padding: 7px 10px;
   font-size: 12.5px;
   font-weight: 500;
@@ -852,7 +855,7 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.5); }
   color: var(--text);
   background: var(--card2);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: 0;
   padding: 8px 10px;
 }
 #auth-form input:focus { border-color: var(--accent); outline: none; }
@@ -1120,16 +1123,19 @@ const PDM_PAL = {
   n: "var(--pd-nose)"
 };
 
-function pdmSVG(px) {
+function pdmSVG(px, pal) {
+  const P = pal || PDM_PAL;
   const w = PDM_MAP[0].length;
   const h = PDM_MAP.length;
   let r = "";
   PDM_MAP.forEach((row, y) => {
     [...row].forEach((c, x) => {
-      if (PDM_PAL[c]) r += `<rect x="${x}" y="${y}" width="1.03" height="1.03" fill="${PDM_PAL[c]}"/>`;
+      if (P[c]) r += `<rect x="${x}" y="${y}" width="1.03" height="1.03" fill="${P[c]}"/>`;
     });
   });
-  return `<svg class="pdm" width="${w * px}" height="${h * px}" viewBox="0 0 ${w} ${h}" shape-rendering="crispEdges" role="img" aria-label="Pademelon mascot">${r}</svg>`;
+  // xmlns is optional inline but required when the same markup is loaded
+  // as a standalone image (the favicon) — one builder serves both.
+  return `<svg xmlns="http://www.w3.org/2000/svg" class="pdm" width="${w * px}" height="${h * px}" viewBox="0 0 ${w} ${h}" shape-rendering="crispEdges" role="img" aria-label="Pademelon mascot">${r}</svg>`;
 }
 
 function esc(s) {
@@ -1754,6 +1760,28 @@ async function tick() {
 
 document.getElementById("logo-pdm").innerHTML = pdmSVG(3);
 document.getElementById("empty-pdm").innerHTML = pdmSVG(9);
+
+// The tab icon is the mascot's face cut from the same map, so the two
+// cannot drift apart. The palette is pinned to the light variant: a tab
+// icon is brand, not theme.
+const FAVICON_PAL = {
+  o: "#4a3b5c",
+  b: "#b9a0e0",
+  e: "#f2b7de",
+  l: "#fdf6ff",
+  y: "#2b2438",
+  n: "#e08cc4"
+};
+(function setFavicon() {
+  let link = document.querySelector("link[rel~='icon']");
+  if (!link) {
+    link = document.createElement("link");
+    link.rel = "icon";
+    document.head.appendChild(link);
+  }
+  link.type = "image/svg+xml";
+  link.href = "data:image/svg+xml," + encodeURIComponent(pdmSVG(1, FAVICON_PAL));
+})();
 
 function paintAppearance() {
   if (!window.__pdTheme) return;
