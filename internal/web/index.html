@@ -346,6 +346,89 @@
   --fill-bad: #d9482b;
 }
 
+/* cinder rose — dark plum: rose accent, pale rose text, blush meters. */
+:root[data-theme=cinder-rose] {
+  --bg: #120b0e;
+  --card: #2a141e;
+  --card2: #221318;
+  --border: #4a1f34;
+  --border-soft: #3a1826;
+  --shadow: #000000;
+  --text: #f6d2e2;
+  --muted: #c2a0b2;
+  --accent: #a33b6a;
+  --accent-soft: #3d2233;
+  --accent-tx: #ffffff;
+  --ok-bg: #21372a;
+  --ok-tx: #7fd99a;
+  --off-bg: #3a2230;
+  --off-tx: #c2a0b2;
+  --warn-bg: #453417;
+  --warn-tx: #f2c063;
+  --bad-bg: #4d2229;
+  --bad-tx: #f58e8e;
+  --track: #3a2433;
+  --fill: #a33b6a;
+  --fill-warn: #f2c063;
+  --fill-bad: #f0566e;
+}
+
+/* deep forest night — near-black green: forest accent, pale mint text. */
+:root[data-theme=deep-forest-night] {
+  --bg: #060b07;
+  --card: #132016;
+  --card2: #0d1710;
+  --border: #1f3725;
+  --border-soft: #16291b;
+  --shadow: #000000;
+  --text: #d6f2dc;
+  --muted: #a3c4ab;
+  --accent: #2f6b44;
+  --accent-soft: #1c3324;
+  --accent-tx: #ffffff;
+  --ok-bg: #1d4028;
+  --ok-tx: #8fe6a8;
+  --off-bg: #1c2b20;
+  --off-tx: #a3c4ab;
+  --warn-bg: #45341a;
+  --warn-tx: #f2c063;
+  --bad-bg: #472a2c;
+  --bad-tx: #f2939e;
+  --track: #1a2d1f;
+  --fill: #2f6b44;
+  --fill-warn: #f2c063;
+  --fill-bad: #e05c5c;
+}
+
+/* shadowed copper — dark ember: copper accent (deepened one step so white
+   button text passes AA; the palette copper still drives the meters),
+   pale copper text. */
+:root[data-theme=shadowed-copper] {
+  --bg: #0d0b0a;
+  --card: #241a16;
+  --card2: #1b1310;
+  --border: #3b2a22;
+  --border-soft: #2e211a;
+  --shadow: #000000;
+  --text: #f2e0d4;
+  --muted: #c0ac9b;
+  --accent: #9c6144;
+  --accent-soft: #33241d;
+  --accent-tx: #ffffff;
+  --ok-bg: #1d3a28;
+  --ok-tx: #7fd99a;
+  --off-bg: #302520;
+  --off-tx: #c0ac9b;
+  --warn-bg: #45341a;
+  --warn-tx: #f2c063;
+  --bad-bg: #47282a;
+  --bad-tx: #f2939e;
+  --track: #2b211b;
+  --fill: #a86a4a;
+  --fill-warn: #f2c063;
+  --fill-bad: #e05c5c;
+}
+
 /* ---- base ----------------------------------------------------------------- */
 
 * { box-sizing: border-box; }
@@ -857,7 +940,10 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.5); }
     "ink-wash": ["light"],
     "cotton-candy-skies": ["light"],
     "sharp-edge": ["light"],
-    "tropical-punch": ["light"]
+    "tropical-punch": ["light"],
+    "cinder-rose": ["dark"],
+    "deep-forest-night": ["dark"],
+    "shadowed-copper": ["dark"]
   };
   var root = document.documentElement;
   var theme = root.getAttribute("data-theme");
@@ -931,6 +1017,9 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.5); }
           <option value="cotton-candy-skies">cotton candy skies</option>
           <option value="sharp-edge">sharp edge</option>
           <option value="tropical-punch">tropical punch</option>
+          <option value="cinder-rose">cinder rose</option>
+          <option value="deep-forest-night">deep forest night</option>
+          <option value="shadowed-copper">shadowed copper</option>
         </optgroup>
         <optgroup label="more">
           <option value="dracula">dracula</option>
