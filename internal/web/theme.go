@@ -18,6 +18,9 @@ var themes = []string{
 	"cotton-candy-skies",
 	"sharp-edge",
 	"tropical-punch",
+	"cinder-rose",
+	"deep-forest-night",
+	"shadowed-copper",
 }
 
 // ValidTheme reports whether name is a theme embedded in the page.
