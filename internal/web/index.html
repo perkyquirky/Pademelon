@@ -2169,8 +2169,10 @@ function toast(msg) {
   clearTimeout(toastTimer);
 }
 
+// CONFIRMS keys are the wire verbs the buttons send, never the menu
+// labels: a key no data-act matches is a dialog no click can open.
 const CONFIRMS = {
-  restart:  vm => ({ title: `restart "${vm}"?`, desc: "the VM will shut down cleanly, then start again. unsaved work may be lost.", label: "restart", danger: false }),
+  reboot:   vm => ({ title: `restart "${vm}"?`, desc: "the VM will shut down cleanly, then start again. unsaved work may be lost.", label: "restart", danger: false }),
   shutdown: vm => ({ title: `shut down "${vm}"?`, desc: "the VM gets a graceful shutdown request. unsaved work may be lost.", label: "shut down", danger: false }),
   "force-off": vm => ({ title: `force off "${vm}"?`, desc: "pulls the power cord. the VM gets no chance to save anything — only for a wedged VM.", label: "force off", danger: true }),
   snapshot: vm => ({ title: `snapshot "${vm}" now?`, desc: "the guest's filesystems are frozen (or the VM paused) for a moment while its disks get zvol snapshots, then thawed. the TrueNAS UI will show the same snapshots.", label: "take snapshot", danger: false }),
@@ -2260,9 +2262,15 @@ function submitAction(domain, act) {
     .catch(err => toast(`${act}: ${err.message}`));
 }
 
+// Immediate verbs run on the click, no dialog. The menu label carries
+// the contract — no ellipsis means no confirmation. Every other verb
+// must have a CONFIRMS entry; a verb in neither list is a silent no-op,
+// and TestPageActionVerbsHaveHandlerPaths fails the build on one.
+const IMMEDIATE = new Set(["start", "pause", "resume"]);
+
 async function handleAction(domain, act) {
   closeMenus();
-  if (act === "start") { submitAction(domain, act); return; }
+  if (IMMEDIATE.has(act)) { submitAction(domain, act); return; }
   const c = CONFIRMS[act];
   if (!c) return;
   const q = c(domain);

@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"regexp"
+	"sort"
 	"strings"
 	"testing"
 
@@ -267,22 +268,31 @@ func cookieHeader(cookie string) http.Header {
 	return h
 }
 
+// pageActionVerbs collects every action verb the page can send: the
+// power-menu item(...) call sites plus the panel buttons that carry
+// data-act. TestPagePowerMenuVerbsMatchServer pins this set against
+// ParseAction, and TestPageActionVerbsHaveHandlerPaths pins it against
+// handleAction's routing — one extraction, so neither end drifts.
+func pageActionVerbs(page string) map[string]bool {
+	verbs := map[string]bool{}
+	for _, re := range []*regexp.Regexp{
+		regexp.MustCompile(`item\("([a-z-]+)"`),
+		regexp.MustCompile(`data-act="([a-z-]+)"`),
+	} {
+		for _, m := range re.FindAllStringSubmatch(page, -1) {
+			verbs[m[1]] = true
+		}
+	}
+	return verbs
+}
+
 // TestPagePowerMenuVerbsMatchServer keeps the page's action buttons and
 // Go's verb list in lockstep, in the spirit of the theme sync tests: every
 // verb the page can send (power-menu items and panel-action buttons) must
 // be a verb ParseAction accepts. Add a verb on one side only and this
 // fails the build, so it can't be forgotten.
 func TestPagePowerMenuVerbsMatchServer(t *testing.T) {
-	page := string(indexHTML)
-	menuVerbs := map[string]bool{}
-	for _, re := range []*regexp.Regexp{
-		regexp.MustCompile(`item\("([a-z-]+)"`),
-		regexp.MustCompile(`data-act="([a-z-]+)"`),
-	} {
-		for _, m := range re.FindAllStringSubmatch(page, -1) {
-			menuVerbs[m[1]] = true
-		}
-	}
+	menuVerbs := pageActionVerbs(string(indexHTML))
 	if len(menuVerbs) == 0 {
 		t.Fatal("no action verbs found in index.html; did the menu markup change shape?")
 	}
@@ -304,6 +314,65 @@ func TestPagePowerMenuVerbsMatchServer(t *testing.T) {
 	}
 	if len(menuOnly) > 0 || len(serverOnly) > 0 {
 		t.Errorf("page verbs and ParseAction disagree: page-only %v, server-only %v", menuOnly, serverOnly)
+	}
+}
+
+// TestPageActionVerbsHaveHandlerPaths pins the half of the menu contract
+// the verb list alone cannot see: handleAction must route every verb
+// the page renders, either through IMMEDIATE (runs on the click) or
+// through CONFIRMS (dialog first). A verb in neither list is a silent
+// no-op, and that is not hypothetical: reboot sat dead behind a
+// "restart" key from the first UI commit, and pause and resume were
+// never routed at all. The reverse direction catches a handler entry
+// no button can reach, so a stale key cannot hide either.
+func TestPageActionVerbsHaveHandlerPaths(t *testing.T) {
+	page := string(indexHTML)
+	rendered := pageActionVerbs(page)
+	if len(rendered) == 0 {
+		t.Fatal("no action verbs found in index.html; did the menu markup change shape?")
+	}
+
+	// The routing side: the IMMEDIATE set literal and every CONFIRMS key.
+	set := regexp.MustCompile(`const IMMEDIATE = new Set\(\[([^\]]*)\]\)`).FindStringSubmatch(page)
+	if set == nil {
+		t.Fatal("no IMMEDIATE verb set in handleAction; did the page markup change shape?")
+	}
+	immediate := map[string]bool{}
+	for _, v := range strings.Split(set[1], ",") {
+		immediate[strings.Trim(strings.TrimSpace(v), `"`)] = true
+	}
+	confirms := map[string]bool{}
+	for _, m := range regexp.MustCompile(`(?m)^ {2}"?([a-z-]+)"?: +vm =>`).FindAllStringSubmatch(page, -1) {
+		confirms[m[1]] = true
+	}
+	if len(confirms) == 0 {
+		t.Fatal("no CONFIRMS entries found; did the page markup change shape?")
+	}
+
+	var unrouted, orphaned, double []string
+	for v := range immediate {
+		if confirms[v] {
+			double = append(double, v)
+		}
+		if !rendered[v] {
+			orphaned = append(orphaned, v)
+		}
+	}
+	for v := range confirms {
+		if !rendered[v] {
+			orphaned = append(orphaned, v)
+		}
+	}
+	for v := range rendered {
+		if !immediate[v] && !confirms[v] {
+			unrouted = append(unrouted, v)
+		}
+	}
+	sort.Strings(unrouted)
+	sort.Strings(orphaned)
+	sort.Strings(double)
+	if len(unrouted) > 0 || len(orphaned) > 0 || len(double) > 0 {
+		t.Errorf("handleAction routing and the page's buttons disagree: unrouted %v, orphaned %v, routed twice %v", unrouted, orphaned, double)
 	}
 }
 
