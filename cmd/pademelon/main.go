@@ -44,7 +44,7 @@ func main() {
 		authToken    = flag.String("auth-token", "", "token required by private routes (default: $PADAMELON_TOKEN or $PADAMELON_TOKEN_FILE)")
 		allowActions = flag.Bool("allow-actions", false, "enable VM action routes (start, shutdown, reboot, force off, pause, resume); requires an auth token (default: $PADAMELON_ALLOW_ACTIONS)")
 		truenasHost  = flag.String("truenas-host", "", "TrueNAS middleware websocket host, e.g. 192.168.1.100 (default: $TRUENAS_HOST; empty disables the integration)")
-		truenasUser  = flag.String("truenas-user", "pademelon", "service account that owns the middleware API key (default: $TRUENAS_USER)")
+		truenasUser  = flag.String("truenas-user", "", "service account that owns the middleware API key (default: $TRUENAS_USER, else \"pademelon\")")
 		truenasKey   = flag.String("truenas-api-key", "", "middleware API key for the service account (default: $TRUENAS_API_KEY or $TRUENAS_API_KEY_FILE)")
 		truenasCA    = flag.String("truenas-ca-file", "", "CA bundle to verify the middleware certificate; empty skips verification (TrueNAS ships a self-signed cert)")
 		snapAutoRF   = flag.Duration("snapshot-auto-refresh", 0, "how often an open VM panel refetches its snapshot list, e.g. 60s; 0s disables (default: $PADAMELON_SNAPSHOT_AUTO_REFRESH)")
