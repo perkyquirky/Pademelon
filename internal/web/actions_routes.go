@@ -10,10 +10,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
+	"strings"
 
 	"pademelon/internal/actions"
 	"pademelon/internal/clocks"
+	"pademelon/internal/truenas"
 )
 
 // The proof-of-origin header action POSTs must carry, and the value the
@@ -171,6 +174,240 @@ func (s *Server) handleDelete(w http.ResponseWriter, r *http.Request) {
 
 	s.log.Info("delete submitted", "domain", name, "snapshot", snapshot, "job", job.ID)
 	s.actionJSON(w, http.StatusAccepted, job)
+}
+
+// handleCreateVM is the wizard's submit: one bounded decode, one
+// shape check behind the store's submit, then the job registry
+// owns the sequence. A clone request (cloneOf > 0) routes to the
+// clone submit; everything else builds fresh.
+func (s *Server) handleCreateVM(w http.ResponseWriter, r *http.Request) {
+	var opts actions.CreateVMOpts
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20))
+	if err := dec.Decode(&opts); err != nil {
+		s.actionJSON(w, http.StatusBadRequest, map[string]string{"error": "create needs a JSON body: {name, memoryMiB, vcpus, ...}"})
+		return
+	}
+
+	var job *actions.Job
+	var err error
+	if opts.CloneOf > 0 {
+		job, err = s.vms.SubmitCloneVM(opts.CloneOf, opts.Name)
+	} else {
+		job, err = s.vms.SubmitCreateVM(opts)
+	}
+	switch {
+	case err == nil:
+	case errors.Is(err, actions.ErrBadCreate):
+		s.actionJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	case errors.Is(err, actions.ErrInFlight):
+		s.actionJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "job": job})
+		return
+	case errors.Is(err, actions.ErrMiddlewareOff):
+		s.actionJSON(w, http.StatusServiceUnavailable, map[string]string{"error": err.Error()})
+		return
+	default:
+		s.log.Error("create submit failed", "name", opts.Name, "err", err)
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+
+	s.log.Info("create submitted", "name", opts.Name, "clone_of", opts.CloneOf, "job", job.ID)
+	s.actionJSON(w, http.StatusAccepted, job)
+}
+
+// vmIDFor resolves the middleware VM id for a domain the poller
+// reported. The second return is a refusal reason: a name the
+// poller never saw, or a domain whose name carries no TrueNAS id —
+// only VMs the middleware created can be edited, and the request
+// can never name an id itself.
+func (s *Server) vmIDFor(name string) (int, string) {
+	for _, vm := range s.cache.Get().VMs {
+		if vm.Domain == name {
+			if vm.ID == 0 {
+				return 0, "the domain name carries no TrueNAS VM id — only VMs the middleware created can be edited"
+			}
+			return vm.ID, ""
+		}
+	}
+	return 0, "unknown domain"
+}
+
+// editSentinel maps the edit submits' sentinel errors onto status
+// codes. Shared by all three routes; the create route keeps its
+// own switch because its body differs.
+func (s *Server) editSentinel(w http.ResponseWriter, domain string, job *actions.Job, err error) bool {
+	switch {
+	case err == nil:
+		return true
+	case errors.Is(err, actions.ErrBadCreate), errors.Is(err, actions.ErrBadUpdate):
+		s.actionJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+	case errors.Is(err, actions.ErrUnknownDevice):
+		s.actionJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})
+	case errors.Is(err, actions.ErrGuardUnavailable):
+		s.actionJSON(w, http.StatusServiceUnavailable, map[string]string{"error": err.Error()})
+	case errors.Is(err, actions.ErrInFlight):
+		s.actionJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "job": job})
+	case errors.Is(err, actions.ErrMiddlewareOff):
+		s.actionJSON(w, http.StatusServiceUnavailable, map[string]string{"error": err.Error()})
+	default:
+		s.log.Error("edit submit failed", "domain", domain, "err", err)
+		http.Error(w, "internal error", http.StatusInternalServerError)
+	}
+	return false
+}
+
+// handleVMUpdate saves the edit dialog's settings half.
+func (s *Server) handleVMUpdate(w http.ResponseWriter, r *http.Request) {
+	domain := r.PathValue("name")
+	id, why := s.vmIDFor(domain)
+	if id == 0 {
+		s.actionJSON(w, http.StatusNotFound, map[string]string{"error": why})
+		return
+	}
+	var body struct {
+		Description string `json:"description"`
+		MemoryMiB   int    `json:"memoryMiB"`
+		VCPUs       int    `json:"vcpus"`
+		Bootloader  string `json:"bootloader"`
+		CPUMode     string `json:"cpuMode"`
+		CPUModel    string `json:"cpuModel"`
+		Time        string `json:"time"`
+		Autostart   bool   `json:"autostart"`
+	}
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20))
+	if err := dec.Decode(&body); err != nil {
+		s.actionJSON(w, http.StatusBadRequest, map[string]string{"error": "update needs a JSON body"})
+		return
+	}
+	job, err := s.vms.SubmitVMUpdate(actions.UpdateVMOpts{
+		Domain: domain, ID: id,
+		Description: body.Description, MemoryMiB: body.MemoryMiB, VCPUs: body.VCPUs,
+		Bootloader: body.Bootloader, CPUMode: body.CPUMode, CPUModel: body.CPUModel,
+		Time: body.Time, Autostart: body.Autostart,
+	})
+	if s.editSentinel(w, domain, job, err) {
+		s.log.Info("update submitted", "domain", domain, "job", job.ID)
+		s.actionJSON(w, http.StatusAccepted, job)
+	}
+}
+
+// handleDeviceUpdate changes one device's attributes.
+func (s *Server) handleDeviceUpdate(w http.ResponseWriter, r *http.Request) {
+	domain := r.PathValue("name")
+	id, why := s.vmIDFor(domain)
+	if id == 0 {
+		s.actionJSON(w, http.StatusNotFound, map[string]string{"error": why})
+		return
+	}
+	var body struct {
+		Device     int            `json:"device"`
+		Attributes map[string]any `json:"attributes"`
+	}
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20))
+	if err := dec.Decode(&body); err != nil {
+		s.actionJSON(w, http.StatusBadRequest, map[string]string{"error": "device update needs a JSON body: {device, attributes}"})
+		return
+	}
+	// The device id is guarded live at submit; the context bounds
+	// that guard wait, never the job.
+	vctx, cancel := context.WithTimeout(r.Context(), clocks.SnapshotFetchBudget)
+	defer cancel()
+	job, err := s.vms.SubmitDeviceUpdate(vctx, actions.DeviceUpdateOpts{
+		Domain: domain, VMID: id, Device: body.Device, Attributes: body.Attributes,
+	})
+	if s.editSentinel(w, domain, job, err) {
+		s.log.Info("device update submitted", "domain", domain, "device", body.Device, "job", job.ID)
+		s.actionJSON(w, http.StatusAccepted, job)
+	}
+}
+
+// handleDeviceDelete removes one device. Zvol and RawFile are the
+// operator's data-destroying choices from the dialog's checkboxes.
+func (s *Server) handleDeviceDelete(w http.ResponseWriter, r *http.Request) {
+	domain := r.PathValue("name")
+	id, why := s.vmIDFor(domain)
+	if id == 0 {
+		s.actionJSON(w, http.StatusNotFound, map[string]string{"error": why})
+		return
+	}
+	var body struct {
+		Device  int  `json:"device"`
+		Zvol    bool `json:"zvol"`
+		RawFile bool `json:"rawFile"`
+	}
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20))
+	if err := dec.Decode(&body); err != nil {
+		s.actionJSON(w, http.StatusBadRequest, map[string]string{"error": "device delete needs a JSON body: {device, zvol, rawFile}"})
+		return
+	}
+	vctx, cancel := context.WithTimeout(r.Context(), clocks.SnapshotFetchBudget)
+	defer cancel()
+	job, err := s.vms.SubmitDeviceDelete(vctx, actions.DeviceDeleteOpts{
+		Domain: domain, VMID: id, Device: body.Device, Zvol: body.Zvol, RawFile: body.RawFile,
+	})
+	if s.editSentinel(w, domain, job, err) {
+		s.log.Info("device delete submitted", "domain", domain, "device", body.Device, "zvol", body.Zvol, "job", job.ID)
+		s.actionJSON(w, http.StatusAccepted, job)
+	}
+}
+
+// handleISOUpload streams one ISO from the browser into the
+// settings' image location. The write is a middleware call, but
+// unlike every other write here it is not a VM state change: it is
+// one streaming pass-through whose lifecycle is the request itself,
+// so a job registry entry would buy nothing — the browser's upload
+// progress is the progress. Token and CSRF still gate it like every
+// write. The body is a file, not a field, so a byte cap would only
+// turn a big ISO into a smaller-disk error with extra steps; the
+// middleware client's own upload bound is the timeout that applies.
+func (s *Server) handleISOUpload(w http.ResponseWriter, r *http.Request) {
+	if s.isos == nil {
+		http.Error(w, "middleware integration is off", http.StatusServiceUnavailable)
+		return
+	}
+	mr, err := r.MultipartReader()
+	if err != nil {
+		s.actionJSON(w, http.StatusBadRequest, map[string]string{"error": "upload needs a multipart body: {dataset, file}"})
+		return
+	}
+	dataset := ""
+	for {
+		part, err := mr.NextPart()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			s.actionJSON(w, http.StatusBadRequest, map[string]string{"error": "the multipart body broke: " + err.Error()})
+			return
+		}
+		if part.FormName() == "dataset" {
+			b, _ := io.ReadAll(io.LimitReader(part, 256))
+			dataset = strings.TrimSpace(string(b))
+			continue
+		}
+		if part.FormName() == "file" {
+			// The dataset must be settled before the file streams:
+			// the uploader re-validates it, and a bad target must
+			// fail before gigabytes move.
+			if err := truenas.ValidDatasetName(dataset); err != nil {
+				s.actionJSON(w, http.StatusBadRequest, map[string]string{"error": "the request carries no image location — pick one in settings"})
+				return
+			}
+			name := part.FileName()
+			s.log.Info("iso upload started", "dataset", dataset, "name", name)
+			if err := s.isos.UploadISO(r.Context(), dataset, name, 0, part); err != nil {
+				s.log.Error("iso upload failed", "dataset", dataset, "name", name, "err", err)
+				s.actionJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
+				return
+			}
+			s.log.Info("iso upload finished", "dataset", dataset, "name", name)
+			s.actionJSON(w, http.StatusOK, map[string]string{"uploaded": name})
+			return
+		}
+		_, _ = io.Copy(io.Discard, part)
+	}
+	s.actionJSON(w, http.StatusBadRequest, map[string]string{"error": "the multipart body carried no file"})
 }
 
 // handleShutdownAll plans the staggered graceful shutdown and returns the

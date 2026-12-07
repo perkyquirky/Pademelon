@@ -1,0 +1,658 @@
+package actions
+
+// provision.go — the middleware-side VM writes: create with device
+// attach, and clone. The same zone rule as the snapshot calls: the
+// vm.* verbs are only reachable from this package, and every one of
+// them rides a job with steps, so the pills tell the story.
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"pademelon/internal/clocks"
+	"pademelon/internal/truenas"
+)
+
+// ErrBadCreate marks a create or clone request whose options fail
+// their shape checks. The web layer maps it to a 400.
+var ErrBadCreate = errors.New("bad create request")
+
+// CreateVMOpts is what the wizard submits. The middleware re-checks
+// every value against live host state; these fields are checked for
+// shape only. Zero-value optionals mean "skip this device".
+type CreateVMOpts struct {
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	MemoryMiB   int    `json:"memoryMiB"`
+	VCPUs       int    `json:"vcpus"`
+	Bootloader  string `json:"bootloader"`
+	CPUMode     string `json:"cpuMode"`
+	CPUModel    string `json:"cpuModel"`
+	Time        string `json:"time"`
+	Autostart   bool   `json:"autostart"`
+
+	Disk    *CreateDisk    `json:"disk"`
+	ISO     *CreateISO     `json:"iso"`
+	NIC     *CreateNIC     `json:"nic"`
+	Display *CreateDisplay `json:"display"`
+
+	// CloneOf > 0 turns the request into a clone of that VM id: the
+	// middleware copies its config, devices and zvol contents, and
+	// every other field here is ignored.
+	CloneOf int `json:"cloneOf"`
+}
+
+// CreateDisk provisions a zvol under the settings' zvol location.
+type CreateDisk struct {
+	Location string `json:"location"`
+	Zvol     string `json:"zvol"`
+	SizeGiB  int    `json:"sizeGiB"`
+	Bus      string `json:"bus"`
+}
+
+// CreateISO is an installer ISO from the settings' image location.
+type CreateISO struct {
+	Dataset string `json:"dataset"`
+	Name    string `json:"name"`
+}
+
+// CreateNIC attaches to a host bridge.
+type CreateNIC struct {
+	Attach string `json:"attach"`
+}
+
+// CreateDisplay is the console. The password is required on 25.10.
+type CreateDisplay struct {
+	Type     string `json:"type"`
+	Password string `json:"password"`
+	Port     int    `json:"port"`
+}
+
+// VMProvisioner is the vm.* middleware surface the provision jobs
+// use. The snapshot verbs keep their own MiddlewareClient; widening
+// that one to reach these would couple two features that fail
+// independently. nil keeps create and clone refused at submit time.
+type VMProvisioner interface {
+	VMCreate(ctx context.Context, p truenas.VMCreateParams) (int, error)
+	VMClone(ctx context.Context, id int, name string) error
+	VMDelete(ctx context.Context, id int, zvols bool) error
+	VMSetAutostart(ctx context.Context, id int, on bool) error
+	VMAttachDisk(ctx context.Context, vmID, order int, d truenas.DiskDevice) error
+	VMAttachCdrom(ctx context.Context, vmID, order int, path string) error
+	VMAttachNic(ctx context.Context, vmID, order int, d truenas.NicDevice) error
+	VMAttachDisplay(ctx context.Context, vmID, order int, d truenas.DisplayDevice) error
+	VMUpdateFields(ctx context.Context, id int, fields map[string]any) error
+	VMUpdateDevice(ctx context.Context, id int, fields map[string]any) error
+	VMDeleteDevice(ctx context.Context, id int, zvol, rawFile, force bool) error
+	VMDevices(ctx context.Context, id int) ([]truenas.VMDevice, error)
+}
+
+// SubmitCreateVM queues a fresh-VM build: create the row, attach
+// each device in turn, enable autostart last. The middleware owns
+// the deep checks (name collisions, memory limits, port clashes);
+// this layer owns the shape checks and the sequencing, including
+// the rollback below.
+func (s *Store) SubmitCreateVM(opts CreateVMOpts) (*Job, error) {
+	if s.cfg.Provisioner == nil {
+		return nil, ErrMiddlewareOff
+	}
+	if opts.CloneOf > 0 {
+		return nil, fmt.Errorf("%w: a clone request goes to SubmitCloneVM", ErrBadCreate)
+	}
+	if err := normalizeCreate(&opts); err != nil {
+		return nil, err
+	}
+	job := &Job{
+		ID:        s.cfg.NewID(),
+		Domain:    opts.Name,
+		Action:    ActionCreate,
+		State:     StatePending,
+		Requested: s.cfg.Now(),
+		Steps:     createSteps(opts),
+	}
+	return s.registerProvision(job, func(ctx context.Context) (string, error) {
+		return s.provisionCreate(ctx, job, opts)
+	})
+}
+
+// SubmitCloneVM queues a clone: one middleware call that copies the
+// source VM's config, devices and zvol contents under a new name.
+func (s *Store) SubmitCloneVM(sourceID int, name string) (*Job, error) {
+	if s.cfg.Provisioner == nil {
+		return nil, ErrMiddlewareOff
+	}
+	if err := validVMName(name); err != nil {
+		return nil, err
+	}
+	job := &Job{
+		ID:        s.cfg.NewID(),
+		Domain:    name,
+		Action:    ActionClone,
+		State:     StatePending,
+		Requested: s.cfg.Now(),
+		Steps:     []JobStep{{Name: StepClone, State: StepPending}},
+	}
+	return s.registerProvision(job, func(ctx context.Context) (string, error) {
+		s.setStep(job, StepClone, StepActive, "")
+		if err := s.cfg.Provisioner.VMClone(ctx, sourceID, name); err != nil {
+			s.setStep(job, StepClone, StepFailed, err.Error())
+			return "", err
+		}
+		s.setStep(job, StepClone, StepDone, fmt.Sprintf("from vm id %d", sourceID))
+		return fmt.Sprintf("%s cloned from vm id %d", name, sourceID), nil
+	})
+}
+
+// registerProvision is the create/clone counterpart of register:
+// the same single-flight and the same clone-under-lock rules, but
+// the runner never borrows the libvirt connection — a VM can be
+// built while libvirt itself is restarting, and a failed dial must
+// not fail a middleware job.
+func (s *Store) registerProvision(job *Job, run func(ctx context.Context) (string, error)) (*Job, error) {
+	s.mu.Lock()
+	s.sweepLocked(s.cfg.Now())
+	for _, j := range s.jobs {
+		if j.Domain == job.Domain && j.Action == job.Action &&
+			(j.State == StatePending || j.State == StateRunning) {
+			inflight := clone(j)
+			s.mu.Unlock()
+			return inflight, ErrInFlight
+		}
+	}
+	s.jobs[job.ID] = job
+	out := clone(job)
+	s.mu.Unlock()
+	go s.runProvision(job, run)
+	return out, nil
+}
+
+// runProvision mirrors run(): a bounded wall clock, steps marked
+// failed on timeout, poller nudged at the end. No libvirt involved.
+func (s *Store) runProvision(job *Job, run func(ctx context.Context) (string, error)) {
+	s.mu.Lock()
+	job.State = StateRunning
+	s.mu.Unlock()
+
+	type provisionResult struct {
+		detail string
+		err    error
+	}
+	done := make(chan provisionResult, 1)
+	go func() {
+		detail, err := run(context.Background())
+		done <- provisionResult{detail, err}
+	}()
+
+	bound := s.provisionBound()
+	select {
+	case res := <-done:
+		s.mu.Lock()
+		if res.err != nil {
+			job.State = StateFailed
+			job.Detail = res.err.Error()
+		} else {
+			job.State = StateOK
+			job.Detail = res.detail
+		}
+		s.mu.Unlock()
+	case <-time.After(bound):
+		s.mu.Lock()
+		job.State = StateTimeout
+		job.Detail = fmt.Sprintf("exceeded the %s bound; the middleware sequence was abandoned and the next poll tells the truth", bound)
+		for i := range job.Steps {
+			if job.Steps[i].State == StepActive {
+				job.Steps[i].State = StepFailed
+			}
+		}
+		s.mu.Unlock()
+	}
+	s.finish(job)
+}
+
+func (s *Store) provisionBound() time.Duration {
+	if s.cfg.ProvisionTimeout > 0 {
+		return s.cfg.ProvisionTimeout
+	}
+	return clocks.ProvisionTimeout
+}
+
+// createSteps pre-builds the pill list from what the wizard asked
+// for — a device that was not requested simply never gets a pill.
+func createSteps(opts CreateVMOpts) []JobStep {
+	steps := []JobStep{{Name: StepCreate, State: StepPending}}
+	if opts.ISO != nil {
+		steps = append(steps, JobStep{Name: StepCdrom, State: StepPending})
+	}
+	if opts.Disk != nil {
+		steps = append(steps, JobStep{Name: StepDisk, State: StepPending})
+	}
+	if opts.NIC != nil {
+		steps = append(steps, JobStep{Name: StepNic, State: StepPending})
+	}
+	if opts.Display != nil {
+		steps = append(steps, JobStep{Name: StepDisplay, State: StepPending})
+	}
+	if opts.Autostart {
+		steps = append(steps, JobStep{Name: StepAutostart, State: StepPending})
+	}
+	return steps
+}
+
+// provisionCreate runs the build sequence. Devices attach with the
+// ISO first in boot order so an installer VM boots its media before
+// the disk. A device that fails to attach rolls the whole VM back:
+// the middleware deletes the half-built row — zvols kept, never
+// silently destroyed — and the error names what was kept, the same
+// flow the TrueNAS UI's own wizard uses.
+func (s *Store) provisionCreate(ctx context.Context, job *Job, opts CreateVMOpts) (string, error) {
+	p := s.cfg.Provisioner
+
+	s.setStep(job, StepCreate, StepActive, "")
+	id, err := p.VMCreate(ctx, truenas.VMCreateParams{
+		Name:        opts.Name,
+		Description: opts.Description,
+		MemoryMiB:   opts.MemoryMiB,
+		VCPUs:       opts.VCPUs,
+		Bootloader:  opts.Bootloader,
+		CPUMode:     opts.CPUMode,
+		CPUModel:    opts.CPUModel,
+		Time:        opts.Time,
+	})
+	if err != nil {
+		s.setStep(job, StepCreate, StepFailed, err.Error())
+		return "", err
+	}
+	s.setStep(job, StepCreate, StepDone, fmt.Sprintf("vm id %d", id))
+
+	kept := []string{} // zvols provisioned before a failure; kept, named
+	rollback := func(failedStep string, err error) error {
+		s.skipPendingAfter(job, failedStep)
+		s.setStep(job, failedStep, StepFailed, err.Error())
+		if derr := p.VMDelete(ctx, id, false); derr != nil {
+			s.setStep(job, StepCreate, StepFailed, "rollback failed")
+			return fmt.Errorf("%v — rollback failed too (%v); vm id %d needs manual removal", err, derr, id)
+		}
+		s.setStep(job, StepCreate, StepFailed, "rolled back")
+		if len(kept) > 0 {
+			return fmt.Errorf("%v — the half-built VM was deleted; its zvol(s) %s were kept", err, strings.Join(kept, ", "))
+		}
+		return fmt.Errorf("%v — the half-built VM was deleted", err)
+	}
+
+	if opts.ISO != nil {
+		s.setStep(job, StepCdrom, StepActive, "")
+		path := "/mnt/" + opts.ISO.Dataset + "/" + opts.ISO.Name
+		if err := p.VMAttachCdrom(ctx, id, 100, path); err != nil {
+			return "", rollback(StepCdrom, err)
+		}
+		s.setStep(job, StepCdrom, StepDone, opts.ISO.Name)
+	}
+	if opts.Disk != nil {
+		s.setStep(job, StepDisk, StepActive, "")
+		zvol := opts.Disk.Location + "/" + opts.Disk.Zvol
+		err := p.VMAttachDisk(ctx, id, 200, truenas.DiskDevice{
+			Zvol:    zvol,
+			SizeMiB: uint64(opts.Disk.SizeGiB) * 1024,
+			Bus:     opts.Disk.Bus,
+		})
+		if err != nil {
+			return "", rollback(StepDisk, err)
+		}
+		kept = append(kept, zvol)
+		s.setStep(job, StepDisk, StepDone, zvol)
+	}
+	if opts.NIC != nil {
+		s.setStep(job, StepNic, StepActive, "")
+		if err := p.VMAttachNic(ctx, id, 300, truenas.NicDevice{Attach: opts.NIC.Attach, Type: "VIRTIO"}); err != nil {
+			return "", rollback(StepNic, err)
+		}
+		s.setStep(job, StepNic, StepDone, opts.NIC.Attach)
+	}
+	if opts.Display != nil {
+		s.setStep(job, StepDisplay, StepActive, "")
+		err := p.VMAttachDisplay(ctx, id, 400, truenas.DisplayDevice{
+			Type:     opts.Display.Type,
+			Password: opts.Display.Password,
+			Port:     opts.Display.Port,
+			Bind:     "0.0.0.0",
+		})
+		if err != nil {
+			return "", rollback(StepDisplay, err)
+		}
+		s.setStep(job, StepDisplay, StepDone, "")
+	}
+	if opts.Autostart {
+		s.setStep(job, StepAutostart, StepActive, "")
+		if err := p.VMSetAutostart(ctx, id, true); err != nil {
+			// A VM that built fine but will not auto-start is not a
+			// broken VM — report it, keep the VM, no rollback.
+			s.setStep(job, StepAutostart, StepFailed, err.Error())
+			return fmt.Sprintf("%s created (autostart could not be enabled: %v)", opts.Name, err), nil
+		}
+		s.setStep(job, StepAutostart, StepDone, "")
+	}
+	return fmt.Sprintf("%s created (vm id %d)", opts.Name, id), nil
+}
+
+// skipPendingAfter marks every step after name as skipped, for the
+// pills' benefit when a mid-sequence failure ends the job.
+func (s *Store) skipPendingAfter(job *Job, name string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	seen := false
+	for i := range job.Steps {
+		if job.Steps[i].Name == name {
+			seen = true
+			continue
+		}
+		if seen && job.Steps[i].State == StepPending {
+			job.Steps[i].State = StepSkipped
+		}
+	}
+}
+
+// normalizeCreate applies the wizard's defaults and checks the
+// shapes the middleware would reject anyway — failing here keeps
+// the error next to the field that caused it, in the dialog, rather
+// than as a middleware refusal mid-job with a half-built VM.
+func normalizeCreate(opts *CreateVMOpts) error {
+	if err := validVMName(opts.Name); err != nil {
+		return err
+	}
+	if opts.MemoryMiB < 20 {
+		return fmt.Errorf("%w: memory %d MiB is under the middleware's floor of 20", ErrBadCreate, opts.MemoryMiB)
+	}
+	if opts.VCPUs < 1 || opts.VCPUs > 64 {
+		return fmt.Errorf("%w: %d vCPUs is not between 1 and 64", ErrBadCreate, opts.VCPUs)
+	}
+	if err := normalizeVMChoices(ErrBadCreate, &opts.Bootloader, &opts.CPUMode, &opts.Time); err != nil {
+		return err
+	}
+	if err := normalizeDisk(opts.Disk); err != nil {
+		return err
+	}
+	if err := normalizeISO(opts.ISO); err != nil {
+		return err
+	}
+	if opts.NIC != nil && opts.NIC.Attach == "" {
+		return fmt.Errorf("%w: a nic device needs a bridge to attach to", ErrBadCreate)
+	}
+	return normalizeDisplay(opts.Display)
+}
+
+func normalizeDisk(d *CreateDisk) error {
+	if d == nil {
+		return nil
+	}
+	if err := truenas.ValidDatasetName(d.Location); err != nil {
+		return fmt.Errorf("%w: zvol location: %v", ErrBadCreate, err)
+	}
+	if d.Zvol == "" || strings.ContainsAny(d.Zvol, "/@") || strings.HasPrefix(d.Zvol, ".") {
+		return fmt.Errorf("%w: zvol name %q is not a plain name", ErrBadCreate, d.Zvol)
+	}
+	if d.SizeGiB < 1 || d.SizeGiB > 65536 {
+		return fmt.Errorf("%w: disk size %d GiB is not between 1 and 65536", ErrBadCreate, d.SizeGiB)
+	}
+	switch d.Bus {
+	case "":
+		d.Bus = "VIRTIO" // the wizard's default everywhere a bus exists
+	case "VIRTIO", "AHCI":
+	default:
+		return fmt.Errorf("%w: disk bus %q is not VIRTIO or AHCI", ErrBadCreate, d.Bus)
+	}
+	return nil
+}
+
+func normalizeISO(iso *CreateISO) error {
+	if iso == nil {
+		return nil
+	}
+	if err := truenas.ValidDatasetName(iso.Dataset); err != nil {
+		return fmt.Errorf("%w: iso dataset: %v", ErrBadCreate, err)
+	}
+	if iso.Name == "" || strings.ContainsAny(iso.Name, "/") || strings.HasPrefix(iso.Name, ".") {
+		return fmt.Errorf("%w: iso name %q is not a plain file name", ErrBadCreate, iso.Name)
+	}
+	if !strings.HasSuffix(strings.ToLower(iso.Name), ".iso") {
+		return fmt.Errorf("%w: %q is not an .iso file", ErrBadCreate, iso.Name)
+	}
+	return nil
+}
+
+func normalizeDisplay(d *CreateDisplay) error {
+	if d == nil {
+		return nil
+	}
+	switch d.Type {
+	case "":
+		d.Type = "VNC"
+	case "VNC", "SPICE":
+	default:
+		return fmt.Errorf("%w: display type %q is not VNC or SPICE", ErrBadCreate, d.Type)
+	}
+	if d.Password == "" {
+		return fmt.Errorf("%w: a display password is required on TrueNAS 25.10", ErrBadCreate)
+	}
+	if d.Port != 0 && (d.Port < 5900 || d.Port > 65535) {
+		return fmt.Errorf("%w: display port %d is not between 5900 and 65535", ErrBadCreate, d.Port)
+	}
+	return nil
+}
+
+// normalizeVMChoices validates the three enum fields the wizard and
+// the edit dialog share, applying the wizard's defaults to empty
+// values — the author's spec: host passthrough unless asked
+// otherwise. bad carries the caller's sentinel: create wraps
+// ErrBadCreate, update wraps ErrBadUpdate; both map to a 400 at
+// the route either way.
+func normalizeVMChoices(bad error, bootloader, cpuMode, clock *string) error {
+	switch *bootloader {
+	case "":
+		*bootloader = "UEFI"
+	case "UEFI", "UEFI_CSM":
+	default:
+		return fmt.Errorf("%w: bootloader %q is not UEFI or UEFI_CSM", bad, *bootloader)
+	}
+	switch *cpuMode {
+	case "":
+		*cpuMode = "HOST-PASSTHROUGH"
+	case "CUSTOM", "HOST-MODEL", "HOST-PASSTHROUGH":
+	default:
+		return fmt.Errorf("%w: cpu mode %q is not CUSTOM, HOST-MODEL or HOST-PASSTHROUGH", bad, *cpuMode)
+	}
+	switch *clock {
+	case "":
+		*clock = "LOCAL"
+	case "LOCAL", "UTC":
+	default:
+		return fmt.Errorf("%w: time %q is not LOCAL or UTC", bad, *clock)
+	}
+	return nil
+}
+
+// validVMName checks the shape before the middleware adds its own
+// rules (uniqueness among live VMs). Letters, digits, dash,
+// underscore and dot — the set the TrueNAS UI's own field accepts.
+func validVMName(name string) error {
+	if name == "" {
+		return fmt.Errorf("%w: name is empty", ErrBadCreate)
+	}
+	if len(name) > 64 {
+		return fmt.Errorf("%w: name is longer than 64 characters", ErrBadCreate)
+	}
+	for _, r := range name {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9':
+		case r == '-', r == '_', r == '.':
+		default:
+			return fmt.Errorf("%w: name %q may only use letters, digits, dash, underscore and dot", ErrBadCreate, name)
+		}
+	}
+	return nil
+}
+
+// UpdateVMOpts is the edit dialog's settings save. Domain is the
+// libvirt name for the job registry; ID is the middleware's VM id,
+// resolved by the web layer from the poller's cache so a request
+// can never name an id the dashboard has not shown.
+type UpdateVMOpts struct {
+	Domain      string `json:"domain"`
+	ID          int    `json:"id"`
+	Description string `json:"description"`
+	MemoryMiB   int    `json:"memoryMiB"`
+	VCPUs       int    `json:"vcpus"`
+	Bootloader  string `json:"bootloader"`
+	CPUMode     string `json:"cpuMode"`
+	CPUModel    string `json:"cpuModel"`
+	Time        string `json:"time"`
+	Autostart   bool   `json:"autostart"`
+}
+
+// DeviceUpdateOpts changes one device's attributes. Device ids are
+// guarded at submit: the id must be one the middleware currently
+// lists under that VM.
+type DeviceUpdateOpts struct {
+	Domain     string         `json:"domain"`
+	VMID       int            `json:"vmId"`
+	Device     int            `json:"device"`
+	Attributes map[string]any `json:"attributes"`
+}
+
+// DeviceDeleteOpts removes one device. Zvol and RawFile are the
+// operator's explicit data-destroying choices; both default false.
+type DeviceDeleteOpts struct {
+	Domain  string `json:"domain"`
+	VMID    int    `json:"vmId"`
+	Device  int    `json:"device"`
+	Zvol    bool   `json:"zvol"`
+	RawFile bool   `json:"rawFile"`
+	Force   bool   `json:"force"`
+}
+
+// SubmitVMUpdate saves the edit dialog's settings: one middleware
+// call, one job, no steps — the state and detail line tell the
+// story.
+func (s *Store) SubmitVMUpdate(opts UpdateVMOpts) (*Job, error) {
+	if s.cfg.Provisioner == nil {
+		return nil, ErrMiddlewareOff
+	}
+	if opts.Domain == "" || opts.ID <= 0 {
+		return nil, fmt.Errorf("%w: the request carries no VM to update", ErrBadUpdate)
+	}
+	if opts.MemoryMiB < 20 {
+		return nil, fmt.Errorf("%w: memory %d MiB is under the middleware's floor of 20", ErrBadUpdate, opts.MemoryMiB)
+	}
+	if opts.VCPUs < 1 || opts.VCPUs > 64 {
+		return nil, fmt.Errorf("%w: %d vCPUs is not between 1 and 64", ErrBadUpdate, opts.VCPUs)
+	}
+	if err := normalizeVMChoices(ErrBadUpdate, &opts.Bootloader, &opts.CPUMode, &opts.Time); err != nil {
+		return nil, err
+	}
+	job := &Job{
+		ID:        s.cfg.NewID(),
+		Domain:    opts.Domain,
+		Action:    ActionUpdate,
+		State:     StatePending,
+		Requested: s.cfg.Now(),
+	}
+	return s.registerProvision(job, func(ctx context.Context) (string, error) {
+		fields := map[string]any{
+			"description": opts.Description,
+			"memory":      opts.MemoryMiB,
+			"vcpus":       opts.VCPUs,
+			"bootloader":  opts.Bootloader,
+			"cpu_mode":    opts.CPUMode,
+			"cpu_model":   opts.CPUModel,
+			"time":        opts.Time,
+			"autostart":   opts.Autostart,
+		}
+		if err := s.cfg.Provisioner.VMUpdateFields(ctx, opts.ID, fields); err != nil {
+			return "", err
+		}
+		return "settings saved", nil
+	})
+}
+
+// SubmitDeviceUpdate changes one device's attributes. The device id
+// is checked against a live middleware answer at submit — the same
+// blast-radius rule the snapshot ids follow — so a fabricated id
+// cannot reach another VM's device.
+func (s *Store) SubmitDeviceUpdate(ctx context.Context, opts DeviceUpdateOpts) (*Job, error) {
+	if s.cfg.Provisioner == nil {
+		return nil, ErrMiddlewareOff
+	}
+	if opts.Device <= 0 {
+		return nil, fmt.Errorf("%w: no device id in the request", ErrBadUpdate)
+	}
+	if len(opts.Attributes) == 0 {
+		return nil, fmt.Errorf("%w: nothing to change", ErrBadUpdate)
+	}
+	if err := s.validateDevice(ctx, opts.VMID, opts.Device); err != nil {
+		return nil, err
+	}
+	job := &Job{
+		ID:        s.cfg.NewID(),
+		Domain:    opts.Domain,
+		Action:    ActionDeviceUpdate,
+		State:     StatePending,
+		Requested: s.cfg.Now(),
+	}
+	return s.registerProvision(job, func(ctx context.Context) (string, error) {
+		fields := map[string]any{"attributes": opts.Attributes}
+		if err := s.cfg.Provisioner.VMUpdateDevice(ctx, opts.Device, fields); err != nil {
+			return "", err
+		}
+		return "device updated", nil
+	})
+}
+
+// SubmitDeviceDelete removes one device. The same live id guard as
+// the update; zvol and raw_file ride the request untouched, as the
+// operator's explicit choices.
+func (s *Store) SubmitDeviceDelete(ctx context.Context, opts DeviceDeleteOpts) (*Job, error) {
+	if s.cfg.Provisioner == nil {
+		return nil, ErrMiddlewareOff
+	}
+	if opts.Device <= 0 {
+		return nil, fmt.Errorf("%w: no device id in the request", ErrBadUpdate)
+	}
+	if err := s.validateDevice(ctx, opts.VMID, opts.Device); err != nil {
+		return nil, err
+	}
+	job := &Job{
+		ID:        s.cfg.NewID(),
+		Domain:    opts.Domain,
+		Action:    ActionDeviceDelete,
+		State:     StatePending,
+		Requested: s.cfg.Now(),
+	}
+	return s.registerProvision(job, func(ctx context.Context) (string, error) {
+		if err := s.cfg.Provisioner.VMDeleteDevice(ctx, opts.Device, opts.Zvol, opts.RawFile, opts.Force); err != nil {
+			return "", err
+		}
+		if opts.Zvol {
+			return "device removed and its zvol destroyed", nil
+		}
+		return "device removed", nil
+	})
+}
+
+// validateDevice is the live id guard: the device must be one the
+// middleware currently lists under that VM. An unreachable
+// middleware is "try again" (ErrGuardUnavailable), a missing
+// device is a hard no.
+func (s *Store) validateDevice(ctx context.Context, vmID, deviceID int) error {
+	devices, err := s.cfg.Provisioner.VMDevices(ctx, vmID)
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrGuardUnavailable, err)
+	}
+	for _, d := range devices {
+		if d.ID == deviceID {
+			return nil
+		}
+	}
+	return fmt.Errorf("%w: %d under vm id %d", ErrUnknownDevice, deviceID, vmID)
+}

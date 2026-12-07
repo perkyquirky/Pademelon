@@ -195,6 +195,21 @@ const (
 	// goroutine finishes its sequence.
 	SnapshotActionTimeout = 90 * time.Second
 
+	// ProvisionTimeout is the hard bound for one VM create or clone
+	// job. Each middleware call in the sequence is bounded by
+	// MiddlewareTimeout, but zvol provisioning on a busy HDD pool can
+	// be slow, and the job is a whole sequence of calls. Like the
+	// snapshot bound: a timed-out job keeps running its sequence in
+	// the background — the poller reports what actually landed.
+	ProvisionTimeout = 120 * time.Second
+
+	// ISOUploadTimeout bounds one ISO upload end to end: the
+	// multipart stream to the NAS plus the middleware's filesystem
+	// job wait. A multi-gigabyte installer over a slow LAN link sits
+	// well inside it; a value below the biggest real ISO would kill
+	// uploads mid-file.
+	ISOUploadTimeout = time.Hour
+
 	// FreezeHoldBound is how long a guest may stay frozen between the
 	// freeze and thaw of one snapshot job before the sweep force-thaws
 	// it. A frozen guest is a hung guest. This bound is a second guard

@@ -3,6 +3,7 @@ package truenas
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -29,8 +30,29 @@ type fakeMiddleware struct {
 	logins          []map[string]any // captured login params
 	paramViolations []string         // requests whose params was not an array
 
-	snapshots map[string][]Snapshot // dataset -> canned list for pool.snapshot.query
-	created   map[string]string     // ids this fake accepted via pool.snapshot.create
+	snapshots   map[string][]Snapshot       // dataset -> canned list for pool.snapshot.query
+	created     map[string]string           // ids this fake accepted via pool.snapshot.create
+	datasetRows []map[string]any            // canned rows for pool.dataset.query
+	vmRows      []map[string]any            // canned rows for vm.query
+	vmCreates   []map[string]any            // captured vm.create payloads
+	nextVMID    int                         // id vm.create hands back; 0 means derive
+	vmDeletes   []int                       // ids captured via vm.delete
+	deleteZvols []bool                      // the zvols flag each delete carried
+	vmUpdates   []map[string]any            // captured vm.update payload maps
+	cloneNames  []string                    // [id, name] flattened from vm.clone
+	devices     []map[string]any            // captured vm.device.create attribute maps
+	failDevice  string                      // a dtype whose attach the fake refuses
+	nicChoices  json.RawMessage             // canned vm.device.nic_attach_choices reply
+	listdir     map[string][]map[string]any // path -> canned rows for filesystem.listdir
+	vmInstances map[int]map[string]any      // canned rows for vm.get_instance
+	vmDevices   map[int][]map[string]any    // vm id -> canned rows for vm.device.query
+	vmUpdateIDs []int                       // ids captured via vm.update, parallel to vmUpdates
+	devUpdates  []map[string]any            // {id, fields} captured via vm.device.update
+	devDeletes  []map[string]any            // {id, zvols, raw_file, force} via vm.device.delete
+	uploadData  string                      // the data field the /_upload POST carried
+	uploadAuth  string                      // its Authorization header
+	uploadFiles []namedFile                 // the files the /_upload POST streamed
+	jobRows     []map[string]any            // canned rows for core.get_jobs
 
 	conns []*websocket.Conn // every accepted connection, for test-side kills
 
@@ -44,6 +66,42 @@ func newFake(t *testing.T, tls bool) *fakeMiddleware {
 	t.Helper()
 	f := &fakeMiddleware{}
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// The /_upload HTTP face: multipart with data first, then the
+		// file, authenticated by the bearer key. Same server as the
+		// websocket, so the upload test covers the whole client.
+		if r.URL.Path == "/_upload" {
+			mr, err := r.MultipartReader()
+			if err != nil {
+				http.Error(w, "bad multipart", http.StatusBadRequest)
+				return
+			}
+			for {
+				part, err := mr.NextPart()
+				if err == io.EOF {
+					break
+				}
+				if err != nil {
+					http.Error(w, "multipart broke", http.StatusBadRequest)
+					return
+				}
+				switch part.FormName() {
+				case "data":
+					b, _ := io.ReadAll(io.LimitReader(part, 4096))
+					f.mu.Lock()
+					f.uploadData = string(b)
+					f.uploadAuth = r.Header.Get("Authorization")
+					f.mu.Unlock()
+				case "file":
+					b, _ := io.ReadAll(io.LimitReader(part, 1<<20))
+					f.mu.Lock()
+					f.uploadFiles = append(f.uploadFiles, namedFile{name: part.FileName(), body: string(b)})
+					f.mu.Unlock()
+				}
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"job_id": 7}`))
+			return
+		}
 		conn, err := websocket.Accept(w, r, nil)
 		if err != nil {
 			return
@@ -178,6 +236,180 @@ func newFake(t *testing.T, tls bool) *fakeMiddleware {
 				f.created[id] = id
 				f.mu.Unlock()
 				result = map[string]any{"id": id, "dataset": creates[0].Dataset, "snapshot_name": creates[0].Name}
+			case "pool.dataset.query":
+				f.mu.Lock()
+				rows := f.datasetRows
+				f.mu.Unlock()
+				result = rows
+			case "vm.query":
+				f.mu.Lock()
+				rows := f.vmRows
+				f.mu.Unlock()
+				result = rows
+			case "vm.create":
+				var creates []map[string]any
+				_ = json.Unmarshal(req.Params, &creates)
+				f.mu.Lock()
+				if len(creates) > 0 {
+					f.vmCreates = append(f.vmCreates, creates[0])
+				}
+				id := f.nextVMID
+				if id == 0 {
+					id = 10 + len(f.vmCreates)
+				}
+				f.mu.Unlock()
+				result = map[string]any{"id": id}
+			case "vm.clone":
+				var args []any
+				_ = json.Unmarshal(req.Params, &args)
+				f.mu.Lock()
+				for _, a := range args {
+					f.cloneNames = append(f.cloneNames, fmt.Sprint(a))
+				}
+				f.mu.Unlock()
+				result = true
+			case "vm.delete":
+				var args []any
+				_ = json.Unmarshal(req.Params, &args)
+				f.mu.Lock()
+				if len(args) > 0 {
+					if id, ok := args[0].(float64); ok {
+						f.vmDeletes = append(f.vmDeletes, int(id))
+					}
+				}
+				if len(args) > 1 {
+					if m, ok := args[1].(map[string]any); ok {
+						f.deleteZvols = append(f.deleteZvols, m["zvols"] == true)
+					}
+				}
+				f.mu.Unlock()
+				result = true
+			case "vm.update":
+				var args []any
+				_ = json.Unmarshal(req.Params, &args)
+				f.mu.Lock()
+				if len(args) > 1 {
+					if id, ok := args[0].(float64); ok {
+						f.vmUpdateIDs = append(f.vmUpdateIDs, int(id))
+					}
+					if m, ok := args[1].(map[string]any); ok {
+						f.vmUpdates = append(f.vmUpdates, m)
+					}
+				}
+				f.mu.Unlock()
+				result = true
+			case "vm.device.create":
+				var creates []struct {
+					VM         int            `json:"vm"`
+					Order      int            `json:"order"`
+					Attributes map[string]any `json:"attributes"`
+				}
+				_ = json.Unmarshal(req.Params, &creates)
+				f.mu.Lock()
+				var fail bool
+				if len(creates) > 0 {
+					f.devices = append(f.devices, creates[0].Attributes)
+					fail = f.failDevice != "" && creates[0].Attributes["dtype"] == f.failDevice
+				}
+				f.mu.Unlock()
+				if fail {
+					f.replyError(conn, req.ID)
+					continue
+				}
+				result = true
+			case "vm.device.nic_attach_choices":
+				f.mu.Lock()
+				raw := f.nicChoices
+				f.mu.Unlock()
+				if raw == nil {
+					raw = json.RawMessage(`{}`)
+				}
+				result = raw
+			case "filesystem.listdir":
+				var args []any
+				_ = json.Unmarshal(req.Params, &args)
+				path := ""
+				if len(args) > 0 {
+					path, _ = args[0].(string)
+				}
+				f.mu.Lock()
+				rows := f.listdir[path]
+				f.mu.Unlock()
+				if rows == nil {
+					rows = []map[string]any{}
+				}
+				result = rows
+			case "vm.get_instance":
+				var args []any
+				_ = json.Unmarshal(req.Params, &args)
+				id := 0
+				if len(args) > 0 {
+					if v, ok := args[0].(float64); ok {
+						id = int(v)
+					}
+				}
+				f.mu.Lock()
+				row := f.vmInstances[id]
+				f.mu.Unlock()
+				if row == nil {
+					f.replyError(conn, req.ID)
+					continue
+				}
+				result = row
+			case "vm.device.query":
+				var wrapper []json.RawMessage
+				_ = json.Unmarshal(req.Params, &wrapper)
+				var filters [][]any
+				if len(wrapper) > 0 {
+					_ = json.Unmarshal(wrapper[0], &filters)
+				}
+				id := 0
+				if len(filters) > 0 {
+					if v, ok := filters[0][2].(float64); ok {
+						id = int(v)
+					}
+				}
+				f.mu.Lock()
+				rows := f.vmDevices[id]
+				f.mu.Unlock()
+				if rows == nil {
+					rows = []map[string]any{}
+				}
+				result = rows
+			case "vm.device.update":
+				var args []any
+				_ = json.Unmarshal(req.Params, &args)
+				f.mu.Lock()
+				if len(args) > 1 {
+					id, _ := args[0].(float64)
+					fields, _ := args[1].(map[string]any)
+					f.devUpdates = append(f.devUpdates, map[string]any{"id": int(id), "fields": fields})
+				}
+				f.mu.Unlock()
+				result = true
+			case "vm.device.delete":
+				var args []any
+				_ = json.Unmarshal(req.Params, &args)
+				f.mu.Lock()
+				if len(args) > 1 {
+					id, _ := args[0].(float64)
+					opts, _ := args[1].(map[string]any)
+					entry := map[string]any{"id": int(id), "zvols": opts["zvols"] == true,
+						"raw_file": opts["raw_file"] == true, "force": opts["force"] == true}
+					f.devDeletes = append(f.devDeletes, entry)
+				}
+				f.mu.Unlock()
+				result = true
+			case "core.job_wait":
+				result = true
+			case "core.get_jobs":
+				f.mu.Lock()
+				rows := f.jobRows
+				f.mu.Unlock()
+				if rows == nil {
+					rows = []map[string]any{{"id": 7, "state": "SUCCESS", "error": nil}}
+				}
+				result = rows
 			default:
 				f.replyError(conn, req.ID)
 				continue
@@ -418,6 +650,23 @@ func TestDialURL(t *testing.T) {
 	}
 }
 
+func TestLinkHost(t *testing.T) {
+	// The shapes the client is configured with, and the bare host each
+	// must reduce to for the console link.
+	cases := []struct{ in, want string }{
+		{"192.168.1.100", "192.168.1.100"},
+		{"nas.local:444", "nas.local"},
+		{"nas.local", "nas.local"},
+		{"wss://nas.local/api/current", "nas.local"},
+		{"ws://127.0.0.1:9999/api/current", "127.0.0.1"},
+	}
+	for _, tc := range cases {
+		if got := linkHost(tc.in); got != tc.want {
+			t.Errorf("linkHost(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+}
+
 func TestDatasetFromDiskSource(t *testing.T) {
 	tests := []struct {
 		source string
@@ -469,6 +718,39 @@ func TestSnapshotsQueryAndParsing(t *testing.T) {
 	empty, err := c.Snapshots(ctx, "nvme/vms/nothing-here")
 	if err != nil || len(empty) != 0 {
 		t.Errorf("empty dataset = %v, %v; want empty, no error", empty, err)
+	}
+}
+
+func TestDatasetsQueryAndFilter(t *testing.T) {
+	// Rows in the shapes the recon reported: plain filesystems, one zvol
+	// (VOLUME) and two dot-prefixed bookkeeping datasets. Only the plain
+	// filesystems may come back, in the reply's order.
+	f := newFake(t, false)
+	f.datasetRows = []map[string]any{
+		{"name": "nvme", "type": "FILESYSTEM"},
+		{"name": "nvme/vms", "type": "FILESYSTEM"},
+		{"name": "nvme/vms/alpine_test-bxuwle", "type": "VOLUME"},
+		{"name": "nvme/.system", "type": "FILESYSTEM"},
+		{"name": "nvme/vms/.ix-virt", "type": "FILESYSTEM"},
+	}
+	c, _ := New(testConfig(f))
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go c.Run(ctx)
+	waitFor(t, c, func(s Status) bool { return s.Connected })
+
+	list, err := c.Datasets(ctx)
+	if err != nil {
+		t.Fatalf("Datasets: %v", err)
+	}
+	want := []string{"nvme", "nvme/vms"}
+	if len(list) != len(want) {
+		t.Fatalf("got %d datasets %v, want %v", len(list), list, want)
+	}
+	for i := range want {
+		if list[i] != want[i] {
+			t.Errorf("dataset %d = %q, want %q", i, list[i], want[i])
+		}
 	}
 }
 

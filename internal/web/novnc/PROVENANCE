@@ -1,0 +1,12 @@
+noVNC v1.5.0, vendored verbatim from
+https://github.com/novnc/noVNC (tag v1.5.0 source archive).
+Only the core library (MPL-2.0) and the pako inflate library (MIT,
+pako/LICENSE) ship; the demo app, fonts and images stay behind. Do not
+edit files here — run scripts/update-novnc.sh with a release tag to
+replace the whole tree.
+
+tree-sha256: b7b3e271f1e00683f5d805fe4e73d7efc17eec6c0ce17088296715bc68e7c0d7
+The hash covers every file here except PROVENANCE itself, sorted by
+path, one sha256sum line per file, the whole list hashed again.
+novnc_test.go recomputes it, so a hand-edited file fails the build.
+Vendored: 2026-12-07.

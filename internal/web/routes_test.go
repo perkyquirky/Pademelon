@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"pademelon/internal/model"
+	"pademelon/internal/truenas"
 )
 
 func discardLogger() *slog.Logger {
@@ -154,6 +155,38 @@ func TestPageMarkupSyncWithRoutes(t *testing.T) {
 		fmt.Sprintf(`"%s": "%s"`, CSRFHeaderName, CSRFHeaderValue),
 		`/api/vm/${encodeURIComponent(domain)}/`,
 		`/api/actions/shutdown-all`,
+		`fetch("/api/datasets"`,
+		`id="btn-settings"`,
+		`id="settings-dialog"`,
+		`id="image-location-select"`,
+		`id="zvol-location-select"`,
+		`"pademelon.imageLocation"`,
+		`"pademelon.zvolLocation"`,
+		`/api/vm/${encodeURIComponent(domain)}/display`,
+		`data-vnc=`,
+		`id="vnc-dialog"`,
+		`id="vnc-close"`,
+		`id="vnc-copy"`,
+		`id="vnc-copy"`,
+		`id="btn-create"`,
+		`id="create-dialog"`,
+		`id="create-submit"`,
+		`fetch("/api/wizard"`,
+		`/api/vm/create`,
+		`/api/vm/create`,
+		`data-edit=`,
+		`id="edit-dialog"`,
+		`id="edit-save"`,
+		`/api/vm/${encodeURIComponent(editDomain)}/config`,
+		`/api/vm/${encodeURIComponent(editDomain)}/update`,
+		`/api/vm/${encodeURIComponent(editDomain)}/device-update`,
+		`/api/vm/${encodeURIComponent(editDomain)}/device-delete`,
+		`/api/vm/${encodeURIComponent(editDomain)}/device-delete`,
+		`id="iso-file"`,
+		`#edit-dialog input[type="text"], #edit-dialog input[type="number"]`,
+		`#vnc-dialog a {`,
+		`id="iso-upload"`,
+		`/api/iso/upload`,
 		`id="btn-refresh"`,
 		`id="btn-shutdown-all"`,
 		`id="xml-dialog"`,
@@ -166,5 +199,72 @@ func TestPageMarkupSyncWithRoutes(t *testing.T) {
 		if !strings.Contains(page, want) {
 			t.Errorf("index.html missing %q", want)
 		}
+	}
+}
+
+// TestVMDisplayRoute pins the console route: the password is served
+// here and nowhere else, and the route joins the token tier the moment
+// a token is configured.
+func TestVMDisplayRoute(t *testing.T) {
+	cache := model.NewCache()
+	cache.Set(model.Snapshot{
+		Connected: true,
+		VMs: []model.VM{
+			{Domain: "3_win", ID: 3, Display: &model.Display{Protocol: "vnc", Port: "5900", Listen: "0.0.0.0", Password: "s3cret-console"}},
+			{Domain: "7_web"}, // no display device
+		},
+	})
+
+	// Open deployment (no token): the route serves the display and its
+	// password, mirroring what the raw XML route already exposes.
+	open := New(Config{Cache: cache, Log: discardLogger(), Theme: DefaultTheme})
+	code, _, body := doGetBody(open, "/api/vm/3_win/display", nil)
+	if code != http.StatusOK {
+		t.Fatalf("display = %d, want 200", code)
+	}
+	for _, want := range []string{`"protocol": "vnc"`, `"port": "5900"`, `"password": "s3cret-console"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("display body missing %s, got: %s", want, body)
+		}
+	}
+
+	// A VM with no display device: display null, still 200.
+	code, _, body = doGetBody(open, "/api/vm/7_web/display", nil)
+	if code != http.StatusOK || !strings.Contains(body, `"display": null`) {
+		t.Errorf("display for VM without a console = %d %s, want 200 with display null", code, body)
+	}
+
+	// The password never rides the VM list, but the non-secret display
+	// fields do.
+	_, _, body = doGetBody(open, "/api/vms", nil)
+	if strings.Contains(body, "s3cret-console") {
+		t.Error("/api/vms carries the VNC password; only the display route may serve it")
+	}
+	if !strings.Contains(body, `"protocol": "vnc"`) {
+		t.Errorf("/api/vms should still carry the display's non-secret fields, got: %s", body)
+	}
+
+	// With the middleware on, the display device's web console port
+	// rides along — the noVNC tab connects there.
+	withPort := New(Config{Cache: cache, Log: discardLogger(), Theme: DefaultTheme,
+		VMConfig: &fakeVMConfig{devices: []truenas.VMDevice{
+			{ID: 9, Dtype: "DISPLAY", Attributes: map[string]any{"web_port": float64(5700)}},
+		}}})
+	code, _, body = doGetBody(withPort, "/api/vm/3_win/display", nil)
+	if code != http.StatusOK || !strings.Contains(body, `"webPort": 5700`) {
+		t.Errorf("display with a web console port = %d %s, want webPort 5700", code, body)
+	}
+
+	// Token configured: anonymous gets 401, Bearer gets the password.
+	tok := New(Config{Cache: cache, Log: discardLogger(), Theme: DefaultTheme, Token: "tok-1"})
+	code, _, _ = doGetBody(tok, "/api/vm/3_win/display", nil)
+	if code != http.StatusUnauthorized {
+		t.Errorf("anonymous display with token on = %d, want 401", code)
+	}
+	hdr := http.Header{}
+	hdr.Set("Authorization", "Bearer tok-1")
+	code, _, body = doGetBody(tok, "/api/vm/3_win/display", hdr)
+	if code != http.StatusOK || !strings.Contains(body, `"password": "s3cret-console"`) {
+		t.Errorf("bearer display = %d, want 200 with the password", code)
 	}
 }

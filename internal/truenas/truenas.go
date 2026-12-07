@@ -91,6 +91,12 @@ type Status struct {
 	Version   string    `json:"version,omitempty"`
 	Error     string    `json:"error,omitempty"`
 	Since     time.Time `json:"since"`
+
+	// Host is the configured NAS address reduced to the bare host a
+	// desktop console client dials. The page builds its vnc:// links
+	// from it; the middleware connection dials the full address, never
+	// this form.
+	Host string `json:"host,omitempty"`
 }
 
 // callResult is what the read loop hands a waiting call.
@@ -123,6 +129,10 @@ type Client struct {
 	// starts now. One slot, non-blocking: a wake that arrives while the
 	// connection is healthy is dropped, not queued.
 	wake chan struct{}
+
+	// linkHost is the configured host reduced to what a desktop client
+	// dials — scheme, middleware port and path stripped.
+	linkHost string
 
 	stateMu sync.RWMutex
 	state   Status
@@ -158,12 +168,13 @@ func New(cfg Config) (*Client, error) {
 	}
 
 	return &Client{
-		cfg:     cfg,
-		log:     cfg.Log,
-		tls:     tlsCfg,
-		pending: map[int64]chan callResult{},
-		dead:    make(chan struct{}, 1),
-		wake:    make(chan struct{}, 1),
+		cfg:      cfg,
+		log:      cfg.Log,
+		tls:      tlsCfg,
+		pending:  map[int64]chan callResult{},
+		dead:     make(chan struct{}, 1),
+		wake:     make(chan struct{}, 1),
+		linkHost: linkHost(cfg.Host),
 	}, nil
 }
 
@@ -176,6 +187,24 @@ func dialURL(host string) string {
 		host += ":443"
 	}
 	return "wss://" + host + apiPath
+}
+
+// linkHost reduces the configured address to the bare host a desktop
+// console client dials: scheme and path off a test-seam URL, middleware
+// port off a "nas.local:444" form. The middleware port is not the
+// console port, and a vnc:// link that carried it would try to speak
+// RFB to JSON-RPC.
+func linkHost(host string) string {
+	if i := strings.Index(host, "://"); i >= 0 {
+		host = host[i+3:]
+	}
+	if i := strings.Index(host, "/"); i >= 0 {
+		host = host[:i]
+	}
+	if i := strings.LastIndex(host, ":"); i >= 0 {
+		host = host[:i]
+	}
+	return host
 }
 
 func (c *Client) timeout() time.Duration {
@@ -211,7 +240,7 @@ func (c *Client) setState(connected bool, version, errMsg string) {
 	if version == "" {
 		version = c.state.Version
 	}
-	c.state = Status{Connected: connected, Version: version, Error: errMsg, Since: time.Now()}
+	c.state = Status{Connected: connected, Version: version, Error: errMsg, Since: time.Now(), Host: c.linkHost}
 }
 
 // Run maintains the connection until ctx is done: dial, login, keepalive
@@ -634,6 +663,46 @@ func (c *Client) Snapshots(ctx context.Context, dataset string) ([]Snapshot, err
 		out = append(out, s)
 	}
 	return out, nil
+}
+
+// Datasets lists the pool datasets the settings dialog offers as defaults
+// for ISO storage and new zvols. One unfiltered call, because the managed
+// rows must not reach the page at all: a saved setting naming ".system"
+// or ".ix-virt" would only surface later as a middleware refusal inside
+// the wizard. Zvols are dropped for the same reason — they are disks, not
+// places to put things.
+func (c *Client) Datasets(ctx context.Context) ([]string, error) {
+	res, err := c.Call(ctx, "pool.dataset.query")
+	if err != nil {
+		return nil, err
+	}
+	var items []struct {
+		Name string `json:"name"`
+		Type string `json:"type"`
+	}
+	if err := json.Unmarshal(res, &items); err != nil {
+		return nil, fmt.Errorf("decode dataset query: %w", err)
+	}
+	out := make([]string, 0, len(items))
+	for _, it := range items {
+		if it.Type != "FILESYSTEM" || isManagedDataset(it.Name) {
+			continue
+		}
+		out = append(out, it.Name)
+	}
+	return out, nil
+}
+
+// isManagedDataset reports whether a dataset name carries a dot-prefixed
+// component — the middleware's own bookkeeping (".system", ".ix-virt"),
+// which it refuses to let a caller write into.
+func isManagedDataset(name string) bool {
+	for _, part := range strings.Split(name, "/") {
+		if strings.HasPrefix(part, ".") {
+			return true
+		}
+	}
+	return false
 }
 
 // CreateSnapshot takes one snapshot on one dataset. The middleware call is

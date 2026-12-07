@@ -2,9 +2,10 @@
 //
 // The read tier is GET-only and anonymous: every read handler reads from
 // the cache, and nothing a request carries ever reaches libvirt — the
-// poller gathers, handlers pour. /api/vm/{name}/xml is the one route with
-// a domain name in the URL; it serves the poller's cached copy of the XML
-// and 404s for any name the poller did not report, so the old "domain
+// poller gathers, handlers pour. /api/vm/{name}/xml and
+// /api/vm/{name}/display are the routes with a domain name in the URL;
+// both serve the poller's cached copy — the raw XML, the parsed console
+// — and 404 for any name the poller did not report, so the old "domain
 // names never come from a URL" rule still holds where it matters. POST
 // /api/refresh asks the poll loop for an early poll through a debounced
 // channel; the loop, not the request, decides when libvirt is polled.
@@ -25,6 +26,7 @@ import (
 	"context"
 	_ "embed"
 	"encoding/json"
+	"io"
 	"log/slog"
 	"net/http"
 	"reflect"
@@ -47,15 +49,20 @@ const themePlaceholder = `data-theme="` + DefaultTheme + `"`
 
 // Server wires the cache to HTTP.
 type Server struct {
-	cache   *model.Cache
-	log     *slog.Logger
-	theme   string
-	auth    authState
-	nudge   chan<- struct{}
-	actions ActionSubmitter
-	truenas TruenasStatusProvider
-	snaps   SnapshotProvider
-	snapRF  time.Duration // the -snapshot-auto-refresh interval, 0 = off
+	cache    *model.Cache
+	log      *slog.Logger
+	theme    string
+	auth     authState
+	nudge    chan<- struct{}
+	actions  ActionSubmitter
+	truenas  TruenasStatusProvider
+	snaps    SnapshotProvider
+	snapRF   time.Duration // the -snapshot-auto-refresh interval, 0 = off
+	datasets DatasetLister
+	wizard   WizardInventory
+	vms      VMSubmitter
+	vmcfg    VMConfigSource
+	isos     ISOUploader
 }
 
 // ActionSubmitter is the slice of the actions store the web layer uses.
@@ -87,20 +94,68 @@ type SnapshotProvider interface {
 	RefreshAll() int
 }
 
+// DatasetLister is the slice of the middleware client the settings
+// dialog uses: the dataset names offered as default locations for ISO
+// storage and new zvols. Nil means the middleware integration is off,
+// and the route answers 503 instead.
+type DatasetLister interface {
+	Datasets(context.Context) ([]string, error)
+}
+
+// WizardInventory is the middleware read surface the create
+// wizard's opening fetch needs: existing VMs (the clone list), the
+// bridge choices, and the ISO files in the settings' image
+// location. Nil means the middleware integration is off.
+type WizardInventory interface {
+	VMs(ctx context.Context) ([]truenas.VMRow, error)
+	NicAttachChoices(ctx context.Context) ([]string, error)
+	ISOs(ctx context.Context, dataset string) ([]string, error)
+}
+
+// VMSubmitter is the create/clone slice of the actions store,
+// behind the same token and CSRF locks as every other write. Nil
+// keeps the create route unregistered.
+type VMSubmitter interface {
+	SubmitCreateVM(opts actions.CreateVMOpts) (*actions.Job, error)
+	SubmitCloneVM(sourceID int, name string) (*actions.Job, error)
+	SubmitVMUpdate(opts actions.UpdateVMOpts) (*actions.Job, error)
+	SubmitDeviceUpdate(ctx context.Context, opts actions.DeviceUpdateOpts) (*actions.Job, error)
+	SubmitDeviceDelete(ctx context.Context, opts actions.DeviceDeleteOpts) (*actions.Job, error)
+}
+
+// VMConfigSource is the middleware read surface the edit dialog
+// needs beyond the wizard's lists: one VM's config and its device
+// rows. Nil keeps the config route's "integration off" answer.
+type VMConfigSource interface {
+	VMGet(ctx context.Context, id int) (truenas.VMInstance, error)
+	VMDevices(ctx context.Context, id int) ([]truenas.VMDevice, error)
+}
+
+// ISOUploader streams one ISO file into the settings' image
+// location. Nil keeps the upload route unregistered.
+type ISOUploader interface {
+	UploadISO(ctx context.Context, dataset, name string, size int64, body io.Reader) error
+}
+
 // Config is everything New needs. Zero-value fields have safe defaults:
 // an empty theme falls back to the default, an empty token disables auth,
 // a nil Actions disables every action route, a nil Truenas means the
 // middleware integration is off, and a zero SnapshotAutoRefresh disables
 // the open-panel auto refresh.
 type Config struct {
-	Cache   *model.Cache
-	Log     *slog.Logger
-	Theme   string
-	Token   string
-	Nudge   chan<- struct{}
-	Actions ActionSubmitter
-	Truenas TruenasStatusProvider
-	Snaps   SnapshotProvider
+	Cache    *model.Cache
+	Log      *slog.Logger
+	Theme    string
+	Token    string
+	Nudge    chan<- struct{}
+	Actions  ActionSubmitter
+	Truenas  TruenasStatusProvider
+	Snaps    SnapshotProvider
+	Datasets DatasetLister
+	Wizard   WizardInventory
+	VMs      VMSubmitter
+	VMConfig VMConfigSource
+	ISOs     ISOUploader
 
 	// SnapshotAutoRefresh is how often an open panel refetches its
 	// snapshot list, advertised to the page via capabilities. Zero
@@ -145,15 +200,20 @@ func New(cfg Config) *Server {
 		}
 	}
 	return &Server{
-		cache:   cfg.Cache,
-		log:     cfg.Log,
-		theme:   cfg.Theme,
-		auth:    authState{token: cfg.Token, failures: make(map[string]*authFailure)},
-		nudge:   cfg.Nudge,
-		actions: cfg.Actions,
-		truenas: cfg.Truenas,
-		snaps:   cfg.Snaps,
-		snapRF:  cfg.SnapshotAutoRefresh,
+		cache:    cfg.Cache,
+		log:      cfg.Log,
+		theme:    cfg.Theme,
+		auth:     authState{token: cfg.Token, failures: make(map[string]*authFailure)},
+		nudge:    cfg.Nudge,
+		actions:  cfg.Actions,
+		truenas:  cfg.Truenas,
+		snaps:    cfg.Snaps,
+		datasets: cfg.Datasets,
+		snapRF:   cfg.SnapshotAutoRefresh,
+		wizard:   cfg.Wizard,
+		vms:      cfg.VMs,
+		vmcfg:    cfg.VMConfig,
+		isos:     cfg.ISOs,
 	}
 }
 
@@ -169,12 +229,46 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/truenas", s.handleTruenasStatus)
 	mux.HandleFunc("GET /api/vm/{name}/snapshots", s.handleVMSnapshots)
 	mux.HandleFunc("POST /api/refresh-snapshots", s.handleRefreshSnapshots)
+	mux.HandleFunc("GET /api/datasets", s.handleDatasets)
+	mux.HandleFunc("GET /api/wizard", s.handleWizard)
+	mux.HandleFunc("GET /console", s.handleConsole)
+	mux.Handle("GET /novnc/", http.StripPrefix("/novnc/", http.FileServer(http.FS(novncSub))))
+	if s.isos != nil {
+		if s.auth.token != "" {
+			mux.Handle("POST /api/iso/upload", s.requireToken(csrfGuard(http.HandlerFunc(s.handleISOUpload))))
+		} else {
+			mux.Handle("POST /api/iso/upload", csrfGuard(http.HandlerFunc(s.handleISOUpload)))
+		}
+	}
+	// The display route carries the VNC password, so it joins the token
+	// tier when one is configured. Without a token the deployment is
+	// open by design (LAN-facing, per the README), and the raw XML route
+	// already carries the same password to the same audience.
+	if s.auth.token != "" {
+		mux.Handle("GET /api/vm/{name}/display", s.requireToken(http.HandlerFunc(s.handleVMDisplay)))
+	} else {
+		mux.HandleFunc("GET /api/vm/{name}/display", s.handleVMDisplay)
+	}
+	// The config route carries the device attributes, display
+	// password included — the same secret tiering as the display
+	// route.
+	if s.auth.token != "" {
+		mux.Handle("GET /api/vm/{name}/config", s.requireToken(http.HandlerFunc(s.handleVMConfig)))
+	} else {
+		mux.HandleFunc("GET /api/vm/{name}/config", s.handleVMConfig)
+	}
 	if s.actions != nil {
 		mux.Handle("POST /api/vm/{name}/{action}", s.requireToken(csrfGuard(http.HandlerFunc(s.handleSubmitAction))))
 		mux.Handle("POST /api/actions/shutdown-all", s.requireToken(csrfGuard(http.HandlerFunc(s.handleShutdownAll))))
 		mux.Handle("GET /api/actions", s.requireToken(http.HandlerFunc(s.handleJobs)))
 		mux.Handle("POST /api/vm/{name}/snapshot/{snapshot}/restore", s.requireToken(csrfGuard(http.HandlerFunc(s.handleRestore))))
 		mux.Handle("DELETE /api/vm/{name}/snapshot/{snapshot}", s.requireToken(csrfGuard(http.HandlerFunc(s.handleDelete))))
+	}
+	if s.vms != nil {
+		mux.Handle("POST /api/vm/create", s.requireToken(csrfGuard(http.HandlerFunc(s.handleCreateVM))))
+		mux.Handle("POST /api/vm/{name}/update", s.requireToken(csrfGuard(http.HandlerFunc(s.handleVMUpdate))))
+		mux.Handle("POST /api/vm/{name}/device-update", s.requireToken(csrfGuard(http.HandlerFunc(s.handleDeviceUpdate))))
+		mux.Handle("POST /api/vm/{name}/device-delete", s.requireToken(csrfGuard(http.HandlerFunc(s.handleDeviceDelete))))
 	}
 	if s.auth.token != "" {
 		mux.Handle("GET /api/auth/check", s.requireToken(http.HandlerFunc(s.handleAuthCheck)))
@@ -226,6 +320,56 @@ func (s *Server) handleVMXML(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/xml; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")
 		_, _ = w.Write([]byte(vm.XML))
+		return
+	}
+	http.NotFound(w, r)
+}
+
+// handleVMDisplay serves one VM's console device from the cache:
+// protocol, port, listen address and the VNC password. The password is
+// the one field the rest of the read tier never carries — /api/vms
+// omits it — so this route sits behind the token when one is
+// configured. Without a token the deployment is open by design (the
+// README says LAN-facing), and the raw XML route already carries the
+// same password to the same audience. The body spells the fields out
+// rather than marshalling the struct, so the password's exclusion from
+// /api/vms stays a visible decision here, not a struct tag.
+func (s *Server) handleVMDisplay(w http.ResponseWriter, r *http.Request) {
+	name := r.PathValue("name")
+	for _, vm := range s.cache.Get().VMs {
+		if vm.Domain != name {
+			continue
+		}
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store")
+		body := map[string]any{"domain": name, "display": nil}
+		if vm.Display != nil {
+			body["display"] = map[string]any{
+				"protocol": vm.Display.Protocol,
+				"port":     vm.Display.Port,
+				"listen":   vm.Display.Listen,
+				"password": vm.Display.Password,
+			}
+		}
+		// The web console port lives in the middleware's device row, not
+		// in the domain XML — QEMU's websocket listener is TrueNAS-side
+		// bookkeeping the XML never shows. Off or unreachable leaves 0,
+		// and the console tab says what it needs instead of guessing.
+		webPort := 0
+		if s.vmcfg != nil && vm.ID != 0 {
+			if devices, err := s.vmcfg.VMDevices(r.Context(), vm.ID); err == nil {
+				for _, d := range devices {
+					if d.Dtype != "DISPLAY" {
+						continue
+					}
+					if p, ok := d.Attributes["web_port"].(float64); ok {
+						webPort = int(p)
+					}
+				}
+			}
+		}
+		body["webPort"] = webPort
+		s.writeJSON(w, body)
 		return
 	}
 	http.NotFound(w, r)

@@ -13,10 +13,66 @@ import (
 	"github.com/digitalocean/go-libvirt"
 
 	"pademelon/internal/clocks"
+	"pademelon/internal/model"
 )
 
 func stat(tag int32, val uint64) libvirt.DomainMemoryStat {
 	return libvirt.DomainMemoryStat{Tag: tag, Val: val}
+}
+
+func TestDisplayShape(t *testing.T) {
+	// The XML shapes TrueNAS writes for its display device, canned from
+	// the raw XML the poller caches.
+	cases := []struct {
+		name string
+		dev  string
+		want *model.Display
+	}{
+		{
+			name: "vnc with fixed port and password",
+			dev:  `<graphics type="vnc" port="5900" autoport="no" listen="0.0.0.0" passwd="s3cret"/>`,
+			want: &model.Display{Protocol: "vnc", Port: "5900", Listen: "0.0.0.0", Password: "s3cret"},
+		},
+		{
+			name: "autoport leaves the -1 marker for the dialog to explain",
+			dev:  `<graphics type="vnc" port="-1" autoport="yes" listen="0.0.0.0"/>`,
+			want: &model.Display{Protocol: "vnc", Port: "-1", Listen: "0.0.0.0"},
+		},
+		{
+			name: "spice console",
+			dev:  `<graphics type="spice" port="5930" listen="0.0.0.0"/>`,
+			want: &model.Display{Protocol: "spice", Port: "5930", Listen: "0.0.0.0"},
+		},
+		{
+			name: "sdl is not a remote console",
+			dev:  `<graphics type="sdl"/>`,
+			want: nil,
+		},
+		{
+			name: "no graphics at all",
+			dev:  ``,
+			want: nil,
+		},
+	}
+	for _, tc := range cases {
+		const open = `<domain type="kvm"><name>x</name><uuid>u</uuid><devices>`
+		const close = `</devices></domain>`
+		dx := parseDomainXML(open + tc.dev + close)
+		got := displayShape(&dx)
+		if tc.want == nil {
+			if got != nil {
+				t.Errorf("%s: displayShape = %+v, want nil", tc.name, *got)
+			}
+			continue
+		}
+		if got == nil {
+			t.Errorf("%s: displayShape = nil, want %+v", tc.name, *tc.want)
+			continue
+		}
+		if *got != *tc.want {
+			t.Errorf("%s: displayShape = %+v, want %+v", tc.name, *got, *tc.want)
+		}
+	}
 }
 
 func TestBalloonMemory(t *testing.T) {

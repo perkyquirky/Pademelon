@@ -518,6 +518,7 @@ func (s *Source) inspect(conn *libvirt.Libvirt, d libvirt.Domain) model.VM {
 	vm.UUID = dx.UUID
 	vm.Disks = diskShapes(&dx)
 	vm.Nics = nicShapes(&dx)
+	vm.Display = displayShape(&dx)
 
 	if !vm.Running {
 		// A stopped VM has nothing else to report, but it still belongs in
@@ -985,6 +986,12 @@ type domainXML struct {
 				State string `xml:"state,attr"`
 			} `xml:"target"`
 		} `xml:"channel"`
+		Graphics []struct {
+			Type   string `xml:"type,attr"`   // vnc, spice, sdl
+			Port   string `xml:"port,attr"`   // "5900"; "-1" means picked at start
+			Listen string `xml:"listen,attr"` // the bind address, usually 0.0.0.0
+			Passwd string `xml:"passwd,attr"` // present when TrueNAS set one
+		} `xml:"graphics"`
 	} `xml:"devices"`
 }
 
@@ -1048,6 +1055,26 @@ func nicShapes(dx *domainXML) []model.Nic {
 		})
 	}
 	return out
+}
+
+// displayShape turns the XML graphics list into the one console device
+// the VNC dialog needs. TrueNAS VMs carry exactly one; if more ever
+// appear, the first wins rather than a guessing game. Types that are
+// not remote consoles (sdl) are skipped, and an empty list stays nil —
+// "no console" is a fact the dialog must be able to show.
+func displayShape(dx *domainXML) *model.Display {
+	for _, xg := range dx.Devices.Graphics {
+		if xg.Type != "vnc" && xg.Type != "spice" {
+			continue
+		}
+		return &model.Display{
+			Protocol: xg.Type,
+			Port:     xg.Port,
+			Listen:   xg.Listen,
+			Password: xg.Passwd,
+		}
+	}
+	return nil
 }
 
 // joinNicGuestNames labels each NIC with the guest's own interface name by

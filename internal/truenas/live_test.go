@@ -175,3 +175,67 @@ func TestLiveCreateSnapshot(t *testing.T) {
 	}
 	t.Logf("create/query/delete cycle complete on %s", dataset)
 }
+
+// TestLiveDatasets pins the pool.dataset.query reply shape against a real
+// NAS — the field names Datasets decodes, and the filter's assumption that
+// plain filesystems carry type FILESYSTEM. Skipped like the snapshot live
+// tests; run it with the same TRUENAS_* variables.
+func TestLiveDatasets(t *testing.T) {
+	host := os.Getenv("TRUENAS_HOST")
+	if host == "" {
+		t.Skip("TRUENAS_HOST unset — live test skipped")
+	}
+	key := os.Getenv("TRUENAS_API_KEY")
+	if key == "" {
+		if path := os.Getenv("TRUENAS_API_KEY_FILE"); path != "" {
+			raw, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatalf("reading TRUENAS_API_KEY_FILE: %v", err)
+			}
+			key = strings.TrimSpace(string(raw))
+		}
+	}
+	if key == "" {
+		t.Skip("no middleware key — live test skipped")
+	}
+
+	c, err := New(Config{
+		Host:     host,
+		Username: "pademelon",
+		APIKey:   key,
+		Timeout:  10 * time.Second,
+		Log:      slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn})),
+	})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	go c.Run(ctx)
+
+	deadline := time.Now().Add(20 * time.Second)
+	for time.Now().Before(deadline) {
+		if c.Status().Connected {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if !c.Status().Connected {
+		t.Fatalf("never connected: %+v", c.Status())
+	}
+
+	list, err := c.Datasets(ctx)
+	if err != nil {
+		t.Fatalf("Datasets: %v", err)
+	}
+	if len(list) == 0 {
+		t.Fatal("dataset list is empty — check the name/type decode against this build")
+	}
+	for i, name := range list {
+		if i >= 10 {
+			t.Logf("  … and %d more", len(list)-10)
+			break
+		}
+		t.Logf("  %s", name)
+	}
+}

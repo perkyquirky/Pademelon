@@ -96,6 +96,18 @@ type ZfsSnapshot struct {
 	Referenced uint64 `json:"referenced"`
 }
 
+// Display is one VM's console device: where a desktop VNC or SPICE
+// client connects. Port is the configured number as the XML spells it
+// ("5900"; "-1" is QEMU's "picked at start" marker and not a dialable
+// number). Listen is the bind address, usually 0.0.0.0 — every
+// interface — so the client dials the NAS's own address instead.
+type Display struct {
+	Protocol string `json:"protocol"` // vnc or spice
+	Port     string `json:"port"`
+	Listen   string `json:"listen"`
+	Password string `json:"-"` // served by /api/vm/{name}/display only
+}
+
 // VM is everything Pademelon knows about one virtual machine.
 type VM struct {
 	// Identity. Domain is what libvirt calls it ("12_test"); ID and Name are
@@ -140,6 +152,12 @@ type VM struct {
 	// VM runs. These work whether or not the guest has an agent.
 	Disks []Disk `json:"disks"`
 	Nics  []Nic  `json:"nics"`
+
+	// Display is the console device (VNC or SPICE) from the domain XML,
+	// nil when the VM has none. The password rides the struct but never
+	// the JSON: only /api/vm/{name}/display serves it, and /api/vms must
+	// never carry it.
+	Display *Display `json:"display,omitempty"`
 
 	// XML is the raw domain definition from the last poll, served by
 	// /api/vm/{name}/xml. Storing it keeps the rule true: the poller talks

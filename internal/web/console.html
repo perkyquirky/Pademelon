@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>pademelon console</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #111; color: #eee;
+    font: 13px system-ui, sans-serif; color-scheme: dark; }
+  #bar { display: flex; gap: 10px; align-items: baseline; padding: 8px 12px;
+    background: #1c1c1c; border-bottom: 1px solid #333; }
+  #bar b { font-size: 14px; }
+  #status { color: #9a9; }
+  #status.err { color: #e77; }
+  #pane { position: absolute; top: 41px; bottom: 0; left: 0; right: 0; }
+</style>
+</head>
+<body>
+<div id="bar"><b>console — <span id="name"></span></b><span id="status">loading…</span></div>
+<div id="pane"></div>
+<script type="module">
+import RFB from "/novnc/core/rfb.js";
+
+const status = document.getElementById("status");
+const name = new URLSearchParams(location.search).get("name") || "";
+document.getElementById("name").textContent = name;
+
+async function displayInfo() {
+  const res = await fetch(`/api/vm/${encodeURIComponent(name)}/display`, { cache: "no-store" });
+  if (res.status === 401) throw new Error("log in first — the console password sits behind the token");
+  if (!res.ok) throw new Error("HTTP " + res.status);
+  return res.json();
+}
+
+async function truenasHost() {
+  try {
+    const res = await fetch("/api/truenas", { cache: "no-store" });
+    if (!res.ok) return "";
+    const tn = await res.json();
+    return tn.host || "";
+  } catch (e) { return ""; }
+}
+
+try {
+  const [disp, host] = await Promise.all([displayInfo(), truenasHost()]);
+  const target = host || location.hostname;
+  const webPort = disp.webPort || 0;
+  if (!disp.display) throw new Error("this VM has no display device.");
+  if (disp.display.protocol !== "vnc") {
+    throw new Error("the browser console speaks VNC only — this VM's display is " + disp.display.protocol + ".");
+  }
+  if (!webPort) {
+    throw new Error("this VM's display has no web console port — enable the web console on its display device, then try again.");
+  }
+  const url = "ws://" + target + ":" + webPort;
+  status.textContent = "connecting to " + url + "…";
+  const rfb = new RFB(document.getElementById("pane"), url, {
+    credentials: { password: disp.display.password || "" },
+  });
+  rfb.scaleViewport = true;
+  rfb.addEventListener("connect", () => {
+    status.className = "";
+    status.textContent = "connected — click the screen to send input.";
+    rfb.focus();
+  });
+  rfb.addEventListener("disconnect", (e) => {
+    status.className = "err";
+    status.textContent = e.detail && e.detail.clean
+      ? "disconnected (the console closed)."
+      : "disconnected — the websocket refused the connection. check that the VM is running and the web console port is reachable from this machine.";
+  });
+} catch (err) {
+  status.className = "err";
+  status.textContent = err.message;
+}
+</script>
+</body>
+</html>

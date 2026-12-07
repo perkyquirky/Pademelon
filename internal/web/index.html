@@ -846,6 +846,17 @@ dialog {
   width: calc(100vw - 48px);
 }
 dialog::backdrop { background: rgba(0, 0, 0, 0.5); }
+dialog#create-dialog { max-width: 480px; max-height: calc(100vh - 60px); overflow-y: auto; }
+#create-dialog input[type="text"], #create-dialog input[type="number"],
+#edit-dialog input[type="text"], #edit-dialog input[type="number"] {
+  width: 100%;
+  font: inherit;
+  color: var(--text);
+  background: var(--card2);
+  border: 1px solid var(--border);
+  border-radius: 0;
+  padding: 4px 8px;
+}
 #restore-dialog, #job-dialog { max-width: 480px; }
 .card-title { margin: 0 0 4px; font-size: 15px; font-weight: 700; letter-spacing: -0.01em; }
 .auth-hint { margin: 0 0 12px; color: var(--muted); font-size: 12px; }
@@ -861,7 +872,8 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.5); }
 #auth-form input:focus { border-color: var(--accent); outline: none; }
 .auth-row, .auth-actions { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
 .auth-msg { color: var(--bad-tx); font-size: 12px; font-weight: 650; margin-right: auto; }
-#restore-dialog .ctl {
+#restore-dialog .ctl, #settings-dialog .ctl, #create-dialog .ctl,
+#edit-dialog .ctl, #vnc-dialog .ctl {
   display: flex;
   gap: 8px;
   margin: 6px 0;
@@ -871,6 +883,15 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.5); }
   font-size: 12.5px;
   color: var(--text);
 }
+/* The VNC dialog's connect link is the page's only anchor — style it
+   from the palette, not the browser default. */
+#vnc-dialog a {
+  color: var(--accent);
+  font-weight: 650;
+  text-decoration: none;
+}
+#vnc-dialog a:hover { text-decoration: underline; }
+
 .xmlpre {
   max-height: 50vh;
   overflow: auto;
@@ -1007,31 +1028,10 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.5); }
   </div>
   <span class="status" id="status">loading…</span>
   <div class="controls" role="group" aria-label="Controls">
+    <button id="btn-create" hidden title="build a new VM with the wizard">create…</button>
     <button id="btn-shutdown-all" hidden title="ask every running VM with an agent to shut down, a second apart">shut down all…</button>
     <button id="btn-refresh" title="ask for a fresh poll right now">refresh</button>
-    <label class="ctl">theme
-      <select id="theme-select" aria-label="Colour theme">
-        <optgroup label="light">
-          <option value="bento">bento</option>
-          <option value="melon">melon</option>
-          <option value="catppuccin-latte">catppuccin latte</option>
-          <option value="lotus-garden">lotus garden</option>
-          <option value="ink-wash">ink wash</option>
-          <option value="cotton-candy-skies">cotton candy skies</option>
-          <option value="sharp-edge">sharp edge</option>
-          <option value="tropical-punch">tropical punch</option>
-        </optgroup>
-        <optgroup label="dark">
-          <option value="indigo-night">indigo night</option>
-          <option value="violet-dusk">violet dusk</option>
-          <option value="catppuccin-mocha">catppuccin mocha</option>
-          <option value="dracula">dracula</option>
-          <option value="cinder-rose">cinder rose</option>
-          <option value="deep-forest-night">deep forest night</option>
-          <option value="shadowed-copper">shadowed copper</option>
-        </optgroup>
-      </select>
-    </label>
+    <button id="btn-settings" title="theme, image location, zvol location">settings</button>
     <button id="btn-auth" hidden title="log in to unlock private routes">log in</button>
   </div>
 </header>
@@ -1065,6 +1065,165 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.5); }
       <button type="submit">log in</button>
     </div>
   </form>
+</dialog>
+
+<dialog id="settings-dialog">
+  <h2 class="card-title">settings</h2>
+  <p class="auth-hint">stored in this browser — the create wizard reads them back as its defaults.</p>
+  <label class="ctl">theme
+    <select id="theme-select" aria-label="Colour theme">
+      <optgroup label="light">
+        <option value="bento">bento</option>
+        <option value="melon">melon</option>
+        <option value="catppuccin-latte">catppuccin latte</option>
+        <option value="lotus-garden">lotus garden</option>
+        <option value="ink-wash">ink wash</option>
+        <option value="cotton-candy-skies">cotton candy skies</option>
+        <option value="sharp-edge">sharp edge</option>
+        <option value="tropical-punch">tropical punch</option>
+      </optgroup>
+      <optgroup label="dark">
+        <option value="indigo-night">indigo night</option>
+        <option value="violet-dusk">violet dusk</option>
+        <option value="catppuccin-mocha">catppuccin mocha</option>
+        <option value="dracula">dracula</option>
+        <option value="cinder-rose">cinder rose</option>
+        <option value="deep-forest-night">deep forest night</option>
+        <option value="shadowed-copper">shadowed copper</option>
+      </optgroup>
+    </select>
+  </label>
+  <label class="ctl">image location
+    <select id="image-location-select" aria-label="ISO dataset location">
+      <option value="">loading…</option>
+    </select>
+  </label>
+  <p class="auth-hint">uploaded ISOs land in this dataset, and the create wizard lists what is in it.</p>
+  <label class="ctl">upload an iso
+    <input type="file" id="iso-file" accept=".iso" aria-label="ISO file to upload">
+  </label>
+  <div class="auth-row">
+    <button type="button" id="iso-upload" disabled title="streams the file into the image location">upload…</button>
+    <progress id="iso-progress" hidden max="100" value="0"></progress>
+    <span class="auth-hint" id="iso-progress-note" hidden></span>
+  </div>
+  <label class="ctl">zvol location
+    <select id="zvol-location-select" aria-label="zvol parent dataset">
+      <option value="">loading…</option>
+    </select>
+  </label>
+  <p class="auth-hint">new VM disks are created under this dataset.</p>
+  <div class="auth-row">
+    <span class="auth-msg" id="settings-msg" role="alert"></span>
+    <button type="button" id="settings-close">close</button>
+  </div>
+</dialog>
+
+<dialog id="vnc-dialog">
+  <h2 class="card-title">console — <span id="vnc-vm"></span></h2>
+  <p class="auth-hint">the port listens while the VM runs.</p>
+  <div id="vnc-body"><p class="auth-hint">loading…</p></div>
+  <div class="auth-row">
+    <span class="auth-msg" id="vnc-msg" role="alert"></span>
+    <button type="button" id="vnc-close">close</button>
+  </div>
+</dialog>
+
+<dialog id="create-dialog">
+  <h2 class="card-title">create a virtual machine</h2>
+  <p class="auth-hint">built through the TrueNAS middleware — the server's API key needs VM write privileges.</p>
+  <label class="ctl">start from
+    <select id="create-source" aria-label="Fresh VM or clone of an existing one">
+      <option value="">a fresh VM</option>
+    </select>
+  </label>
+  <label class="ctl">name
+    <input type="text" id="create-name" placeholder="new_vm" spellcheck="false" autocomplete="off">
+  </label>
+  <div id="create-fresh-fields">
+    <label class="ctl">description
+      <input type="text" id="create-description" placeholder="optional" spellcheck="false" autocomplete="off">
+    </label>
+    <label class="ctl">vCPUs
+      <input type="number" id="create-vcpus" min="1" max="64" value="1">
+    </label>
+    <label class="ctl">memory (MiB)
+      <input type="number" id="create-memory" min="20" step="64" value="2048">
+    </label>
+    <label class="ctl">bootloader
+      <select id="create-bootloader" aria-label="Bootloader">
+        <option value="UEFI">UEFI</option>
+        <option value="UEFI_CSM">UEFI with CSM (legacy boot)</option>
+      </select>
+    </label>
+    <label class="ctl">cpu mode
+      <select id="create-cpu-mode" aria-label="CPU mode">
+        <option value="HOST-PASSTHROUGH" selected>host passthrough</option>
+        <option value="HOST-MODEL">host model</option>
+        <option value="CUSTOM">custom model</option>
+      </select>
+    </label>
+    <label class="ctl" id="create-cpu-model-row" hidden>cpu model
+      <input type="text" id="create-cpu-model" placeholder="the hypervisor default" spellcheck="false">
+    </label>
+    <label class="ctl">guest clock
+      <select id="create-time" aria-label="Guest clock reference">
+        <option value="LOCAL">the host's timezone</option>
+        <option value="UTC">UTC</option>
+      </select>
+    </label>
+    <label class="ctl"><input type="checkbox" id="create-autostart"> start with the host (autostart)</label>
+    <label class="ctl">installer iso
+      <select id="create-iso" aria-label="Installer ISO"></select>
+    </label>
+    <p class="auth-hint" id="create-iso-note"></p>
+    <label class="ctl">disk — zvol location
+      <select id="create-zvol-location" aria-label="zvol parent dataset"></select>
+    </label>
+    <label class="ctl">disk — zvol name
+      <input type="text" id="create-zvol-name" placeholder="new_vm-disk1" spellcheck="false">
+    </label>
+    <label class="ctl">disk — size (GiB)
+      <input type="number" id="create-disk-size" min="1" max="65536" value="20">
+    </label>
+    <label class="ctl">disk — bus
+      <select id="create-disk-bus" aria-label="Disk bus">
+        <option value="VIRTIO" selected>virtio</option>
+        <option value="AHCI">AHCI (legacy)</option>
+      </select>
+    </label>
+    <label class="ctl">nic — bridge
+      <select id="create-nic" aria-label="Host bridge to attach"></select>
+    </label>
+    <p class="auth-hint" id="create-nic-note" hidden>no bridge interface exists on the TrueNAS host — make one (Network → Interfaces) before a VM can attach a nic.</p>
+    <label class="ctl">console — protocol
+      <select id="create-display-type" aria-label="Console protocol">
+        <option value="VNC" selected>VNC</option>
+        <option value="SPICE">SPICE</option>
+      </select>
+    </label>
+    <label class="ctl">console — password
+      <input type="text" id="create-display-password" placeholder="required on 25.10" spellcheck="false">
+    </label>
+    <label class="ctl">console — port
+      <input type="number" id="create-display-port" min="5900" max="65535" placeholder="auto">
+    </label>
+  </div>
+  <div class="auth-row">
+    <span class="auth-msg" id="create-msg" role="alert"></span>
+    <button type="button" id="create-cancel">cancel</button>
+    <button type="button" id="create-submit">create</button>
+  </div>
+</dialog>
+
+<dialog id="edit-dialog">
+  <h2 class="card-title">edit — <span id="edit-vm"></span></h2>
+  <p class="auth-hint">the TrueNAS UI's edit and devices in one place. device changes to a running VM apply after a stop and start.</p>
+  <div id="edit-body"><p class="auth-hint">loading…</p></div>
+  <div class="auth-row">
+    <span class="auth-msg" id="edit-msg" role="alert"></span>
+    <button type="button" id="edit-close">close</button>
+  </div>
 </dialog>
 
 <dialog id="xml-dialog">
@@ -1527,6 +1686,17 @@ function panelHtml(vm) {
   const snapBtn = capsActions && capsTruenas
     ? `<button data-act="snapshot" data-domain="${esc(vm.domain)}" title="freeze the guest, snapshot its disks, thaw">snapshot…</button>`
     : "";
+  // The VNC dialog composes its link from the middleware host, so the
+  // button shares the snapshot button's gate: no integration, no link.
+  // The edit dialog reads and writes through the middleware, so it
+  // needs both switches: actions for the write routes, truenas for
+  // the calls.
+  const editBtn = capsActions && capsTruenas
+    ? `<button data-edit="${esc(vm.domain)}" title="settings and devices in one dialog">edit…</button>`
+    : "";
+  const vncBtn = capsTruenas
+    ? `<button data-vnc="${esc(vm.domain)}" title="console connection details">vnc…</button>`
+    : "";
   return `<div class="detail-inner">
     <div class="panel-head">
       <div class="panel-title"><h2>${esc(vm.hostname || vm.name)}</h2>${stateBadge(vm)}</div>
@@ -1536,6 +1706,8 @@ function panelHtml(vm) {
     <div class="panel-actions">
       ${power}
       ${snapBtn}
+      ${editBtn}
+      ${vncBtn}
       <button data-xml="${esc(vm.domain)}">raw xml</button>
     </div>
     <div class="jobstrip" hidden></div>
@@ -1838,6 +2010,9 @@ async function checkCapabilities() {
     // open and on the refresh button only.
     capsSnapAutoRefresh = Math.max(0, Number(caps.snapshotAutoRefreshMs) || 0);
     if (capsActions) btnShutdownAll.hidden = false;
+    // The wizard writes through the middleware, so it needs both
+    // switches: actions for the route, truenas for the calls.
+    if (capsActions && capsTruenas) btnCreate.hidden = false;
     renderVMs(latestVMs);
     // Capabilities can land after the first paint. Rebuild the open
     // panel so the power menu and the snapshot button follow the flags.
@@ -1899,6 +2074,614 @@ authForm.addEventListener("submit", async (e) => {
 });
 
 checkCapabilities();
+
+// --- settings dialog --------------------------------------------------------
+
+// The two location settings live in this browser, not on the server: they
+// are one household's defaults, and the server keeps no mutable state.
+// The create wizard reads them back to prefill its pickers, and settles
+// for its own defaults when they are unset.
+const IMAGE_LOCATION_KEY = "pademelon.imageLocation";
+const ZVOL_LOCATION_KEY = "pademelon.zvolLocation";
+
+const settingsDialog = document.getElementById("settings-dialog");
+const settingsMsg = document.getElementById("settings-msg");
+const imageLocationSelect = document.getElementById("image-location-select");
+const zvolLocationSelect = document.getElementById("zvol-location-select");
+let datasetList = null; // one /api/datasets reply per page load; null also means "not tried yet"
+
+// fillLocationSelect rebuilds one picker: the placeholder first, then one
+// row per dataset. Options are made with createElement and textContent —
+// dataset names come from the NAS and never pass through innerHTML.
+function fillLocationSelect(sel, placeholder) {
+  sel.textContent = "";
+  const lead = document.createElement("option");
+  lead.value = "";
+  lead.textContent = placeholder;
+  sel.appendChild(lead);
+  for (const name of datasetList) {
+    const opt = document.createElement("option");
+    opt.value = name;
+    opt.textContent = name;
+    sel.appendChild(opt);
+  }
+}
+
+// restoreLocation reselects the saved choice. A name the list no longer
+// carries (a dataset renamed or removed on the NAS) keeps the placeholder —
+// the wizard revalidates whatever it reads, so a stale name fails there
+// with the middleware's own reason, not here.
+function restoreLocation(sel, key) {
+  let saved = "";
+  try { saved = localStorage.getItem(key) || ""; } catch (e) {}
+  if (saved) sel.value = saved;
+}
+
+async function loadDatasets() {
+  try {
+    const res = await fetch("/api/datasets", { cache: "no-store" });
+    if (!res.ok) throw new Error((await res.text()).trim());
+    const body = await res.json();
+    datasetList = body.datasets || [];
+  } catch (err) {
+    // datasetList stays null, so the next open retries rather than
+    // caching a failure.
+    imageLocationSelect.disabled = true;
+    zvolLocationSelect.disabled = true;
+    settingsMsg.textContent = "can't list datasets: " + err.message;
+    return;
+  }
+  imageLocationSelect.disabled = false;
+  zvolLocationSelect.disabled = false;
+  fillLocationSelect(imageLocationSelect, "pick a dataset…");
+  fillLocationSelect(zvolLocationSelect, "pick a dataset…");
+  restoreLocation(imageLocationSelect, IMAGE_LOCATION_KEY);
+  restoreLocation(zvolLocationSelect, ZVOL_LOCATION_KEY);
+  settingsMsg.textContent = "";
+}
+
+// rememberLocation persists on change and says so — the wizard is the
+// only reader, and it refetches its own lists when it opens.
+function rememberLocation(sel, key) {
+  sel.addEventListener("change", () => {
+    try { localStorage.setItem(key, sel.value); } catch (e) {}
+    settingsMsg.textContent = sel.value ? "saved." : "";
+  });
+}
+
+document.getElementById("btn-settings").addEventListener("click", () => {
+  settingsMsg.textContent = "";
+  settingsDialog.showModal();
+  if (datasetList === null) loadDatasets();
+});
+rememberLocation(imageLocationSelect, IMAGE_LOCATION_KEY);
+rememberLocation(zvolLocationSelect, ZVOL_LOCATION_KEY);
+document.getElementById("settings-close").addEventListener("click", () => settingsDialog.close());
+
+// --- iso upload (settings dialog) ---------------------------------------------
+
+const isoFile = document.getElementById("iso-file");
+const isoUploadBtn = document.getElementById("iso-upload");
+const isoProgress = document.getElementById("iso-progress");
+const isoProgressNote = document.getElementById("iso-progress-note");
+
+isoFile.addEventListener("change", () => {
+  isoUploadBtn.disabled = !isoFile.files.length;
+});
+
+isoUploadBtn.addEventListener("click", () => {
+  const file = isoFile.files[0];
+  if (!file) return;
+  const image = savedSetting("pademelon.imageLocation");
+  if (!image) {
+    settingsMsg.textContent = "pick an image location first — that is where the iso goes.";
+    return;
+  }
+  const fd = new FormData();
+  // The dataset first: the server validates it before it starts
+  // streaming the file.
+  fd.append("dataset", image);
+  fd.append("file", file, file.name);
+  const xhr = new XMLHttpRequest();
+  xhr.open("POST", "/api/iso/upload");
+  // The action routes' proof-of-origin header; the session cookie rides
+  // along on its own.
+  xhr.setRequestHeader("X-Requested-With", "pademelon");
+  isoUploadBtn.disabled = true;
+  isoProgress.hidden = false;
+  isoProgressNote.hidden = false;
+  isoProgressNote.textContent = "uploading " + file.name + "…";
+  isoProgress.value = 0;
+  xhr.upload.onprogress = (e) => {
+    if (e.lengthComputable) isoProgress.value = Math.round(e.loaded * 100 / e.total);
+  };
+  const settle = (msg, ok) => {
+    isoUploadBtn.disabled = false;
+    isoProgress.hidden = true;
+    isoProgressNote.hidden = true;
+    settingsMsg.textContent = msg;
+    if (ok) {
+      // The wizard's lists are stale now; the next open refetches.
+      wizardList = null;
+      isoFile.value = "";
+    }
+  };
+  xhr.onload = () => {
+    if (xhr.status === 200) {
+      settle("uploaded — it appears in the create wizard's iso list.", true);
+      return;
+    }
+    let msg = "HTTP " + xhr.status;
+    try { const body = JSON.parse(xhr.responseText); if (body.error) msg = body.error; } catch (e) {}
+    settle(msg, false);
+  };
+  xhr.onerror = () => settle("the upload did not reach Pademelon.", false);
+  xhr.send(fd);
+});
+
+
+// --- vnc dialog --------------------------------------------------------------
+
+const vncDialog = document.getElementById("vnc-dialog");
+const vncBody = document.getElementById("vnc-body");
+const vncMsg = document.getElementById("vnc-msg");
+
+// vncPasswordText holds the fetched password for the copy button, so the
+// click never needs a second fetch or a DOM read-back.
+
+let vncDomain = ""; // the dialog's VM, so the console tab knows where to point
+
+// vncLink composes the address the host's client understands. A spice
+// console needs the spice scheme; a port of "-1" is QEMU's "picked at
+// start" marker and not a dialable number.
+function vncLink(display) {
+  const scheme = display.protocol === "spice" ? "spice" : "vnc";
+  const host = (truenasStatus && truenasStatus.host) || "";
+  if (!host || !display.port || display.port === "-1") return "";
+  return scheme + "://" + host + ":" + display.port;
+}
+
+function renderVNC(display, webPort) {
+  if (!display) {
+    vncBody.innerHTML = `<p class="auth-hint">this VM has no display device.</p>`;
+    return;
+  }
+  const link = vncLink(display);
+  let html = "";
+  if (link) {
+    html += `<p class="auth-hint">click to open the console in the host's client:</p>` +
+      `<p><a href="${esc(link)}">${esc(link)}</a></p>`;
+  } else if (display.port === "-1") {
+    html += `<p class="auth-hint">TrueNAS picks this VM's port at start, so there is no fixed address to link — set a fixed port on the display device in TrueNAS.</p>`;
+  } else {
+    html += `<p class="auth-hint">no middleware host configured — the link needs -truenas-host.</p>`;
+  }
+  if (display.password) {
+    html += `<p class="auth-hint">the console password:</p>` +
+      `<div class="auth-row"><code id="vnc-password">${esc(display.password)}</code>` +
+      `<button type="button" id="vnc-copy">copy</button></div>`;
+  } else {
+    html += `<p class="auth-hint">no password in the domain xml — set one on the display device in TrueNAS, or let the create wizard do it.</p>`;
+  }
+  // The in-browser console speaks VNC over the display device's
+  // websocket port — noVNC in a new tab, no desktop client, no port
+  // typing. A spice console, or a display without the web port, keeps
+  // the button disabled with the reason on it.
+  const novncReady = display.protocol === "vnc" && webPort > 0;
+  html += `<div class="auth-actions"><button type="button" id="vnc-novnc"${novncReady ? "" : " disabled"} title="${novncReady ? "opens the noVNC console in a new tab" : "needs a VNC display with the web console enabled"}">open in a browser tab</button></div>`;
+  vncBody.innerHTML = html;
+  vncPasswordText = display.password || "";
+  const copyBtn = document.getElementById("vnc-copy");
+  if (copyBtn) copyBtn.addEventListener("click", () => {
+    if (!(navigator.clipboard && navigator.clipboard.writeText)) return;
+    navigator.clipboard.writeText(vncPasswordText).then(() => {
+      copyBtn.textContent = "copied!";
+      setTimeout(() => { copyBtn.textContent = "copy"; }, 1500);
+    }, () => {});
+  });
+  const novncBtn = document.getElementById("vnc-novnc");
+  if (novncBtn && !novncBtn.disabled) novncBtn.addEventListener("click", () => {
+    window.open("/console?name=" + encodeURIComponent(vncDomain), "_blank");
+  });
+}
+
+async function openVNC(domain) {
+  const vm = latestVMs.find(v => v.domain === domain);
+  document.getElementById("vnc-vm").textContent = vm ? (vm.hostname || vm.name) : domain;
+  vncBody.innerHTML = `<p class="auth-hint">loading…</p>`;
+  vncMsg.textContent = "";
+  vncPasswordText = "";
+  vncDomain = domain;
+  vncDialog.showModal();
+  try {
+    const res = await fetch(`/api/vm/${encodeURIComponent(domain)}/display`, { cache: "no-store" });
+    if (res.status === 401) throw new Error("log in first — the console password sits behind the token");
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const body = await res.json();
+    renderVNC(body.display, body.webPort || 0);
+  } catch (err) {
+    vncBody.innerHTML = `<p class="auth-hint">couldn't load the console details: ${esc(err.message)}</p>`;
+  }
+}
+
+document.getElementById("detail").addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-vnc]");
+  if (!btn) return;
+  openVNC(btn.dataset.vnc);
+});
+document.getElementById("vnc-close").addEventListener("click", () => vncDialog.close());
+
+// --- edit dialog (settings + devices) -----------------------------------------
+
+const editDialog = document.getElementById("edit-dialog");
+const editBody = document.getElementById("edit-body");
+const editMsg = document.getElementById("edit-msg");
+
+// One config reply per open; the device forms read from it.
+let editCfg = null;
+let editDomain = "";
+
+function editFieldsHtml(vm) {
+  const sel = (a, b) => a === b ? " selected" : "";
+  return `
+  <h3 class="card-title">settings</h3>
+  <label class="ctl">description
+    <input type="text" id="edit-description" value="${esc(vm.description || "")}" spellcheck="false">
+  </label>
+  <label class="ctl">vCPUs
+    <input type="number" id="edit-vcpus" min="1" max="64" value="${vm.vcpus || 1}">
+  </label>
+  <label class="ctl">memory (MiB)
+    <input type="number" id="edit-memory" min="20" step="64" value="${vm.memoryMiB || 512}">
+  </label>
+  <label class="ctl">bootloader
+    <select id="edit-bootloader" aria-label="Bootloader">
+      <option value="UEFI"${sel(vm.bootloader, "UEFI_CSM")}>UEFI</option>
+      <option value="UEFI_CSM"${sel(vm.bootloader, "UEFI_CSM")}>UEFI with CSM (legacy boot)</option>
+    </select>
+  </label>
+  <label class="ctl">cpu mode
+    <select id="edit-cpu-mode" aria-label="CPU mode">
+      <option value="HOST-PASSTHROUGH"${sel(vm.cpuMode, "HOST-PASSTHROUGH")}>host passthrough</option>
+      <option value="HOST-MODEL"${sel(vm.cpuMode, "HOST-MODEL")}>host model</option>
+      <option value="CUSTOM"${sel(vm.cpuMode, "CUSTOM")}>custom model</option>
+    </select>
+  </label>
+  <label class="ctl" id="edit-cpu-model-row"${vm.cpuMode === "CUSTOM" ? "" : " hidden"}>cpu model
+    <input type="text" id="edit-cpu-model" value="${esc(vm.cpuModel || "")}" spellcheck="false">
+  </label>
+  <label class="ctl">guest clock
+    <select id="edit-time" aria-label="Guest clock reference">
+      <option value="LOCAL"${sel(vm.time, "UTC")}>the host's timezone</option>
+      <option value="UTC"${sel(vm.time, "UTC")}>UTC</option>
+    </select>
+  </label>
+  <label class="ctl"><input type="checkbox" id="edit-autostart"${vm.autostart ? " checked" : ""}> start with the host (autostart)</label>
+  <div class="auth-actions"><button type="button" id="edit-save">save settings</button></div>`;
+}
+
+function deviceFormHtml(d, isos, bridges) {
+  const attrs = d.attributes || {};
+  if (d.dtype === "CDROM") {
+    let opts = `<option value="">eject (no iso)</option>`;
+    const current = String(attrs.path || "");
+    for (const iso of isos) {
+      const val = "/mnt/" + savedSetting("pademelon.imageLocation") + "/" + iso;
+      opts += `<option value="${esc(val)}"${val === current ? " selected" : ""}>${esc(iso)}</option>`;
+    }
+    if (current && !opts.includes(`value="${esc(current)}"`)) {
+      opts += `<option value="${esc(current)}" selected>${esc(current)}</option>`;
+    }
+    return `<select data-dev-iso="${d.id}" aria-label="ISO">${opts}</select>
+      <button type="button" data-dev-apply="${d.id}" data-dev-type="CDROM">apply</button>`;
+  }
+  if (d.dtype === "NIC") {
+    let opts = `<option value="">not attached</option>`;
+    for (const br of bridges) {
+      opts += `<option value="${esc(br)}"${br === attrs.nic_attach ? " selected" : ""}>${esc(br)}</option>`;
+    }
+    return `<select data-dev-bridge="${d.id}" aria-label="Bridge">${opts}</select>
+      <button type="button" data-dev-apply="${d.id}" data-dev-type="NIC">apply</button>`;
+  }
+  if (d.dtype === "DISPLAY") {
+    return `<label class="ctl">password
+        <input type="text" data-dev-password="${d.id}" value="${esc(String(attrs.password || ""))}" spellcheck="false">
+      </label>
+      <label class="ctl">port
+        <input type="number" data-dev-port="${d.id}" min="5900" max="65535" value="${attrs.port ? attrs.port : ""} placeholder="auto">
+      </label>
+      <button type="button" data-dev-apply="${d.id}" data-dev-type="DISPLAY">apply</button>`;
+  }
+  return `<span class="auth-hint">disk paths are not editable here — remove the disk and attach a new one instead.</span>`;
+}
+
+function deviceRowHtml(d, isos, bridges) {
+  const attrs = d.attributes || {};
+  let summary = d.dtype.toLowerCase();
+  if (d.dtype === "CDROM") summary = "cdrom — " + (attrs.path || "empty");
+  if (d.dtype === "NIC") summary = "nic — " + (attrs.nic_attach || "not attached") + " (" + String(attrs.type || "e1000").toLowerCase() + ")";
+  if (d.dtype === "DISPLAY") summary = "console — " + String(attrs.type || "?").toLowerCase() + (attrs.port ? " on port " + attrs.port : " (auto port)");
+  if (d.dtype === "DISK") summary = "disk — " + (attrs.source || attrs.zvol || "?") + " (" + String(attrs.type || "?").toLowerCase() + ")";
+  const editable = d.dtype !== "DISK";
+  const zvolBox = d.dtype === "DISK"
+    ? `<label class="auth-hint"><input type="checkbox" data-dev-zvol="${d.id}"> also destroy its zvol</label>` : "";
+  return `<div class="auth-row" data-device="${d.id}">
+      <span>${esc(summary)}</span>
+      ${editable ? `<button type="button" data-dev-edit="${d.id}" title="expand this device's form">edit</button>` : ""}
+      ${zvolBox}
+      <button type="button" data-dev-del="${d.id}">remove…</button>
+    </div>
+    <div class="auth-hint" data-dev-form="${d.id}" hidden>${deviceFormHtml(d, isos, bridges)}</div>`;
+}
+
+function paintEdit() {
+  const isos = (editCfg.isos || []);
+  const bridges = (editCfg.bridges || []);
+  let html = editFieldsHtml(editCfg.vm) + `<h3 class="card-title">devices</h3>`;
+  if (!(editCfg.devices || []).length) html += `<p class="auth-hint">no devices attached.</p>`;
+  for (const d of editCfg.devices || []) html += deviceRowHtml(d, isos, bridges);
+  editBody.innerHTML = html;
+  document.getElementById("edit-cpu-mode").addEventListener("change", (e) => {
+    document.getElementById("edit-cpu-model-row").hidden = e.target.value !== "CUSTOM";
+  });
+}
+
+async function refreshEdit() {
+  const image = savedSetting("pademelon.imageLocation");
+  const qs = image ? "?image=" + encodeURIComponent(image) : "";
+  try {
+    const res = await fetch(`/api/vm/${encodeURIComponent(editDomain)}/config` + qs, { cache: "no-store" });
+    if (res.status === 401) throw new Error("log in first — the config sits behind the token");
+    if (!res.ok) throw new Error((await res.text()).trim() || ("HTTP " + res.status));
+    editCfg = await res.json();
+    paintEdit();
+  } catch (err) {
+    editBody.innerHTML = `<p class="auth-hint">couldn't load the config: ${esc(err.message)}</p>`;
+  }
+}
+
+async function openEdit(domain) {
+  const vm = latestVMs.find(v => v.domain === domain);
+  document.getElementById("edit-vm").textContent = vm ? (vm.hostname || vm.name) : domain;
+  editDomain = domain;
+  editMsg.textContent = "";
+  editCfg = null;
+  editBody.innerHTML = `<p class="auth-hint">loading…</p>`;
+  editDialog.showModal();
+  refreshEdit();
+}
+
+document.getElementById("detail").addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-edit]");
+  if (!btn) return;
+  openEdit(btn.dataset.edit);
+});
+document.getElementById("edit-close").addEventListener("click", () => editDialog.close());
+
+// The edit body is rebuilt on every refresh, so its interactions live on
+// one delegated listener rather than per-element handlers.
+editBody.addEventListener("click", async (e) => {
+  const editBtnTarget = e.target.closest("[data-dev-edit]");
+  if (editBtnTarget) {
+    const form = editBody.querySelector(`[data-dev-form="${editBtnTarget.dataset.devEdit}"]`);
+    if (form) form.hidden = !form.hidden;
+    return;
+  }
+  const delBtn = e.target.closest("[data-dev-del]");
+  if (delBtn) {
+    const id = Number(delBtn.dataset.devDel);
+    const zvolBox = editBody.querySelector(`[data-dev-zvol="${id}"]`);
+    const destroyZvol = zvolBox ? zvolBox.checked : false;
+    const what = destroyZvol ? "remove this device and DESTROY its zvol (all data on it)" : "remove this device";
+    if (!(await confirmBox(what + "? this cannot be undone.", "remove", true))) return;
+    try {
+      await apiSubmit(`/api/vm/${encodeURIComponent(editDomain)}/device-delete`, {
+        body: JSON.stringify({ device: id, zvol: destroyZvol, rawFile: false }),
+      });
+      toast("remove requested");
+      await refreshEdit();
+    } catch (err) {
+      editMsg.textContent = err.message;
+    }
+    return;
+  }
+  const applyBtn = e.target.closest("[data-dev-apply]");
+  if (applyBtn) {
+    const id = Number(applyBtn.dataset.devApply);
+    const type = applyBtn.dataset.devType;
+    let attributes = {};
+    if (type === "CDROM") {
+      const iso = editBody.querySelector(`[data-dev-iso="${id}"]`).value;
+      attributes = { path: iso };
+    } else if (type === "NIC") {
+      attributes = { nic_attach: editBody.querySelector(`[data-dev-bridge="${id}"]`).value };
+    } else if (type === "DISPLAY") {
+      attributes = {
+        password: editBody.querySelector(`[data-dev-password="${id}"]`).value,
+      };
+      const port = Number(editBody.querySelector(`[data-dev-port="${id}"]`).value) || 0;
+      if (port) attributes.port = port;
+    }
+    try {
+      await apiSubmit(`/api/vm/${encodeURIComponent(editDomain)}/device-update`, {
+        body: JSON.stringify({ device: id, attributes }),
+      });
+      toast("update requested");
+      await refreshEdit();
+    } catch (err) {
+      editMsg.textContent = err.message;
+    }
+    return;
+  }
+  if (e.target.id === "edit-save") {
+    const opts = {
+      description: document.getElementById("edit-description").value.trim(),
+      memoryMiB: Number(document.getElementById("edit-memory").value) || 0,
+      vcpus: Number(document.getElementById("edit-vcpus").value) || 0,
+      bootloader: document.getElementById("edit-bootloader").value,
+      cpuMode: document.getElementById("edit-cpu-mode").value,
+      cpuModel: document.getElementById("edit-cpu-mode").value === "CUSTOM"
+        ? document.getElementById("edit-cpu-model").value.trim() : "",
+      time: document.getElementById("edit-time").value,
+      autostart: document.getElementById("edit-autostart").checked,
+    };
+    try {
+      await apiSubmit(`/api/vm/${encodeURIComponent(editDomain)}/update`, {
+        body: JSON.stringify(opts),
+      });
+      toast("settings saved");
+      await refreshEdit();
+    } catch (err) {
+      editMsg.textContent = err.message;
+    }
+  }
+});
+
+
+// --- create wizard -----------------------------------------------------------
+
+const createDialog = document.getElementById("create-dialog");
+const createMsg = document.getElementById("create-msg");
+const btnCreate = document.getElementById("btn-create");
+const createSource = document.getElementById("create-source");
+const createFresh = document.getElementById("create-fresh-fields");
+const createISO = document.getElementById("create-iso");
+const createISONote = document.getElementById("create-iso-note");
+const createZvolLoc = document.getElementById("create-zvol-location");
+const createNic = document.getElementById("create-nic");
+const createNicNote = document.getElementById("create-nic-note");
+const cpuModeSel = document.getElementById("create-cpu-mode");
+const cpuModelRow = document.getElementById("create-cpu-model-row");
+const createSubmit = document.getElementById("create-submit");
+
+// One /api/wizard reply per page load; the open repaints from it.
+let wizardList = null;
+
+function savedSetting(key) {
+  try { return localStorage.getItem(key) || ""; } catch (e) { return ""; }
+}
+
+function fillSelect(sel, values, lead) {
+  sel.textContent = "";
+  const head = document.createElement("option");
+  head.value = "";
+  head.textContent = lead;
+  sel.appendChild(head);
+  for (const v of values) {
+    const opt = document.createElement("option");
+    opt.value = v;
+    opt.textContent = v;
+    sel.appendChild(opt);
+  }
+}
+
+function paintWizard() {
+  // Clone sources: "id:name" values; the submit splits the id back off.
+  fillSelect(createSource, (wizardList.vms || []).map(v => v.id + ":" + v.name), "a fresh VM");
+  const image = savedSetting("pademelon.imageLocation");
+  fillSelect(createISO, wizardList.isos || [], "no installer ISO");
+  createISONote.textContent = image
+    ? "isos in " + image + ((wizardList.isos || []).length ? "" : " — none found there yet")
+    : "no image location chosen — pick one in settings";
+  fillSelect(createZvolLoc, datasetList || [], "pick a dataset…");
+  const savedZvol = savedSetting("pademelon.zvolLocation");
+  if (savedZvol) createZvolLoc.value = savedZvol;
+  // Bridges default to the first one; no bridge at all is a note, not a
+  // blocker — the VM can still be created without a nic.
+  fillSelect(createNic, wizardList.bridges || [], "no nic");
+  if (wizardList.bridges && wizardList.bridges.length) {
+    createNic.value = wizardList.bridges[0];
+    createNicNote.hidden = true;
+  } else {
+    createNicNote.hidden = false;
+  }
+  createSubmit.disabled = false;
+}
+
+async function openWizard() {
+  createMsg.textContent = "";
+  createDialog.showModal();
+  if (wizardList !== null) { paintWizard(); return; }
+  const image = savedSetting("pademelon.imageLocation");
+  try {
+    const qs = image ? "?image=" + encodeURIComponent(image) : "";
+    const res = await fetch("/api/wizard" + qs, { cache: "no-store" });
+    if (!res.ok) throw new Error((await res.text()).trim());
+    wizardList = await res.json();
+  } catch (err) {
+    createMsg.textContent = "can't load the wizard lists: " + err.message;
+    return;
+  }
+  if (datasetList === null) {
+    // The settings dialog usually loads this; fetch it here for a page
+    // that never opened settings.
+    try {
+      const res = await fetch("/api/datasets", { cache: "no-store" });
+      if (res.ok) datasetList = (await res.json()).datasets || [];
+    } catch (e) { /* the zvol picker stays on its placeholder */ }
+  }
+  paintWizard();
+}
+
+createSource.addEventListener("change", () => {
+  // A clone copies the source's config, devices and disks — only the new
+  // name is asked for.
+  createFresh.hidden = !!createSource.value;
+});
+
+cpuModeSel.addEventListener("change", () => {
+  cpuModelRow.hidden = cpuModeSel.value !== "CUSTOM";
+});
+
+btnCreate.addEventListener("click", openWizard);
+document.getElementById("create-cancel").addEventListener("click", () => createDialog.close());
+
+createSubmit.addEventListener("click", async () => {
+  const opts = {
+    name: document.getElementById("create-name").value.trim(),
+    description: document.getElementById("create-description").value.trim(),
+  };
+  if (createSource.value) {
+    opts.cloneOf = Number(createSource.value.split(":")[0]);
+  } else {
+    opts.vcpus = Number(document.getElementById("create-vcpus").value) || 0;
+    opts.memoryMiB = Number(document.getElementById("create-memory").value) || 0;
+    opts.bootloader = document.getElementById("create-bootloader").value;
+    opts.cpuMode = cpuModeSel.value;
+    if (cpuModeSel.value === "CUSTOM") opts.cpuModel = document.getElementById("create-cpu-model").value.trim();
+    opts.time = document.getElementById("create-time").value;
+    opts.autostart = document.getElementById("create-autostart").checked;
+    if (createISO.value) opts.iso = { dataset: savedSetting("pademelon.imageLocation"), name: createISO.value };
+    const zvolName = document.getElementById("create-zvol-name").value.trim();
+    if (createZvolLoc.value && zvolName) {
+      opts.disk = {
+        location: createZvolLoc.value,
+        zvol: zvolName,
+        sizeGiB: Number(document.getElementById("create-disk-size").value) || 0,
+        bus: document.getElementById("create-disk-bus").value,
+      };
+    }
+    if (createNic.value) opts.nic = { attach: createNic.value };
+    opts.display = {
+      type: document.getElementById("create-display-type").value,
+      password: document.getElementById("create-display-password").value,
+      port: Number(document.getElementById("create-display-port").value) || 0,
+    };
+  }
+  createSubmit.disabled = true;
+  try {
+    const job = await apiSubmit("/api/vm/create", { body: JSON.stringify(opts) });
+    createDialog.close();
+    openJobDialog(job);
+    toast("create submitted — the tracker shows each step");
+  } catch (err) {
+    createMsg.textContent = err.message;
+    createSubmit.disabled = false;
+  }
+});
+
+
+
 
 // --- raw xml viewer --------------------------------------------------------
 
@@ -2065,6 +2848,16 @@ const STEP_LABELS = {
   prepare: "prepare guest",
   snapshot: "take snapshot",
   resume: "resume guest",
+  create: "create VM",
+  iso: "attach iso",
+  disk: "attach disk",
+  nic: "attach nic",
+  display: "attach console",
+  autostart: "autostart",
+  clone: "clone",
+  update: "save settings",
+  "device-update": "update device",
+  "device-delete": "remove device",
 };
 const TERMINAL_STATES = new Set(["ok", "failed", "timeout"]);
 const STRIP_LINGER_MS = 30000; // how long a finished job stays on the panel strip

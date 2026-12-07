@@ -239,7 +239,8 @@ func main() {
 	// "actions: true" while the startup log said disabled). The interface
 	// type keeps "off" a real nil.
 	var actionStore web.ActionSubmitter
-	var sweepStore *actions.Store // the concrete store, for the fsfreeze sweeps
+	var vmSubmitter web.VMSubmitter // the create/clone slice, registered with the store
+	var sweepStore *actions.Store   // the concrete store, for the fsfreeze sweeps
 	if actionsOn {
 		// The middleware client joins the action store as its write
 		// partner: freeze/snapshot/thaw orchestration lives in actions,
@@ -252,6 +253,13 @@ func main() {
 			tnForActions = truenasClient
 			tnGuard = snapService
 		}
+		// The VM provision job rides the same client behind its own
+		// narrow interface; nil (integration off) keeps create and
+		// clone jobs refused at submit time.
+		var tnProvisioner actions.VMProvisioner
+		if truenasClient != nil {
+			tnProvisioner = truenasClient
+		}
 		store := actions.New(actions.Config{
 			Log:          log,
 			Snapshot:     cache.Get,
@@ -260,8 +268,10 @@ func main() {
 			AgentTimeout: *agentTimeout,
 			Truenas:      tnForActions,
 			Guard:        tnGuard,
+			Provisioner:  tnProvisioner,
 		})
 		actionStore = store
+		vmSubmitter = store
 		sweepStore = store
 	}
 
@@ -288,6 +298,26 @@ func main() {
 		snapProvider = snapService
 	}
 
+	// The settings dialog's dataset list rides the same client, with the
+	// same explicit var so "integration off" stays a real nil interface.
+	var dsProvider web.DatasetLister
+	if truenasClient != nil {
+		dsProvider = truenasClient
+	}
+
+	// The wizard's three pick lists ride the same client, the same
+	// explicit-nil pattern.
+	var wizProvider web.WizardInventory
+	if truenasClient != nil {
+		wizProvider = truenasClient
+	}
+
+	// The ISO upload rides the same client's /_upload HTTP face.
+	var isoUploader web.ISOUploader
+	if truenasClient != nil {
+		isoUploader = truenasClient
+	}
+
 	srv := &http.Server{
 		Addr: *listen,
 		Handler: web.New(web.Config{
@@ -299,6 +329,10 @@ func main() {
 			Actions:             actionStore,
 			Truenas:             truenasClient,
 			Snaps:               snapProvider,
+			Datasets:            dsProvider,
+			Wizard:              wizProvider,
+			ISOs:                isoUploader,
+			VMs:                 vmSubmitter,
 			SnapshotAutoRefresh: snapshotRefresh,
 		}).Handler(),
 		ReadHeaderTimeout: clocks.HeaderReadTimeout,

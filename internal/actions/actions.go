@@ -52,6 +52,18 @@ const (
 	// audit view tells the whole story.
 	ActionRestore Action = "restore"
 	ActionDelete  Action = "delete"
+
+	// Create and clone are the wizard's jobs. Like restore and delete
+	// they are not per-VM verbs: they have their own route and never
+	// go through the generic action path.
+	ActionCreate Action = "create"
+	ActionClone  Action = "clone"
+
+	// The edit dialog's jobs — same shape as create and clone: one
+	// dedicated route each, no per-VM verb.
+	ActionUpdate       Action = "update"
+	ActionDeviceUpdate Action = "device-update"
+	ActionDeviceDelete Action = "device-delete"
 )
 
 // The two restore paths (§8.6).
@@ -156,6 +168,15 @@ const (
 	StepPrepare  = "prepare"
 	StepSnapshot = "snapshot"
 	StepResume   = "resume"
+
+	// The provision steps, in the order a fresh-VM job runs them.
+	StepCreate    = "create"
+	StepCdrom     = "iso"
+	StepDisk      = "disk"
+	StepNic       = "nic"
+	StepDisplay   = "display"
+	StepAutostart = "autostart"
+	StepClone     = "clone"
 )
 
 // Sentinel errors. The web layer maps them onto status codes; everything
@@ -189,6 +210,14 @@ var (
 	// shows is reachable.
 	ErrUnknownSnapshot = errors.New("unknown snapshot for this VM")
 
+	// ErrBadUpdate marks an edit request whose fields fail their
+	// shape checks. The web layer maps it to a 400.
+	ErrBadUpdate = errors.New("bad update request")
+
+	// ErrUnknownDevice marks a device id the middleware does not
+	// currently list under that VM — the same blast-radius rule as the
+	// snapshot ids.
+	ErrUnknownDevice = errors.New("unknown device for this VM")
 	// ErrBadRestore marks a restore request whose options do not parse —
 	// an unknown mode, mostly. The web layer maps it to a 400.
 	ErrBadRestore = errors.New("bad restore request")
@@ -245,9 +274,17 @@ type Config struct {
 	SnapshotTimeout time.Duration
 
 	Truenas MiddlewareClient // TrueNAS middleware writes; nil keeps snapshot jobs refused
-	Guard   SnapshotGuard    // snapshot id check for restore/delete; required with Truenas
-	Now     func() time.Time // injectable clock for tests
-	NewID   func() string    // injectable id source for tests
+
+	// Provisioner carries the vm.* writes for the create and clone
+	// jobs; nil keeps both refused at submit time.
+	Provisioner VMProvisioner
+
+	// ProvisionTimeout bounds one create or clone job; defaults to
+	// clocks.ProvisionTimeout.
+	ProvisionTimeout time.Duration
+	Guard            SnapshotGuard    // snapshot id check for restore/delete; required with Truenas
+	Now              func() time.Time // injectable clock for tests
+	NewID            func() string    // injectable id source for tests
 }
 
 // Store is the job registry: an in-memory map with a mutex, single-flight
