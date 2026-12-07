@@ -32,7 +32,6 @@ go.work.sum
 # .vscode/
 
 # Docs
-SETUP.md
 README2.md
 AGENTS.md
 IDEAS.md
@@ -40,3 +39,4 @@ IDEAS-EXPLORED.md
 /pademelon
 CODING-STANDARDS.md
 WRITING-STYLE.md
+documentation/security_best_practices_report.md

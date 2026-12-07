@@ -46,6 +46,8 @@ Windows and Linux (tested Windows Server 2022 & Ubuntu Server 24.04.4 LTS)
 
 For a step-by-step set-up guide — guest agent install, service account, container deploy — see [documentation/SETUP.md](documentation/SETUP.md).
 
+To set up the TrueNAS API key — what each privilege tier unlocks, and the compose settings that carry it — see [documentation/truenas-service-account.md](documentation/truenas-service-account.md).
+
 Pademelon requires that you have the QEMU Guest Agent installed in your VM's. 
 
 You do not have to change any settings in Truenas to enable the guest agent functionality. Just install the agent in your VM's and you are good to go.
