@@ -24,10 +24,10 @@ type VMRow struct {
 	Status string `json:"status"`
 }
 
-// VMCreateParams is the subset of vm.create the wizard sends.
-// Everything the TrueNAS UI also offers but the wizard does not
-// (arch, machine, secure boot, minimum memory) stays with the
-// middleware's defaults until the edit dialog grows those options.
+// VMCreateParams is what the wizard sends to vm.create. A zero value
+// leaves the field out, so the middleware default applies. The one
+// exception is a flag: a flag is sent only when true, because every
+// flag defaults to false on 25.10.
 type VMCreateParams struct {
 	Name        string
 	Description string
@@ -37,34 +37,65 @@ type VMCreateParams struct {
 	CPUMode     string // CUSTOM, HOST-MODEL or HOST-PASSTHROUGH
 	CPUModel    string // empty lets the hypervisor pick
 	Time        string // LOCAL or UTC
+
+	Cores             int
+	Threads           int
+	CPUSet            string
+	NodeSet           string
+	PinVCPUs          bool
+	CPUTopology       bool // enable_cpu_topology_extension
+	HideFromMSR       bool
+	MinMemoryMiB      int // turns memory ballooning on
+	BootloaderOVMF    string
+	SecureBoot        bool
+	TPM               bool
+	ArchType          string
+	MachineType       string
+	HyperV            bool // hyperv_enlightenments
+	ShutdownTimeout   int  // seconds
+	SuspendOnSnapshot bool
+	CommandLineArgs   string
+	UUID              string
 }
 
 // DiskDevice is a create-zvol disk. The wizard only ever provisions
 // a new zvol, so the shape is closed to that: Zvol is the full
 // dataset path ("tank/vms/disk1"), and the middleware generates the
-// serial itself — sending one is refused.
+// serial itself — sending one is refused. A zero tuning field is
+// left out so the middleware default applies.
 type DiskDevice struct {
-	Zvol    string
-	SizeMiB uint64
-	Bus     string // VIRTIO or AHCI
+	Zvol           string
+	SizeMiB        uint64
+	Bus            string // VIRTIO or AHCI
+	IOType         string // THREADS, NATIVE or IO_URING
+	LogicalSector  int    // 512 or 4096
+	PhysicalSector int    // 512 or 4096; needs LogicalSector
 }
 
 // NicDevice attaches to a host bridge. Attach is the value the nic
-// choices call returned; the middleware auto-generates the MAC.
+// choices call returned. The middleware generates the MAC unless
+// MAC is set.
 type NicDevice struct {
-	Attach string
-	Type   string // VIRTIO or E1000
+	Attach              string
+	Type                string // VIRTIO or E1000
+	MAC                 string
+	TrustGuestRxFilters bool
 }
 
 // DisplayDevice is the console. Bind is always sent: the middleware
 // default binds 127.0.0.1, which would put the console out of reach
 // from every other machine on the LAN — the one default the wizard
-// must not inherit.
+// must not inherit. NoWeb turns the web listener off; the zero value
+// keeps it on, because the in-browser console needs it.
 type DisplayDevice struct {
-	Type     string // VNC or SPICE
-	Password string // 25.10 requires a non-blank one
-	Port     int    // 0 lets the middleware pick
-	Bind     string
+	Type       string // VNC or SPICE
+	Password   string // 25.10 requires a non-blank one
+	Port       int    // 0 lets the middleware pick
+	Bind       string
+	Resolution string // empty keeps the middleware default
+	WebPort    int    // 0 lets the middleware pick
+	Wait       bool
+	NoWeb      bool
 }
 
 // VMs lists the middleware's VMs: the wizard's clone source list.
@@ -116,6 +147,26 @@ type VMDevice struct {
 	Order      int            `json:"order"`
 	Dtype      string         `json:"dtype"`
 	Attributes map[string]any `json:"attributes"`
+}
+
+// UnmarshalJSON accepts both device shapes. Older releases put dtype at
+// the top of the row. TrueNAS 25.10 puts it inside attributes, and a
+// struct tag alone leaves Dtype empty on that shape.
+func (d *VMDevice) UnmarshalJSON(b []byte) error {
+	var raw struct {
+		ID         int            `json:"id"`
+		Order      int            `json:"order"`
+		Dtype      string         `json:"dtype"`
+		Attributes map[string]any `json:"attributes"`
+	}
+	if err := json.Unmarshal(b, &raw); err != nil {
+		return err
+	}
+	if raw.Dtype == "" {
+		raw.Dtype, _ = raw.Attributes["dtype"].(string)
+	}
+	*d = VMDevice{ID: raw.ID, Order: raw.Order, Dtype: raw.Dtype, Attributes: raw.Attributes}
+	return nil
 }
 
 // VMGet fetches one VM's editable config.
@@ -225,6 +276,44 @@ func (c *Client) VMCreate(ctx context.Context, p VMCreateParams) (int, error) {
 	if p.CPUModel != "" {
 		req["cpu_model"] = p.CPUModel
 	}
+	// One table per value type keeps the optional fields in one place:
+	// a field the wizard gained is one more row, not another branch.
+	for key, value := range map[string]int{
+		"cores":            p.Cores,
+		"threads":          p.Threads,
+		"min_memory":       p.MinMemoryMiB,
+		"shutdown_timeout": p.ShutdownTimeout,
+	} {
+		if value > 0 {
+			req[key] = value
+		}
+	}
+	for key, value := range map[string]string{
+		"cpuset":            p.CPUSet,
+		"nodeset":           p.NodeSet,
+		"bootloader_ovmf":   p.BootloaderOVMF,
+		"arch_type":         p.ArchType,
+		"machine_type":      p.MachineType,
+		"uuid":              p.UUID,
+		"command_line_args": p.CommandLineArgs,
+	} {
+		if value != "" {
+			req[key] = value
+		}
+	}
+	for key, on := range map[string]bool{
+		"pin_vcpus":                     p.PinVCPUs,
+		"enable_cpu_topology_extension": p.CPUTopology,
+		"hide_from_msr":                 p.HideFromMSR,
+		"enable_secure_boot":            p.SecureBoot,
+		"trusted_platform_module":       p.TPM,
+		"hyperv_enlightenments":         p.HyperV,
+		"suspend_on_snapshot":           p.SuspendOnSnapshot,
+	} {
+		if on {
+			req[key] = true
+		}
+	}
 	res, err := c.Call(ctx, "vm.create", req)
 	if err != nil {
 		return 0, err
@@ -294,16 +383,26 @@ func (c *Client) attachDevice(ctx context.Context, vmID, order int, attrs map[st
 }
 
 // VMAttachDisk provisions a new zvol and attaches it. Size rides as
-// bytes because that is what zvol_volsize takes; the sector sizes
-// stay with the middleware's defaults.
+// bytes because that is what zvol_volsize takes. The serial stays with
+// the middleware, which generates it.
 func (c *Client) VMAttachDisk(ctx context.Context, vmID, order int, d DiskDevice) error {
-	return c.attachDevice(ctx, vmID, order, map[string]any{
+	attrs := map[string]any{
 		"dtype":        "DISK",
 		"type":         d.Bus,
 		"create_zvol":  true,
 		"zvol_name":    d.Zvol,
 		"zvol_volsize": d.SizeMiB * 1024 * 1024,
-	})
+	}
+	if d.IOType != "" {
+		attrs["iotype"] = d.IOType
+	}
+	if d.LogicalSector > 0 {
+		attrs["logical_sectorsize"] = d.LogicalSector
+	}
+	if d.PhysicalSector > 0 {
+		attrs["physical_sectorsize"] = d.PhysicalSector
+	}
+	return c.attachDevice(ctx, vmID, order, attrs)
 }
 
 // VMAttachCdrom attaches an installer ISO. The middleware checks
@@ -318,14 +417,21 @@ func (c *Client) VMAttachCdrom(ctx context.Context, vmID, order int, path string
 
 // VMAttachNic attaches the guest NIC to a host bridge.
 func (c *Client) VMAttachNic(ctx context.Context, vmID, order int, d NicDevice) error {
-	return c.attachDevice(ctx, vmID, order, map[string]any{
+	attrs := map[string]any{
 		"dtype":      "NIC",
 		"type":       d.Type,
 		"nic_attach": d.Attach,
-	})
+	}
+	if d.MAC != "" {
+		attrs["mac"] = d.MAC
+	}
+	if d.TrustGuestRxFilters {
+		attrs["trust_guest_rx_filters"] = true
+	}
+	return c.attachDevice(ctx, vmID, order, attrs)
 }
 
-// VMAttachDisplay attaches the console. Web is on explicitly: the
+// VMAttachDisplay attaches the console. Web is sent explicitly: the
 // in-browser console (noVNC) rides the websocket listener it
 // enables, and leaving it to a default that could change is how
 // features disappear quietly.
@@ -335,10 +441,19 @@ func (c *Client) VMAttachDisplay(ctx context.Context, vmID, order int, d Display
 		"type":     d.Type,
 		"password": d.Password,
 		"bind":     d.Bind,
-		"web":      true,
+		"web":      !d.NoWeb,
 	}
 	if d.Port > 0 {
 		attrs["port"] = d.Port
+	}
+	if d.Resolution != "" {
+		attrs["resolution"] = d.Resolution
+	}
+	if d.WebPort > 0 {
+		attrs["web_port"] = d.WebPort
+	}
+	if d.Wait {
+		attrs["wait"] = true
 	}
 	return c.attachDevice(ctx, vmID, order, attrs)
 }

@@ -9,6 +9,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
+	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -34,6 +37,27 @@ type CreateVMOpts struct {
 	Time        string `json:"time"`
 	Autostart   bool   `json:"autostart"`
 
+	// The fields below are optional. Zero means "leave it to the
+	// middleware default".
+	Cores             int    `json:"cores"`
+	Threads           int    `json:"threads"`
+	CPUSet            string `json:"cpuset"`
+	NodeSet           string `json:"nodeset"`
+	PinVCPUs          bool   `json:"pinVcpus"`
+	CPUTopology       bool   `json:"cpuTopology"`
+	HideFromMSR       bool   `json:"hideFromMsr"`
+	MinMemoryMiB      int    `json:"minMemoryMiB"`
+	BootloaderOVMF    string `json:"bootloaderOvmf"`
+	SecureBoot        bool   `json:"secureBoot"`
+	TPM               bool   `json:"tpm"`
+	MachineType       string `json:"machineType"`
+	ArchType          string `json:"archType"`
+	HyperV            bool   `json:"hyperv"`
+	ShutdownTimeout   int    `json:"shutdownTimeout"`
+	SuspendOnSnapshot bool   `json:"suspendOnSnapshot"`
+	CommandLineArgs   string `json:"commandLineArgs"`
+	UUID              string `json:"uuid"`
+
 	Disk    *CreateDisk    `json:"disk"`
 	ISO     *CreateISO     `json:"iso"`
 	NIC     *CreateNIC     `json:"nic"`
@@ -47,10 +71,13 @@ type CreateVMOpts struct {
 
 // CreateDisk provisions a zvol under the settings' zvol location.
 type CreateDisk struct {
-	Location string `json:"location"`
-	Zvol     string `json:"zvol"`
-	SizeGiB  int    `json:"sizeGiB"`
-	Bus      string `json:"bus"`
+	Location       string `json:"location"`
+	Zvol           string `json:"zvol"`
+	SizeGiB        int    `json:"sizeGiB"`
+	Bus            string `json:"bus"`
+	IOType         string `json:"ioType"`
+	LogicalSector  int    `json:"logicalSector"`
+	PhysicalSector int    `json:"physicalSector"`
 }
 
 // CreateISO is an installer ISO from the settings' image location.
@@ -61,14 +88,24 @@ type CreateISO struct {
 
 // CreateNIC attaches to a host bridge.
 type CreateNIC struct {
-	Attach string `json:"attach"`
+	Attach              string `json:"attach"`
+	Type                string `json:"type"`
+	MAC                 string `json:"mac"`
+	TrustGuestRxFilters bool   `json:"trustGuestRxFilters"`
 }
 
 // CreateDisplay is the console. The password is required on 25.10.
+// Web is a pointer so that a request without it keeps the web
+// listener on, which the in-browser console needs.
 type CreateDisplay struct {
-	Type     string `json:"type"`
-	Password string `json:"password"`
-	Port     int    `json:"port"`
+	Type       string `json:"type"`
+	Password   string `json:"password"`
+	Port       int    `json:"port"`
+	Resolution string `json:"resolution"`
+	Bind       string `json:"bind"`
+	Web        *bool  `json:"web"`
+	WebPort    int    `json:"webPort"`
+	Wait       bool   `json:"wait"`
 }
 
 // VMProvisioner is the vm.* middleware surface the provision jobs
@@ -260,6 +297,25 @@ func (s *Store) provisionCreate(ctx context.Context, job *Job, opts CreateVMOpts
 		CPUMode:     opts.CPUMode,
 		CPUModel:    opts.CPUModel,
 		Time:        opts.Time,
+
+		Cores:             opts.Cores,
+		Threads:           opts.Threads,
+		CPUSet:            opts.CPUSet,
+		NodeSet:           opts.NodeSet,
+		PinVCPUs:          opts.PinVCPUs,
+		CPUTopology:       opts.CPUTopology,
+		HideFromMSR:       opts.HideFromMSR,
+		MinMemoryMiB:      opts.MinMemoryMiB,
+		BootloaderOVMF:    opts.BootloaderOVMF,
+		SecureBoot:        opts.SecureBoot,
+		TPM:               opts.TPM,
+		ArchType:          opts.ArchType,
+		MachineType:       opts.MachineType,
+		HyperV:            opts.HyperV,
+		ShutdownTimeout:   opts.ShutdownTimeout,
+		SuspendOnSnapshot: opts.SuspendOnSnapshot,
+		CommandLineArgs:   opts.CommandLineArgs,
+		UUID:              opts.UUID,
 	})
 	if err != nil {
 		s.setStep(job, StepCreate, StepFailed, err.Error())
@@ -297,6 +353,10 @@ func (s *Store) provisionCreate(ctx context.Context, job *Job, opts CreateVMOpts
 			Zvol:    zvol,
 			SizeMiB: uint64(opts.Disk.SizeGiB) * 1024,
 			Bus:     opts.Disk.Bus,
+
+			IOType:         opts.Disk.IOType,
+			LogicalSector:  opts.Disk.LogicalSector,
+			PhysicalSector: opts.Disk.PhysicalSector,
 		})
 		if err != nil {
 			return "", rollback(StepDisk, err)
@@ -306,7 +366,13 @@ func (s *Store) provisionCreate(ctx context.Context, job *Job, opts CreateVMOpts
 	}
 	if opts.NIC != nil {
 		s.setStep(job, StepNic, StepActive, "")
-		if err := p.VMAttachNic(ctx, id, 300, truenas.NicDevice{Attach: opts.NIC.Attach, Type: "VIRTIO"}); err != nil {
+		err := p.VMAttachNic(ctx, id, 300, truenas.NicDevice{
+			Attach:              opts.NIC.Attach,
+			Type:                opts.NIC.Type,
+			MAC:                 opts.NIC.MAC,
+			TrustGuestRxFilters: opts.NIC.TrustGuestRxFilters,
+		})
+		if err != nil {
 			return "", rollback(StepNic, err)
 		}
 		s.setStep(job, StepNic, StepDone, opts.NIC.Attach)
@@ -317,7 +383,12 @@ func (s *Store) provisionCreate(ctx context.Context, job *Job, opts CreateVMOpts
 			Type:     opts.Display.Type,
 			Password: opts.Display.Password,
 			Port:     opts.Display.Port,
-			Bind:     "0.0.0.0",
+			Bind:     opts.Display.Bind,
+
+			Resolution: opts.Display.Resolution,
+			WebPort:    opts.Display.WebPort,
+			Wait:       opts.Display.Wait,
+			NoWeb:      opts.Display.Web != nil && !*opts.Display.Web,
 		})
 		if err != nil {
 			return "", rollback(StepDisplay, err)
@@ -371,14 +442,17 @@ func normalizeCreate(opts *CreateVMOpts) error {
 	if err := normalizeVMChoices(ErrBadCreate, &opts.Bootloader, &opts.CPUMode, &opts.Time); err != nil {
 		return err
 	}
+	if err := normalizeVMExtras(opts); err != nil {
+		return err
+	}
 	if err := normalizeDisk(opts.Disk); err != nil {
 		return err
 	}
 	if err := normalizeISO(opts.ISO); err != nil {
 		return err
 	}
-	if opts.NIC != nil && opts.NIC.Attach == "" {
-		return fmt.Errorf("%w: a nic device needs a bridge to attach to", ErrBadCreate)
+	if err := normalizeNIC(opts.NIC); err != nil {
+		return err
 	}
 	return normalizeDisplay(opts.Display)
 }
@@ -403,7 +477,7 @@ func normalizeDisk(d *CreateDisk) error {
 	default:
 		return fmt.Errorf("%w: disk bus %q is not VIRTIO or AHCI", ErrBadCreate, d.Bus)
 	}
-	return nil
+	return normalizeDiskTuning(d)
 }
 
 func normalizeISO(iso *CreateISO) error {
@@ -439,6 +513,22 @@ func normalizeDisplay(d *CreateDisplay) error {
 	if d.Port != 0 && (d.Port < 5900 || d.Port > 65535) {
 		return fmt.Errorf("%w: display port %d is not between 5900 and 65535", ErrBadCreate, d.Port)
 	}
+	if d.Resolution != "" && !slices.Contains(DisplayResolutions, d.Resolution) {
+		return fmt.Errorf("%w: display resolution %q is not one the middleware offers", ErrBadCreate, d.Resolution)
+	}
+	switch {
+	case d.Bind == "":
+		// The middleware default of 127.0.0.1 would hide the console from the LAN.
+		d.Bind = "0.0.0.0"
+	case net.ParseIP(d.Bind) == nil:
+		return fmt.Errorf("%w: display bind address %q is not an IP address", ErrBadCreate, d.Bind)
+	}
+	if d.WebPort < 0 || d.WebPort > 65535 {
+		return fmt.Errorf("%w: web console port %d is not between 1 and 65535", ErrBadCreate, d.WebPort)
+	}
+	if d.WebPort != 0 && d.Web != nil && !*d.Web {
+		return fmt.Errorf("%w: a web console port needs the web console turned on", ErrBadCreate)
+	}
 	return nil
 }
 
@@ -469,6 +559,98 @@ func normalizeVMChoices(bad error, bootloader, cpuMode, clock *string) error {
 	case "LOCAL", "UTC":
 	default:
 		return fmt.Errorf("%w: time %q is not LOCAL or UTC", bad, *clock)
+	}
+	return nil
+}
+
+// DisplayResolutions lists the display resolutions vm.device.create
+// accepts on 25.10. The page's picker must offer the same set; a sync
+// test in internal/web pins that.
+var DisplayResolutions = []string{
+	"1920x1200", "1920x1080", "1600x1200", "1600x900", "1400x1050",
+	"1280x1024", "1280x720", "1024x768", "800x600", "640x480",
+}
+
+// The shapes below mirror the patterns in the middleware's schema, so
+// a bad value fails next to its field and not in the middle of a job.
+var (
+	cpuSetPattern = regexp.MustCompile(`^[0-9,^-]+$`)
+	tokenPattern  = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
+	uuidPattern   = regexp.MustCompile(`^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$`)
+	macPattern    = regexp.MustCompile(`^([0-9A-Fa-f]{2}[:-]?){5}([0-9A-Fa-f]{2})$`)
+)
+
+// normalizeVMExtras checks the optional VM fields. A zero value means
+// "use the middleware default" and always passes. It runs after
+// normalizeVMChoices, so the bootloader is already defaulted.
+func normalizeVMExtras(opts *CreateVMOpts) error {
+	if opts.Cores < 0 || opts.Threads < 0 {
+		return fmt.Errorf("%w: cores and threads cannot be negative", ErrBadCreate)
+	}
+	if opts.MinMemoryMiB != 0 && (opts.MinMemoryMiB < 20 || opts.MinMemoryMiB > opts.MemoryMiB) {
+		return fmt.Errorf("%w: minimum memory %d MiB is not between 20 and the memory size of %d MiB", ErrBadCreate, opts.MinMemoryMiB, opts.MemoryMiB)
+	}
+	if opts.ShutdownTimeout != 0 && (opts.ShutdownTimeout < 5 || opts.ShutdownTimeout > 300) {
+		return fmt.Errorf("%w: shutdown timeout %d s is not between 5 and 300", ErrBadCreate, opts.ShutdownTimeout)
+	}
+	shapes := []struct {
+		label   string
+		value   string
+		pattern *regexp.Regexp
+	}{
+		{"cpuset", opts.CPUSet, cpuSetPattern},
+		{"nodeset", opts.NodeSet, cpuSetPattern},
+		{"uuid", opts.UUID, uuidPattern},
+		{"machine type", opts.MachineType, tokenPattern},
+		{"arch type", opts.ArchType, tokenPattern},
+		{"OVMF file", opts.BootloaderOVMF, tokenPattern},
+	}
+	for _, shape := range shapes {
+		if shape.value != "" && !shape.pattern.MatchString(shape.value) {
+			return fmt.Errorf("%w: %s %q has a shape the middleware would refuse", ErrBadCreate, shape.label, shape.value)
+		}
+	}
+	if opts.SecureBoot && opts.Bootloader != "UEFI" {
+		return fmt.Errorf("%w: secure boot needs the UEFI bootloader", ErrBadCreate)
+	}
+	return nil
+}
+
+// normalizeDiskTuning checks the optional disk fields. 25.10 refuses
+// a physical sector size without a logical one.
+func normalizeDiskTuning(d *CreateDisk) error {
+	switch d.IOType {
+	case "", "THREADS", "NATIVE", "IO_URING":
+	default:
+		return fmt.Errorf("%w: disk I/O type %q is not THREADS, NATIVE or IO_URING", ErrBadCreate, d.IOType)
+	}
+	for _, size := range []int{d.LogicalSector, d.PhysicalSector} {
+		if size != 0 && size != 512 && size != 4096 {
+			return fmt.Errorf("%w: disk sector size %d is not 512 or 4096", ErrBadCreate, size)
+		}
+	}
+	if d.PhysicalSector != 0 && d.LogicalSector == 0 {
+		return fmt.Errorf("%w: a physical sector size needs a logical sector size", ErrBadCreate)
+	}
+	return nil
+}
+
+func normalizeNIC(n *CreateNIC) error {
+	if n == nil {
+		return nil
+	}
+	if n.Attach == "" {
+		return fmt.Errorf("%w: a nic device needs a bridge to attach to", ErrBadCreate)
+	}
+	switch n.Type {
+	case "":
+		n.Type = "VIRTIO"
+	case "VIRTIO", "E1000":
+	default:
+		return fmt.Errorf("%w: nic type %q is not VIRTIO or E1000", ErrBadCreate, n.Type)
+	}
+	if n.MAC != "" && !macPattern.MatchString(n.MAC) {
+		return fmt.Errorf("%w: mac address %q is not six hex pairs", ErrBadCreate, n.MAC)
 	}
 	return nil
 }

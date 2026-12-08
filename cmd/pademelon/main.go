@@ -312,6 +312,13 @@ func main() {
 		wizProvider = truenasClient
 	}
 
+	// The edit dialog reads one VM's config and devices through the same
+	// client, with the same explicit-nil pattern.
+	var vmCfgProvider web.VMConfigSource
+	if truenasClient != nil {
+		vmCfgProvider = truenasClient
+	}
+
 	// The ISO upload rides the same client's /_upload HTTP face.
 	var isoUploader web.ISOUploader
 	if truenasClient != nil {
@@ -331,6 +338,7 @@ func main() {
 			Snaps:               snapProvider,
 			Datasets:            dsProvider,
 			Wizard:              wizProvider,
+			VMConfig:            vmCfgProvider,
 			ISOs:                isoUploader,
 			VMs:                 vmSubmitter,
 			SnapshotAutoRefresh: snapshotRefresh,

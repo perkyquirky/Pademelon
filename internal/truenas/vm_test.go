@@ -272,6 +272,19 @@ func TestVMDevicesAndGuard(t *testing.T) {
 	}
 }
 
+// TestVMDeviceDecodesNestedDtype pins the 25.10 row shape, where dtype
+// sits inside attributes and not at the top of the row.
+func TestVMDeviceDecodesNestedDtype(t *testing.T) {
+	raw := `[{"id": 13, "order": 1002, "vm": 4, "attributes": {"dtype": "DISPLAY", "port": 5900, "web_port": 5907, "web": false, "type": "VNC"}}]`
+	var items []VMDevice
+	if err := json.Unmarshal([]byte(raw), &items); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if len(items) != 1 || items[0].Dtype != "DISPLAY" || items[0].ID != 13 || items[0].Attributes["web_port"] != float64(5907) {
+		t.Errorf("items = %+v, want a DISPLAY row with web_port 5907", items)
+	}
+}
+
 func TestVMUpdateFieldsAndDeviceWrites(t *testing.T) {
 	f := newFake(t, false)
 	c, cancel := connectFake(t, f)

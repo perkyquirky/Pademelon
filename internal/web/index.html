@@ -846,7 +846,7 @@ dialog {
   width: calc(100vw - 48px);
 }
 dialog::backdrop { background: rgba(0, 0, 0, 0.5); }
-dialog#create-dialog { max-width: 480px; max-height: calc(100vh - 60px); overflow-y: auto; }
+dialog#create-dialog { max-width: 560px; max-height: calc(100vh - 60px); overflow-y: auto; }
 #create-dialog input[type="text"], #create-dialog input[type="number"],
 #edit-dialog input[type="text"], #edit-dialog input[type="number"] {
   width: 100%;
@@ -857,7 +857,41 @@ dialog#create-dialog { max-width: 480px; max-height: calc(100vh - 60px); overflo
   border-radius: 0;
   padding: 4px 8px;
 }
-#restore-dialog, #job-dialog { max-width: 480px; }
+#restore-dialog, #job-dialog, #settings-dialog { max-width: 480px; }
+#xml-dialog { max-width: 760px; }
+/* Form rows: the field name sits in the left column and the control in the
+   right one. Every row uses the same 1fr 1fr split, so the controls share one
+   left edge. A checkbox sits in the right column too, after its field name.
+   These dialogs must not share the flex rule below: it comes later and would
+   win, which is how the grid went missing the first time. */
+#settings-dialog .ctl, #create-dialog .ctl, #edit-dialog .ctl {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 16px;
+  align-items: center;
+  margin: 6px 0;
+  text-align: left;
+  font-weight: 400;
+  font-size: 12.5px;
+  color: var(--text);
+}
+#settings-dialog .ctl > :is(select, input),
+#create-dialog .ctl > :is(select, input),
+#edit-dialog .ctl > :is(select, input) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+#settings-dialog .ctl > input[type="checkbox"],
+#create-dialog .ctl > input[type="checkbox"],
+#edit-dialog .ctl > input[type="checkbox"] { width: auto; justify-self: start; margin: 0; }
+/* The create form is long, so it folds into sections. The common ones
+   start open; the rare ones (firmware, tuning, pinning) start closed. */
+.create-sec { border-top: 1px solid var(--border-soft); margin-top: 10px; padding-top: 4px; }
+.create-sec > summary { cursor: pointer; font-size: 12.5px; font-weight: 700; padding: 4px 0; }
+.create-sec-hint { color: var(--muted); font-weight: 400; font-size: 12px; }
+.create-sec .ctl:has(:disabled) { opacity: 0.55; }
 .card-title { margin: 0 0 4px; font-size: 15px; font-weight: 700; letter-spacing: -0.01em; }
 .auth-hint { margin: 0 0 12px; color: var(--muted); font-size: 12px; }
 #auth-form input {
@@ -872,8 +906,7 @@ dialog#create-dialog { max-width: 480px; max-height: calc(100vh - 60px); overflo
 #auth-form input:focus { border-color: var(--accent); outline: none; }
 .auth-row, .auth-actions { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
 .auth-msg { color: var(--bad-tx); font-size: 12px; font-weight: 650; margin-right: auto; }
-#restore-dialog .ctl, #settings-dialog .ctl, #create-dialog .ctl,
-#edit-dialog .ctl, #vnc-dialog .ctl {
+#restore-dialog .ctl, #vnc-dialog .ctl {
   display: flex;
   gap: 8px;
   margin: 6px 0;
@@ -1144,70 +1177,230 @@ dialog#create-dialog { max-width: 480px; max-height: calc(100vh - 60px); overflo
     <label class="ctl">description
       <input type="text" id="create-description" placeholder="optional" spellcheck="false" autocomplete="off">
     </label>
-    <label class="ctl">vCPUs
-      <input type="number" id="create-vcpus" min="1" max="64" value="1">
+    <label class="ctl">start with the host (autostart)
+      <input type="checkbox" id="create-autostart">
     </label>
-    <label class="ctl">memory (MiB)
-      <input type="number" id="create-memory" min="20" step="64" value="2048">
-    </label>
-    <label class="ctl">bootloader
-      <select id="create-bootloader" aria-label="Bootloader">
-        <option value="UEFI">UEFI</option>
-        <option value="UEFI_CSM">UEFI with CSM (legacy boot)</option>
-      </select>
-    </label>
-    <label class="ctl">cpu mode
-      <select id="create-cpu-mode" aria-label="CPU mode">
-        <option value="HOST-PASSTHROUGH" selected>host passthrough</option>
-        <option value="HOST-MODEL">host model</option>
-        <option value="CUSTOM">custom model</option>
-      </select>
-    </label>
-    <label class="ctl" id="create-cpu-model-row" hidden>cpu model
-      <input type="text" id="create-cpu-model" placeholder="the hypervisor default" spellcheck="false">
-    </label>
-    <label class="ctl">guest clock
-      <select id="create-time" aria-label="Guest clock reference">
-        <option value="LOCAL">the host's timezone</option>
-        <option value="UTC">UTC</option>
-      </select>
-    </label>
-    <label class="ctl"><input type="checkbox" id="create-autostart"> start with the host (autostart)</label>
-    <label class="ctl">installer iso
-      <select id="create-iso" aria-label="Installer ISO"></select>
-    </label>
-    <p class="auth-hint" id="create-iso-note"></p>
-    <label class="ctl">disk — zvol location
-      <select id="create-zvol-location" aria-label="zvol parent dataset"></select>
-    </label>
-    <label class="ctl">disk — zvol name
-      <input type="text" id="create-zvol-name" placeholder="new_vm-disk1" spellcheck="false">
-    </label>
-    <label class="ctl">disk — size (GiB)
-      <input type="number" id="create-disk-size" min="1" max="65536" value="20">
-    </label>
-    <label class="ctl">disk — bus
-      <select id="create-disk-bus" aria-label="Disk bus">
-        <option value="VIRTIO" selected>virtio</option>
-        <option value="AHCI">AHCI (legacy)</option>
-      </select>
-    </label>
-    <label class="ctl">nic — bridge
-      <select id="create-nic" aria-label="Host bridge to attach"></select>
-    </label>
-    <p class="auth-hint" id="create-nic-note" hidden>no bridge interface exists on the TrueNAS host — make one (Network → Interfaces) before a VM can attach a nic.</p>
-    <label class="ctl">console — protocol
-      <select id="create-display-type" aria-label="Console protocol">
-        <option value="VNC" selected>VNC</option>
-        <option value="SPICE">SPICE</option>
-      </select>
-    </label>
-    <label class="ctl">console — password
-      <input type="text" id="create-display-password" placeholder="required on 25.10" spellcheck="false">
-    </label>
-    <label class="ctl">console — port
-      <input type="number" id="create-display-port" min="5900" max="65535" placeholder="auto">
-    </label>
+
+    <details class="create-sec" open>
+      <summary>cpu and memory</summary>
+      <label class="ctl" title="virtual CPUs, each with its own cores and threads">vCPUs
+        <input type="number" id="create-vcpus" min="1" max="64" value="1">
+      </label>
+      <label class="ctl" title="cores in each vCPU">cores per vCPU
+        <input type="number" id="create-cores" min="1" value="1">
+      </label>
+      <label class="ctl" title="threads in each core; 2 mimics hyper-threading">threads per core
+        <input type="number" id="create-threads" min="1" value="1">
+      </label>
+      <p class="auth-hint" id="create-cpu-total"></p>
+      <label class="ctl">cpu mode
+        <select id="create-cpu-mode" aria-label="CPU mode">
+          <option value="HOST-PASSTHROUGH" selected>host passthrough</option>
+          <option value="HOST-MODEL">host model</option>
+          <option value="CUSTOM">custom model</option>
+        </select>
+      </label>
+      <label class="ctl" id="create-cpu-model-row" hidden>cpu model
+        <input type="text" id="create-cpu-model" placeholder="the hypervisor default" spellcheck="false">
+      </label>
+      <label class="ctl">memory (MiB)
+        <input type="number" id="create-memory" min="20" step="64" value="2048">
+      </label>
+      <label class="ctl" title="the guest can give memory back down to this size; empty keeps the memory fixed">minimum memory (MiB)
+        <input type="number" id="create-min-memory" min="20" step="64" placeholder="off — fixed size">
+      </label>
+    </details>
+
+    <details class="create-sec">
+      <summary>boot and firmware <span class="create-sec-hint">— UEFI, secure boot, TPM</span></summary>
+      <label class="ctl">bootloader
+        <select id="create-bootloader" aria-label="Bootloader">
+          <option value="UEFI">UEFI</option>
+          <option value="UEFI_CSM">UEFI with CSM (legacy boot)</option>
+        </select>
+      </label>
+      <label class="ctl" title="needs the UEFI bootloader">secure boot
+        <input type="checkbox" id="create-secure-boot">
+      </label>
+      <label class="ctl" title="needs the UEFI bootloader; empty keeps the default firmware">OVMF firmware file
+        <input type="text" id="create-ovmf" list="create-ovmf-list" placeholder="the default" spellcheck="false">
+      </label>
+      <datalist id="create-ovmf-list">
+        <option value="OVMF_CODE.fd"></option>
+        <option value="OVMF_CODE.secboot.fd"></option>
+      </datalist>
+      <label class="ctl" title="a virtual Trusted Platform Module; Windows 11 asks for one">TPM
+        <input type="checkbox" id="create-tpm">
+      </label>
+    </details>
+
+    <details class="create-sec" open>
+      <summary>storage <span class="create-sec-hint">— installer and disk</span></summary>
+      <label class="ctl">installer iso
+        <select id="create-iso" aria-label="Installer ISO"></select>
+      </label>
+      <p class="auth-hint" id="create-iso-note"></p>
+      <label class="ctl">disk — zvol location
+        <select id="create-zvol-location" aria-label="zvol parent dataset"></select>
+      </label>
+      <label class="ctl">disk — zvol name
+        <input type="text" id="create-zvol-name" placeholder="new_vm-disk1" spellcheck="false">
+      </label>
+      <p class="auth-hint">a disk is added when both a location and a name are set.</p>
+      <label class="ctl">disk — size (GiB)
+        <input type="number" id="create-disk-size" min="1" max="65536" value="20">
+      </label>
+      <label class="ctl">disk — bus
+        <select id="create-disk-bus" aria-label="Disk bus">
+          <option value="VIRTIO" selected>virtio</option>
+          <option value="AHCI">AHCI (legacy)</option>
+        </select>
+      </label>
+    </details>
+
+    <details class="create-sec">
+      <summary>disk tuning <span class="create-sec-hint">— I/O backend, sector sizes</span></summary>
+      <label class="ctl">I/O backend
+        <select id="create-disk-iotype" aria-label="Disk I/O backend">
+          <option value="">default (threads)</option>
+          <option value="THREADS">threads</option>
+          <option value="NATIVE">native</option>
+          <option value="IO_URING">io_uring</option>
+        </select>
+      </label>
+      <label class="ctl">logical sector size
+        <select id="create-disk-logical" aria-label="Logical sector size">
+          <option value="">default</option>
+          <option value="512">512 bytes</option>
+          <option value="4096">4096 bytes</option>
+        </select>
+      </label>
+      <label class="ctl" title="needs a logical sector size">physical sector size
+        <select id="create-disk-physical" aria-label="Physical sector size">
+          <option value="">default</option>
+          <option value="512">512 bytes</option>
+          <option value="4096">4096 bytes</option>
+        </select>
+      </label>
+    </details>
+
+    <details class="create-sec" open>
+      <summary>network</summary>
+      <label class="ctl">nic — bridge
+        <select id="create-nic" aria-label="Host bridge to attach"></select>
+      </label>
+      <p class="auth-hint" id="create-nic-note" hidden>no bridge interface exists on the TrueNAS host — make one (Network → Interfaces) before a VM can attach a nic.</p>
+      <label class="ctl" title="virtio is faster; e1000 works in guests without virtio drivers">nic — model
+        <select id="create-nic-type" aria-label="NIC model">
+          <option value="VIRTIO" selected>virtio</option>
+          <option value="E1000">e1000 (Intel compatible)</option>
+        </select>
+      </label>
+      <label class="ctl" title="six hex pairs, like 00:a0:98:12:34:56; empty generates one">nic — mac address
+        <input type="text" id="create-nic-mac" placeholder="generated" spellcheck="false" autocomplete="off">
+      </label>
+      <label class="ctl" title="lets the guest change its own receive filters; faster, less isolated">nic — trust guest rx filters
+        <input type="checkbox" id="create-nic-trust">
+      </label>
+    </details>
+
+    <details class="create-sec" open>
+      <summary>console</summary>
+      <label class="ctl">console — protocol
+        <select id="create-display-type" aria-label="Console protocol">
+          <option value="VNC" selected>VNC</option>
+          <option value="SPICE">SPICE</option>
+        </select>
+      </label>
+      <label class="ctl">console — password
+        <input type="text" id="create-display-password" placeholder="required on 25.10" spellcheck="false">
+      </label>
+      <label class="ctl">console — port
+        <input type="number" id="create-display-port" min="5900" max="65535" placeholder="auto">
+      </label>
+      <label class="ctl">console — resolution
+        <select id="create-display-resolution" aria-label="Console resolution">
+          <option value="">default (1024x768)</option>
+          <option value="1920x1200">1920x1200</option>
+          <option value="1920x1080">1920x1080</option>
+          <option value="1600x1200">1600x1200</option>
+          <option value="1600x900">1600x900</option>
+          <option value="1400x1050">1400x1050</option>
+          <option value="1280x1024">1280x1024</option>
+          <option value="1280x720">1280x720</option>
+          <option value="1024x768">1024x768</option>
+          <option value="800x600">800x600</option>
+          <option value="640x480">640x480</option>
+        </select>
+      </label>
+      <label class="ctl" title="0.0.0.0 reaches the console from the LAN; 127.0.0.1 keeps it on the host">console — listen address
+        <input type="text" id="create-display-bind" list="create-bind-list" placeholder="0.0.0.0 (all interfaces)" spellcheck="false">
+      </label>
+      <datalist id="create-bind-list">
+        <option value="0.0.0.0"></option>
+        <option value="127.0.0.1"></option>
+        <option value="::"></option>
+      </datalist>
+      <label class="ctl" title="the websocket listener that the browser console needs">console — web access
+        <input type="checkbox" id="create-display-web" checked>
+      </label>
+      <label class="ctl" title="needs web access">console — web port
+        <input type="number" id="create-display-web-port" min="1" max="65535" placeholder="auto">
+      </label>
+      <label class="ctl" title="the VM waits at power-on until a console client connects">console — wait for a client
+        <input type="checkbox" id="create-display-wait">
+      </label>
+    </details>
+
+    <details class="create-sec">
+      <summary>guest behaviour <span class="create-sec-hint">— clock, shutdown, Windows tuning</span></summary>
+      <label class="ctl">guest clock
+        <select id="create-time" aria-label="Guest clock reference">
+          <option value="LOCAL">the host's timezone</option>
+          <option value="UTC">UTC</option>
+        </select>
+      </label>
+      <label class="ctl" title="seconds the host waits for a clean shutdown before it powers the VM off (5 to 300)">shutdown timeout (s)
+        <input type="number" id="create-shutdown-timeout" min="5" max="300" placeholder="90">
+      </label>
+      <label class="ctl" title="speeds up Windows guests">Hyper-V enlightenments
+        <input type="checkbox" id="create-hyperv">
+      </label>
+      <label class="ctl" title="hides the hypervisor signature from the guest, which some drivers check">hide hypervisor from guest
+        <input type="checkbox" id="create-hide-msr">
+      </label>
+      <label class="ctl" title="pauses the VM while a snapshot runs">suspend during snapshot
+        <input type="checkbox" id="create-suspend-snapshot">
+      </label>
+    </details>
+
+    <details class="create-sec">
+      <summary>advanced <span class="create-sec-hint">— CPU pinning, machine type, identity</span></summary>
+      <label class="ctl" title="host CPU cores the VM may use, like 0-3,8">cpu set
+        <input type="text" id="create-cpuset" placeholder="no pinning" spellcheck="false">
+      </label>
+      <label class="ctl" title="NUMA nodes the VM memory may come from, like 0-1">numa node set
+        <input type="text" id="create-nodeset" placeholder="no limit" spellcheck="false">
+      </label>
+      <label class="ctl" title="ties each vCPU to one host core from the cpu set">pin vCPUs
+        <input type="checkbox" id="create-pin-vcpus">
+      </label>
+      <label class="ctl" title="shows the guest the CPU topology in detail">expose cpu topology
+        <input type="checkbox" id="create-cpu-topology">
+      </label>
+      <label class="ctl">machine type
+        <input type="text" id="create-machine-type" placeholder="the hypervisor default" spellcheck="false">
+      </label>
+      <label class="ctl">architecture
+        <input type="text" id="create-arch-type" placeholder="the hypervisor default" spellcheck="false">
+      </label>
+      <label class="ctl" title="extra arguments for the hypervisor; a wrong value can stop the VM from starting">extra hypervisor arguments
+        <input type="text" id="create-cmdline" spellcheck="false" autocomplete="off">
+      </label>
+      <label class="ctl" title="empty generates one">uuid
+        <input type="text" id="create-uuid" placeholder="generated" spellcheck="false" autocomplete="off">
+      </label>
+    </details>
   </div>
   <div class="auth-row">
     <span class="auth-msg" id="create-msg" role="alert"></span>
@@ -2261,7 +2454,7 @@ function renderVNC(display, webPort) {
       `<div class="auth-row"><code id="vnc-password">${esc(display.password)}</code>` +
       `<button type="button" id="vnc-copy">copy</button></div>`;
   } else {
-    html += `<p class="auth-hint">no password in the domain xml — set one on the display device in TrueNAS, or let the create wizard do it.</p>`;
+    html += `<p class="auth-hint">no password in the domain xml — stop the VM, then set one under edit… → console.</p>`;
   }
   // The in-browser console speaks VNC over the display device's
   // websocket port — noVNC in a new tab, no desktop client, no port
@@ -2356,7 +2549,7 @@ function editFieldsHtml(vm) {
       <option value="UTC"${sel(vm.time, "UTC")}>UTC</option>
     </select>
   </label>
-  <label class="ctl"><input type="checkbox" id="edit-autostart"${vm.autostart ? " checked" : ""}> start with the host (autostart)</label>
+  <label class="ctl">start with the host (autostart) <input type="checkbox" id="edit-autostart"${vm.autostart ? " checked" : ""}></label>
   <div class="auth-actions"><button type="button" id="edit-save">save settings</button></div>`;
 }
 
@@ -2388,7 +2581,7 @@ function deviceFormHtml(d, isos, bridges) {
         <input type="text" data-dev-password="${d.id}" value="${esc(String(attrs.password || ""))}" spellcheck="false">
       </label>
       <label class="ctl">port
-        <input type="number" data-dev-port="${d.id}" min="5900" max="65535" value="${attrs.port ? attrs.port : ""} placeholder="auto">
+        <input type="number" data-dev-port="${d.id}" min="5900" max="65535" value="${attrs.port ? attrs.port : ""}" placeholder="auto">
       </label>
       <button type="button" data-dev-apply="${d.id}" data-dev-type="DISPLAY">apply</button>`;
   }
@@ -2554,6 +2747,120 @@ const cpuModeSel = document.getElementById("create-cpu-mode");
 const cpuModelRow = document.getElementById("create-cpu-model-row");
 const createSubmit = document.getElementById("create-submit");
 
+// Each row maps one form control to one key of the create request. The
+// keys are the JSON tags of the Go option structs, and a sync test in
+// internal/web fails when the two sides drift. Kinds: "str" and "int"
+// are skipped when empty or zero, so the middleware default applies;
+// "bool" is sent only when ticked; "bool-always" is sent either way.
+const CREATE_VM_FIELDS = [
+  { key: "description", id: "create-description", kind: "str" },
+  { key: "autostart", id: "create-autostart", kind: "bool" },
+  { key: "vcpus", id: "create-vcpus", kind: "int" },
+  { key: "cores", id: "create-cores", kind: "int" },
+  { key: "threads", id: "create-threads", kind: "int" },
+  { key: "cpuMode", id: "create-cpu-mode", kind: "str" },
+  { key: "cpuModel", id: "create-cpu-model", kind: "str" },
+  { key: "memoryMiB", id: "create-memory", kind: "int" },
+  { key: "minMemoryMiB", id: "create-min-memory", kind: "int" },
+  { key: "bootloader", id: "create-bootloader", kind: "str" },
+  { key: "secureBoot", id: "create-secure-boot", kind: "bool" },
+  { key: "bootloaderOvmf", id: "create-ovmf", kind: "str" },
+  { key: "tpm", id: "create-tpm", kind: "bool" },
+  { key: "time", id: "create-time", kind: "str" },
+  { key: "shutdownTimeout", id: "create-shutdown-timeout", kind: "int" },
+  { key: "hyperv", id: "create-hyperv", kind: "bool" },
+  { key: "hideFromMsr", id: "create-hide-msr", kind: "bool" },
+  { key: "suspendOnSnapshot", id: "create-suspend-snapshot", kind: "bool" },
+  { key: "cpuset", id: "create-cpuset", kind: "str" },
+  { key: "nodeset", id: "create-nodeset", kind: "str" },
+  { key: "pinVcpus", id: "create-pin-vcpus", kind: "bool" },
+  { key: "cpuTopology", id: "create-cpu-topology", kind: "bool" },
+  { key: "machineType", id: "create-machine-type", kind: "str" },
+  { key: "archType", id: "create-arch-type", kind: "str" },
+  { key: "commandLineArgs", id: "create-cmdline", kind: "str" },
+  { key: "uuid", id: "create-uuid", kind: "str" },
+];
+const CREATE_DISK_FIELDS = [
+  { key: "location", id: "create-zvol-location", kind: "str" },
+  { key: "zvol", id: "create-zvol-name", kind: "str" },
+  { key: "sizeGiB", id: "create-disk-size", kind: "int" },
+  { key: "bus", id: "create-disk-bus", kind: "str" },
+  { key: "ioType", id: "create-disk-iotype", kind: "str" },
+  { key: "logicalSector", id: "create-disk-logical", kind: "int" },
+  { key: "physicalSector", id: "create-disk-physical", kind: "int" },
+];
+const CREATE_NIC_FIELDS = [
+  { key: "attach", id: "create-nic", kind: "str" },
+  { key: "type", id: "create-nic-type", kind: "str" },
+  { key: "mac", id: "create-nic-mac", kind: "str" },
+  { key: "trustGuestRxFilters", id: "create-nic-trust", kind: "bool" },
+];
+const CREATE_DISPLAY_FIELDS = [
+  { key: "type", id: "create-display-type", kind: "str" },
+  { key: "password", id: "create-display-password", kind: "str" },
+  { key: "port", id: "create-display-port", kind: "int" },
+  { key: "resolution", id: "create-display-resolution", kind: "str" },
+  { key: "bind", id: "create-display-bind", kind: "str" },
+  { key: "web", id: "create-display-web", kind: "bool-always" },
+  { key: "webPort", id: "create-display-web-port", kind: "int" },
+  { key: "wait", id: "create-display-wait", kind: "bool" },
+];
+
+// readCreateFields turns one table into a request object. A disabled or
+// hidden control is skipped: it is switched off on purpose, and its stale
+// value must not reach the middleware.
+function readCreateFields(table) {
+  const out = {};
+  for (const f of table) {
+    const el = document.getElementById(f.id);
+    if (el.disabled || el.closest("[hidden]")) continue;
+    if (f.kind === "bool-always") { out[f.key] = el.checked; continue; }
+    if (f.kind === "bool") { if (el.checked) out[f.key] = true; continue; }
+    if (f.kind === "int") {
+      const n = Number(el.value) || 0;
+      if (n !== 0) out[f.key] = n;
+      continue;
+    }
+    const v = el.value.trim();
+    if (v !== "") out[f.key] = v;
+  }
+  return out;
+}
+
+// refreshCreateDependents keeps linked controls honest: a control that
+// cannot apply is greyed out and unticked, so the form never offers a
+// combination the middleware would refuse.
+function refreshCreateDependents() {
+  const num = (id) => Number(document.getElementById(id).value) || 1;
+  const total = num("create-vcpus") * num("create-cores") * num("create-threads");
+  document.getElementById("create-cpu-total").textContent =
+    "the guest sees " + total + " logical cpu" + (total === 1 ? "" : "s") + " (vCPUs × cores × threads).";
+
+  const uefi = document.getElementById("create-bootloader").value === "UEFI";
+  const secureBoot = document.getElementById("create-secure-boot");
+  secureBoot.disabled = !uefi;
+  if (!uefi) secureBoot.checked = false;
+  document.getElementById("create-ovmf").disabled = !uefi;
+
+  const diskOn = !!(createZvolLoc.value && document.getElementById("create-zvol-name").value.trim());
+  for (const id of ["create-disk-size", "create-disk-bus", "create-disk-iotype", "create-disk-logical"]) {
+    document.getElementById(id).disabled = !diskOn;
+  }
+  const logical = document.getElementById("create-disk-logical");
+  const physical = document.getElementById("create-disk-physical");
+  physical.disabled = !diskOn || !logical.value;
+  if (!logical.value) physical.value = "";
+
+  const nicOn = !!createNic.value;
+  for (const id of ["create-nic-type", "create-nic-mac", "create-nic-trust"]) {
+    document.getElementById(id).disabled = !nicOn;
+  }
+
+  document.getElementById("create-display-web-port").disabled = !document.getElementById("create-display-web").checked;
+}
+createDialog.addEventListener("input", refreshCreateDependents);
+createDialog.addEventListener("change", refreshCreateDependents);
+
 // One /api/wizard reply per page load; the open repaints from it.
 let wizardList = null;
 
@@ -2596,6 +2903,7 @@ function paintWizard() {
     createNicNote.hidden = false;
   }
   createSubmit.disabled = false;
+  refreshCreateDependents();
 }
 
 async function openWizard() {
@@ -2637,36 +2945,17 @@ btnCreate.addEventListener("click", openWizard);
 document.getElementById("create-cancel").addEventListener("click", () => createDialog.close());
 
 createSubmit.addEventListener("click", async () => {
-  const opts = {
-    name: document.getElementById("create-name").value.trim(),
-    description: document.getElementById("create-description").value.trim(),
-  };
+  const opts = { name: document.getElementById("create-name").value.trim() };
   if (createSource.value) {
     opts.cloneOf = Number(createSource.value.split(":")[0]);
   } else {
-    opts.vcpus = Number(document.getElementById("create-vcpus").value) || 0;
-    opts.memoryMiB = Number(document.getElementById("create-memory").value) || 0;
-    opts.bootloader = document.getElementById("create-bootloader").value;
-    opts.cpuMode = cpuModeSel.value;
-    if (cpuModeSel.value === "CUSTOM") opts.cpuModel = document.getElementById("create-cpu-model").value.trim();
-    opts.time = document.getElementById("create-time").value;
-    opts.autostart = document.getElementById("create-autostart").checked;
+    Object.assign(opts, readCreateFields(CREATE_VM_FIELDS));
     if (createISO.value) opts.iso = { dataset: savedSetting("pademelon.imageLocation"), name: createISO.value };
-    const zvolName = document.getElementById("create-zvol-name").value.trim();
-    if (createZvolLoc.value && zvolName) {
-      opts.disk = {
-        location: createZvolLoc.value,
-        zvol: zvolName,
-        sizeGiB: Number(document.getElementById("create-disk-size").value) || 0,
-        bus: document.getElementById("create-disk-bus").value,
-      };
+    if (createZvolLoc.value && document.getElementById("create-zvol-name").value.trim()) {
+      opts.disk = readCreateFields(CREATE_DISK_FIELDS);
     }
-    if (createNic.value) opts.nic = { attach: createNic.value };
-    opts.display = {
-      type: document.getElementById("create-display-type").value,
-      password: document.getElementById("create-display-password").value,
-      port: Number(document.getElementById("create-display-port").value) || 0,
-    };
+    if (createNic.value) opts.nic = readCreateFields(CREATE_NIC_FIELDS);
+    opts.display = readCreateFields(CREATE_DISPLAY_FIELDS);
   }
   createSubmit.disabled = true;
   try {

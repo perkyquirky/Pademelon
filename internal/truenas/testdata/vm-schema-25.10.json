@@ -1,0 +1,1119 @@
+{
+ "vm.create": {
+  "additionalProperties": false,
+  "properties": {
+   "command_line_args": {
+    "default": "",
+    "description": "Additional command line arguments passed to the VM hypervisor.",
+    "title": "command_line_args",
+    "type": "string",
+    "_name_": "command_line_args",
+    "_required_": false
+   },
+   "cpu_mode": {
+    "default": "CUSTOM",
+    "description": "CPU virtualization mode.\n\n* `CUSTOM`: Use specified model.\n* `HOST-MODEL`: Mirror host CPU.\n* `HOST-PASSTHROUGH`: Provide direct access to host CPU features.",
+    "enum": [
+     "CUSTOM",
+     "HOST-MODEL",
+     "HOST-PASSTHROUGH"
+    ],
+    "title": "cpu_mode",
+    "type": "string",
+    "_name_": "cpu_mode",
+    "_required_": false
+   },
+   "cpu_model": {
+    "anyOf": [
+     {
+      "type": "string"
+     },
+     {
+      "type": "null"
+     }
+    ],
+    "default": null,
+    "description": "Specific CPU model to emulate. `null` to use hypervisor default.",
+    "title": "cpu_model",
+    "_name_": "cpu_model",
+    "_required_": false
+   },
+   "name": {
+    "description": "Display name of the virtual machine.",
+    "minLength": 1,
+    "title": "name",
+    "type": "string",
+    "_name_": "name",
+    "_required_": true
+   },
+   "description": {
+    "default": "",
+    "description": "Optional description or notes about the virtual machine.",
+    "title": "description",
+    "type": "string",
+    "_name_": "description",
+    "_required_": false
+   },
+   "vcpus": {
+    "default": 1,
+    "description": "Number of virtual CPUs allocated to the VM.",
+    "minimum": 1,
+    "title": "vcpus",
+    "type": "integer",
+    "_name_": "vcpus",
+    "_required_": false
+   },
+   "cores": {
+    "default": 1,
+    "description": "Number of CPU cores per socket.",
+    "minimum": 1,
+    "title": "cores",
+    "type": "integer",
+    "_name_": "cores",
+    "_required_": false
+   },
+   "threads": {
+    "default": 1,
+    "description": "Number of threads per CPU core.",
+    "minimum": 1,
+    "title": "threads",
+    "type": "integer",
+    "_name_": "threads",
+    "_required_": false
+   },
+   "cpuset": {
+    "anyOf": [
+     {
+      "type": "string"
+     },
+     {
+      "type": "null"
+     }
+    ],
+    "default": null,
+    "description": "Set of host CPU cores to pin VM CPUs to. `null` for no pinning.",
+    "title": "cpuset",
+    "_name_": "cpuset",
+    "_required_": false
+   },
+   "nodeset": {
+    "anyOf": [
+     {
+      "type": "string"
+     },
+     {
+      "type": "null"
+     }
+    ],
+    "default": null,
+    "description": "Set of NUMA nodes to constrain VM memory allocation. `null` for no constraints.",
+    "title": "nodeset",
+    "_name_": "nodeset",
+    "_required_": false
+   },
+   "enable_cpu_topology_extension": {
+    "default": false,
+    "description": "Whether to expose detailed CPU topology information to the guest OS.",
+    "title": "enable_cpu_topology_extension",
+    "type": "boolean",
+    "_name_": "enable_cpu_topology_extension",
+    "_required_": false
+   },
+   "pin_vcpus": {
+    "default": false,
+    "description": "Whether to pin virtual CPUs to specific host CPU cores. Improves performance but reduces host flexibility.",
+    "title": "pin_vcpus",
+    "type": "boolean",
+    "_name_": "pin_vcpus",
+    "_required_": false
+   },
+   "suspend_on_snapshot": {
+    "default": false,
+    "description": "Whether to suspend the VM when taking snapshots.",
+    "title": "suspend_on_snapshot",
+    "type": "boolean",
+    "_name_": "suspend_on_snapshot",
+    "_required_": false
+   },
+   "trusted_platform_module": {
+    "default": false,
+    "description": "Whether to enable virtual Trusted Platform Module (TPM) for the VM.",
+    "title": "trusted_platform_module",
+    "type": "boolean",
+    "_name_": "trusted_platform_module",
+    "_required_": false
+   },
+   "memory": {
+    "description": "Amount of memory allocated to the VM in megabytes.",
+    "minimum": 20,
+    "title": "memory",
+    "type": "integer",
+    "_name_": "memory",
+    "_required_": true
+   },
+   "min_memory": {
+    "anyOf": [
+     {
+      "minimum": 20,
+      "type": "integer"
+     },
+     {
+      "type": "null"
+     }
+    ],
+    "default": null,
+    "description": "Minimum memory allocation for dynamic memory ballooning in megabytes. Allows VM memory to shrink     during low usage but guarantees this minimum. `null` to disable ballooning.",
+    "title": "min_memory",
+    "_name_": "min_memory",
+    "_required_": false
+   },
+   "hyperv_enlightenments": {
+    "default": false,
+    "description": "Whether to enable Hyper-V enlightenments for improved Windows guest performance.",
+    "title": "hyperv_enlightenments",
+    "type": "boolean",
+    "_name_": "hyperv_enlightenments",
+    "_required_": false
+   },
+   "bootloader": {
+    "default": "UEFI",
+    "description": "Boot firmware type. `UEFI` for modern UEFI, `UEFI_CSM` for legacy BIOS compatibility.",
+    "enum": [
+     "UEFI_CSM",
+     "UEFI"
+    ],
+    "title": "bootloader",
+    "type": "string",
+    "_name_": "bootloader",
+    "_required_": false
+   },
+   "bootloader_ovmf": {
+    "anyOf": [
+     {
+      "type": "string"
+     },
+     {
+      "type": "null"
+     }
+    ],
+    "default": null,
+    "description": "OVMF firmware file to use for UEFI boot.",
+    "examples": [
+     "OVMF_CODE.fd",
+     "OVMF_CODE.secboot.fd"
+    ],
+    "title": "bootloader_ovmf",
+    "_name_": "bootloader_ovmf",
+    "_required_": false
+   },
+   "autostart": {
+    "default": true,
+    "description": "Whether to automatically start the VM when the host system boots.",
+    "title": "autostart",
+    "type": "boolean",
+    "_name_": "autostart",
+    "_required_": false
+   },
+   "hide_from_msr": {
+    "default": false,
+    "description": "Whether to hide hypervisor signatures from guest OS MSR access.",
+    "title": "hide_from_msr",
+    "type": "boolean",
+    "_name_": "hide_from_msr",
+    "_required_": false
+   },
+   "ensure_display_device": {
+    "default": true,
+    "description": "Whether to ensure at least one display device is configured for the VM.",
+    "title": "ensure_display_device",
+    "type": "boolean",
+    "_name_": "ensure_display_device",
+    "_required_": false
+   },
+   "time": {
+    "default": "LOCAL",
+    "description": "Guest OS time zone reference. `LOCAL` uses host timezone, `UTC` uses coordinated universal time.",
+    "enum": [
+     "LOCAL",
+     "UTC"
+    ],
+    "title": "time",
+    "type": "string",
+    "_name_": "time",
+    "_required_": false
+   },
+   "shutdown_timeout": {
+    "default": 90,
+    "description": "Maximum time in seconds to wait for graceful shutdown before forcing power off. Default 90s balances     allowing sufficient time for clean shutdown while avoiding indefinite hangs.",
+    "maximum": 300,
+    "minimum": 5,
+    "title": "shutdown_timeout",
+    "type": "integer",
+    "_name_": "shutdown_timeout",
+    "_required_": false
+   },
+   "arch_type": {
+    "anyOf": [
+     {
+      "type": "string"
+     },
+     {
+      "type": "null"
+     }
+    ],
+    "default": null,
+    "description": "Guest architecture type. `null` to use hypervisor default.",
+    "title": "arch_type",
+    "_name_": "arch_type",
+    "_required_": false
+   },
+   "machine_type": {
+    "anyOf": [
+     {
+      "type": "string"
+     },
+     {
+      "type": "null"
+     }
+    ],
+    "default": null,
+    "description": "Virtual machine type/chipset. `null` to use hypervisor default.",
+    "title": "machine_type",
+    "_name_": "machine_type",
+    "_required_": false
+   },
+   "uuid": {
+    "anyOf": [
+     {
+      "type": "string"
+     },
+     {
+      "type": "null"
+     }
+    ],
+    "default": null,
+    "description": "Unique UUID for the VM. `null` to auto-generate.",
+    "title": "uuid",
+    "_name_": "uuid",
+    "_required_": false
+   },
+   "enable_secure_boot": {
+    "default": false,
+    "description": "Whether to enable UEFI Secure Boot for enhanced security.",
+    "title": "enable_secure_boot",
+    "type": "boolean",
+    "_name_": "enable_secure_boot",
+    "_required_": false
+   }
+  },
+  "required": [
+   "name",
+   "memory"
+  ],
+  "title": "vm_create",
+  "type": "object",
+  "description": "VMCreateArgs parameters.",
+  "_name_": "vm_create",
+  "_required_": true,
+  "_attrs_order_": [
+   "command_line_args",
+   "cpu_mode",
+   "cpu_model",
+   "name",
+   "description",
+   "vcpus",
+   "cores",
+   "threads",
+   "cpuset",
+   "nodeset",
+   "enable_cpu_topology_extension",
+   "pin_vcpus",
+   "suspend_on_snapshot",
+   "trusted_platform_module",
+   "memory",
+   "min_memory",
+   "hyperv_enlightenments",
+   "bootloader",
+   "bootloader_ovmf",
+   "autostart",
+   "hide_from_msr",
+   "ensure_display_device",
+   "time",
+   "shutdown_timeout",
+   "arch_type",
+   "machine_type",
+   "uuid",
+   "enable_secure_boot"
+  ]
+ },
+ "vm.device.create": {
+  "additionalProperties": false,
+  "properties": {
+   "attributes": {
+    "description": "Device-specific configuration attributes.",
+    "discriminator": {
+     "mapping": {
+      "CDROM": "#/$defs/VMCDROMDevice",
+      "DISK": "#/$defs/VMDiskDevice",
+      "DISPLAY": "#/$defs/VMDisplayDevice",
+      "NIC": "#/$defs/VMNICDevice",
+      "PCI": "#/$defs/VMPCIDevice",
+      "RAW": "#/$defs/VMRAWDevice",
+      "USB": "#/$defs/VMUSBDevice"
+     },
+     "propertyName": "dtype"
+    },
+    "oneOf": [
+     {
+      "additionalProperties": false,
+      "properties": {
+       "dtype": {
+        "const": "CDROM",
+        "description": "Device type identifier for CD-ROM/DVD devices.",
+        "enum": [
+         "CDROM"
+        ],
+        "title": "dtype",
+        "type": "string",
+        "_name_": "dtype",
+        "_required_": true
+       },
+       "path": {
+        "description": "Path must not contain \"{\", \"}\" characters, and it should start with \"/mnt/\".",
+        "minLength": 1,
+        "pattern": "^[^{}]*$",
+        "title": "path",
+        "type": "string",
+        "_name_": "path",
+        "_required_": true
+       }
+      },
+      "required": [
+       "dtype",
+       "path"
+      ],
+      "title": "VMCDROMDevice",
+      "type": "object",
+      "_attrs_order_": [
+       "dtype",
+       "path"
+      ]
+     },
+     {
+      "additionalProperties": false,
+      "properties": {
+       "dtype": {
+        "const": "DISPLAY",
+        "description": "Device type identifier for display/graphics devices.",
+        "enum": [
+         "DISPLAY"
+        ],
+        "title": "dtype",
+        "type": "string",
+        "_name_": "dtype",
+        "_required_": true
+       },
+       "resolution": {
+        "default": "1024x768",
+        "description": "Screen resolution for the virtual display.",
+        "enum": [
+         "1920x1200",
+         "1920x1080",
+         "1600x1200",
+         "1600x900",
+         "1400x1050",
+         "1280x1024",
+         "1280x720",
+         "1024x768",
+         "800x600",
+         "640x480"
+        ],
+        "title": "resolution",
+        "type": "string",
+        "_name_": "resolution",
+        "_required_": false
+       },
+       "port": {
+        "anyOf": [
+         {
+          "maximum": 65535,
+          "minimum": 5900,
+          "type": "integer"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "description": "VNC/SPICE port number for remote display access. `null` for auto-assignment.",
+        "title": "port",
+        "_name_": "port",
+        "_required_": false
+       },
+       "web_port": {
+        "anyOf": [
+         {
+          "type": "integer"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "description": "Web-based display access port number. `null` for auto-assignment.",
+        "title": "web_port",
+        "_name_": "web_port",
+        "_required_": false
+       },
+       "bind": {
+        "default": "127.0.0.1",
+        "description": "IP address to bind the display server to.",
+        "minLength": 1,
+        "title": "bind",
+        "type": "string",
+        "_name_": "bind",
+        "_required_": false
+       },
+       "wait": {
+        "default": false,
+        "description": "Whether to wait for a client connection before starting the VM.",
+        "title": "wait",
+        "type": "boolean",
+        "_name_": "wait",
+        "_required_": false
+       },
+       "password": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "description": "Password for display server authentication.",
+        "title": "password",
+        "_name_": "password",
+        "_required_": false
+       },
+       "web": {
+        "default": true,
+        "description": "Whether to enable web-based display access.",
+        "title": "web",
+        "type": "boolean",
+        "_name_": "web",
+        "_required_": false
+       },
+       "type": {
+        "default": "SPICE",
+        "description": "Display protocol type.",
+        "enum": [
+         "SPICE",
+         "VNC"
+        ],
+        "title": "type",
+        "type": "string",
+        "_name_": "type",
+        "_required_": false
+       }
+      },
+      "required": [
+       "dtype"
+      ],
+      "title": "VMDisplayDevice",
+      "type": "object",
+      "_attrs_order_": [
+       "dtype",
+       "resolution",
+       "port",
+       "web_port",
+       "bind",
+       "wait",
+       "password",
+       "web",
+       "type"
+      ]
+     },
+     {
+      "additionalProperties": false,
+      "properties": {
+       "dtype": {
+        "const": "NIC",
+        "description": "Device type identifier for network interface cards.",
+        "enum": [
+         "NIC"
+        ],
+        "title": "dtype",
+        "type": "string",
+        "_name_": "dtype",
+        "_required_": true
+       },
+       "trust_guest_rx_filters": {
+        "default": false,
+        "description": "Whether to trust guest OS receive filter settings for better performance.",
+        "title": "trust_guest_rx_filters",
+        "type": "boolean",
+        "_name_": "trust_guest_rx_filters",
+        "_required_": false
+       },
+       "type": {
+        "default": "E1000",
+        "description": "Network interface controller type. `E1000` for Intel compatibility, `VIRTIO` for performance.",
+        "enum": [
+         "E1000",
+         "VIRTIO"
+        ],
+        "title": "type",
+        "type": "string",
+        "_name_": "type",
+        "_required_": false
+       },
+       "nic_attach": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "description": "Host network interface or bridge to attach to. `null` for no attachment.",
+        "title": "nic_attach",
+        "_name_": "nic_attach",
+        "_required_": false
+       },
+       "mac": {
+        "anyOf": [
+         {
+          "pattern": "^([0-9A-Fa-f]{2}[:-]?){5}([0-9A-Fa-f]{2})$",
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "description": "MAC address for the virtual network interface. `null` for auto-generation.",
+        "title": "mac",
+        "_name_": "mac",
+        "_required_": false
+       }
+      },
+      "required": [
+       "dtype"
+      ],
+      "title": "VMNICDevice",
+      "type": "object",
+      "_attrs_order_": [
+       "dtype",
+       "trust_guest_rx_filters",
+       "type",
+       "nic_attach",
+       "mac"
+      ]
+     },
+     {
+      "additionalProperties": false,
+      "properties": {
+       "dtype": {
+        "const": "PCI",
+        "description": "Device type identifier for PCI passthrough devices.",
+        "enum": [
+         "PCI"
+        ],
+        "title": "dtype",
+        "type": "string",
+        "_name_": "dtype",
+        "_required_": true
+       },
+       "pptdev": {
+        "description": "Host PCI device identifier to pass through to the VM.",
+        "minLength": 1,
+        "title": "pptdev",
+        "type": "string",
+        "_name_": "pptdev",
+        "_required_": true
+       }
+      },
+      "required": [
+       "dtype",
+       "pptdev"
+      ],
+      "title": "VMPCIDevice",
+      "type": "object",
+      "_attrs_order_": [
+       "dtype",
+       "pptdev"
+      ]
+     },
+     {
+      "additionalProperties": false,
+      "properties": {
+       "dtype": {
+        "const": "RAW",
+        "description": "Device type identifier for raw disk devices.",
+        "enum": [
+         "RAW"
+        ],
+        "title": "dtype",
+        "type": "string",
+        "_name_": "dtype",
+        "_required_": true
+       },
+       "path": {
+        "description": "Path must not contain \"{\", \"}\" characters.",
+        "minLength": 1,
+        "pattern": "^[^{}]*$",
+        "title": "path",
+        "type": "string",
+        "_name_": "path",
+        "_required_": true
+       },
+       "type": {
+        "default": "AHCI",
+        "description": "Disk controller interface type. AHCI for compatibility, VIRTIO for performance.",
+        "enum": [
+         "AHCI",
+         "VIRTIO"
+        ],
+        "title": "type",
+        "type": "string",
+        "_name_": "type",
+        "_required_": false
+       },
+       "exists": {
+        "default": false,
+        "description": "Whether the disk file already exists or should be created.",
+        "title": "exists",
+        "type": "boolean",
+        "_name_": "exists",
+        "_required_": false
+       },
+       "boot": {
+        "default": false,
+        "description": "Whether this disk should be marked as bootable.",
+        "title": "boot",
+        "type": "boolean",
+        "_name_": "boot",
+        "_required_": false
+       },
+       "size": {
+        "anyOf": [
+         {
+          "type": "integer"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "description": "Size of the disk in bytes. Required if creating a new disk file.",
+        "title": "size",
+        "_name_": "size",
+        "_required_": false
+       },
+       "logical_sectorsize": {
+        "anyOf": [
+         {
+          "enum": [
+           null,
+           512,
+           4096
+          ]
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "description": "Logical sector size for the disk. `null` for default.",
+        "title": "logical_sectorsize",
+        "_name_": "logical_sectorsize",
+        "_required_": false
+       },
+       "physical_sectorsize": {
+        "anyOf": [
+         {
+          "enum": [
+           null,
+           512,
+           4096
+          ]
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "description": "Physical sector size for the disk. `null` for default.",
+        "title": "physical_sectorsize",
+        "_name_": "physical_sectorsize",
+        "_required_": false
+       },
+       "iotype": {
+        "default": "THREADS",
+        "description": "I/O backend type for disk operations.",
+        "enum": [
+         "NATIVE",
+         "THREADS",
+         "IO_URING"
+        ],
+        "title": "iotype",
+        "type": "string",
+        "_name_": "iotype",
+        "_required_": false
+       },
+       "serial": {
+        "anyOf": [
+         {
+          "minLength": 1,
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "description": "Serial number to assign to the virtual disk. `null` for auto-generated.",
+        "title": "serial",
+        "_name_": "serial",
+        "_required_": false
+       }
+      },
+      "required": [
+       "dtype",
+       "path"
+      ],
+      "title": "VMRAWDevice",
+      "type": "object",
+      "_attrs_order_": [
+       "dtype",
+       "path",
+       "type",
+       "exists",
+       "boot",
+       "size",
+       "logical_sectorsize",
+       "physical_sectorsize",
+       "iotype",
+       "serial"
+      ]
+     },
+     {
+      "additionalProperties": false,
+      "properties": {
+       "dtype": {
+        "const": "DISK",
+        "description": "Device type identifier for virtual disk devices.",
+        "enum": [
+         "DISK"
+        ],
+        "title": "dtype",
+        "type": "string",
+        "_name_": "dtype",
+        "_required_": true
+       },
+       "path": {
+        "anyOf": [
+         {
+          "minLength": 1,
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "description": "Path to existing disk file or ZFS volume. `null` if creating a new ZFS volume.",
+        "title": "path",
+        "_name_": "path",
+        "_required_": false
+       },
+       "type": {
+        "default": "AHCI",
+        "description": "Disk controller interface type. AHCI for compatibility, VIRTIO for performance.",
+        "enum": [
+         "AHCI",
+         "VIRTIO"
+        ],
+        "title": "type",
+        "type": "string",
+        "_name_": "type",
+        "_required_": false
+       },
+       "create_zvol": {
+        "default": false,
+        "description": "Whether to create a new ZFS volume for this disk.",
+        "title": "create_zvol",
+        "type": "boolean",
+        "_name_": "create_zvol",
+        "_required_": false
+       },
+       "zvol_name": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "description": "Name for the new ZFS volume. Required if `create_zvol` is true.",
+        "title": "zvol_name",
+        "_name_": "zvol_name",
+        "_required_": false
+       },
+       "zvol_volsize": {
+        "anyOf": [
+         {
+          "type": "integer"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "description": "Size of the new ZFS volume in bytes. Required if `create_zvol` is true.",
+        "title": "zvol_volsize",
+        "_name_": "zvol_volsize",
+        "_required_": false
+       },
+       "logical_sectorsize": {
+        "anyOf": [
+         {
+          "enum": [
+           null,
+           512,
+           4096
+          ]
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "description": "Logical sector size for the disk. `null` for default.",
+        "title": "logical_sectorsize",
+        "_name_": "logical_sectorsize",
+        "_required_": false
+       },
+       "physical_sectorsize": {
+        "anyOf": [
+         {
+          "enum": [
+           null,
+           512,
+           4096
+          ]
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "description": "Physical sector size for the disk. `null` for default.",
+        "title": "physical_sectorsize",
+        "_name_": "physical_sectorsize",
+        "_required_": false
+       },
+       "iotype": {
+        "default": "THREADS",
+        "description": "I/O backend type for disk operations.",
+        "enum": [
+         "NATIVE",
+         "THREADS",
+         "IO_URING"
+        ],
+        "title": "iotype",
+        "type": "string",
+        "_name_": "iotype",
+        "_required_": false
+       },
+       "serial": {
+        "anyOf": [
+         {
+          "minLength": 1,
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "description": "Serial number to assign to the virtual disk. `null` for auto-generated.",
+        "title": "serial",
+        "_name_": "serial",
+        "_required_": false
+       }
+      },
+      "required": [
+       "dtype"
+      ],
+      "title": "VMDiskDevice",
+      "type": "object",
+      "_attrs_order_": [
+       "dtype",
+       "path",
+       "type",
+       "create_zvol",
+       "zvol_name",
+       "zvol_volsize",
+       "logical_sectorsize",
+       "physical_sectorsize",
+       "iotype",
+       "serial"
+      ]
+     },
+     {
+      "additionalProperties": false,
+      "properties": {
+       "dtype": {
+        "const": "USB",
+        "description": "Device type identifier for USB devices.",
+        "enum": [
+         "USB"
+        ],
+        "title": "dtype",
+        "type": "string",
+        "_name_": "dtype",
+        "_required_": true
+       },
+       "usb": {
+        "anyOf": [
+         {
+          "additionalProperties": false,
+          "properties": {
+           "vendor_id": {
+            "description": "USB vendor identifier in hexadecimal format (e.g., '0x1d6b' for Linux Foundation).",
+            "minLength": 1,
+            "pattern": "^0x.*",
+            "title": "vendor_id",
+            "type": "string",
+            "_name_": "vendor_id",
+            "_required_": true
+           },
+           "product_id": {
+            "description": "USB product identifier in hexadecimal format (e.g., '0x0002' for 2.0 root hub).",
+            "minLength": 1,
+            "pattern": "^0x.*",
+            "title": "product_id",
+            "type": "string",
+            "_name_": "product_id",
+            "_required_": true
+           }
+          },
+          "required": [
+           "vendor_id",
+           "product_id"
+          ],
+          "title": "USBAttributes",
+          "type": "object",
+          "_attrs_order_": [
+           "vendor_id",
+           "product_id"
+          ]
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "description": "USB device attributes for identification. `null` for USB host controller only.",
+        "title": "usb",
+        "_name_": "usb",
+        "_required_": false
+       },
+       "controller_type": {
+        "default": "nec-xhci",
+        "description": "USB controller type for the virtual machine.",
+        "enum": [
+         "piix3-uhci",
+         "piix4-uhci",
+         "ehci",
+         "ich9-ehci1",
+         "vt82c686b-uhci",
+         "pci-ohci",
+         "nec-xhci",
+         "qemu-xhci"
+        ],
+        "title": "controller_type",
+        "type": "string",
+        "_name_": "controller_type",
+        "_required_": false
+       },
+       "device": {
+        "anyOf": [
+         {
+          "minLength": 1,
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "description": "Host USB device path to pass through. `null` for controller only.",
+        "title": "device",
+        "_name_": "device",
+        "_required_": false
+       }
+      },
+      "required": [
+       "dtype"
+      ],
+      "title": "VMUSBDevice",
+      "type": "object",
+      "_attrs_order_": [
+       "dtype",
+       "usb",
+       "controller_type",
+       "device"
+      ]
+     }
+    ],
+    "title": "attributes",
+    "_name_": "attributes",
+    "_required_": true
+   },
+   "vm": {
+    "description": "ID of the virtual machine this device belongs to.",
+    "title": "vm",
+    "type": "integer",
+    "_name_": "vm",
+    "_required_": true
+   },
+   "order": {
+    "anyOf": [
+     {
+      "type": "integer"
+     },
+     {
+      "type": "null"
+     }
+    ],
+    "default": null,
+    "description": "Boot order priority for this device. `null` for automatic assignment.",
+    "title": "order",
+    "_name_": "order",
+    "_required_": false
+   }
+  },
+  "required": [
+   "attributes",
+   "vm"
+  ],
+  "title": "vm_device_create",
+  "type": "object",
+  "description": "VMDeviceCreateArgs parameters.",
+  "_name_": "vm_device_create",
+  "_required_": true,
+  "_attrs_order_": [
+   "attributes",
+   "vm",
+   "order"
+  ]
+ }
+}
