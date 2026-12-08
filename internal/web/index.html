@@ -847,6 +847,21 @@ dialog {
 }
 dialog::backdrop { background: rgba(0, 0, 0, 0.5); }
 dialog#create-dialog { max-width: 560px; max-height: calc(100vh - 60px); overflow-y: auto; }
+/* The edit dialog is 50% wider than the default 380px dialog. */
+dialog#edit-dialog { max-width: 570px; max-height: calc(100vh - 60px); overflow-y: auto; }
+/* One device: the summary on the left, the buttons on the right. */
+.edit-dev {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border-soft);
+}
+.edit-dev-sum { overflow-wrap: anywhere; font-size: 12.5px; }
+.edit-dev-form { padding: 4px 0 8px 12px; border-bottom: 1px solid var(--border-soft); }
+.edit-dev-form .auth-actions { margin-top: 6px; justify-content: flex-end; }
+#cf-check-row { display: flex; gap: 8px; align-items: center; margin: 0 0 8px; font-size: 12px; }
 #create-dialog input[type="text"], #create-dialog input[type="number"],
 #edit-dialog input[type="text"], #edit-dialog input[type="number"] {
   width: 100%;
@@ -1461,6 +1476,7 @@ dialog#create-dialog { max-width: 560px; max-height: calc(100vh - 60px); overflo
 <dialog id="confirm-dialog">
   <h2 class="card-title" id="cf-title"></h2>
   <p class="auth-hint" id="cf-desc"></p>
+  <label id="cf-check-row" hidden><input type="checkbox" id="cf-check"> <span id="cf-check-text"></span></label>
   <div class="auth-row">
     <button type="button" id="cf-cancel">cancel</button>
     <button type="button" id="cf-ok"></button>
@@ -2449,7 +2465,7 @@ function vncLink(display) {
   return scheme + "://" + host + ":" + display.port;
 }
 
-function renderVNC(display, webPort) {
+function renderVNC(display, webPort, displays) {
   if (!display) {
     vncBody.innerHTML = `<p class="auth-hint">this VM has no display device.</p>`;
     return;
@@ -2475,7 +2491,25 @@ function renderVNC(display, webPort) {
   // websocket port — noVNC in a new tab, no desktop client, no port
   // typing. A spice console, or a display without the web port, keeps
   // the button disabled with the reason on it.
+  // A VM can carry more than one display device. List them all, so a
+  // VNC device with web access off is visible next to a SPICE device
+  // with web access on.
+  if (displays.length > 1) {
+    html += `<p class="auth-hint">this VM has ${displays.length} display devices:</p><ul class="auth-hint">` +
+      displays.map(d => {
+        const link = vncLink({ protocol: d.protocol, port: String(d.port || "") });
+        const label = `${esc(d.protocol || "?")} on port ${esc(String(d.port || "auto"))}, web access ${d.web ? "on" : "off"}`;
+        return `<li>${link ? `<a href="${esc(link)}">${label}</a>` : label}</li>`;
+      }).join("") + `</ul>`;
+  }
   const novncReady = display.protocol === "vnc" && webPort > 0;
+  if (!novncReady) {
+    const vnc = displays.find(d => d.protocol === "vnc");
+    let why = "the browser console needs a VNC display with web access on.";
+    if (displays.length && !vnc) why = "the browser console speaks VNC only, and this VM has no VNC display.";
+    else if (vnc && !vnc.web) why = "web access is off for the VNC display. turn it on under edit… → devices → console, then stop and start the VM.";
+    html += `<p class="auth-hint">${esc(why)}</p>`;
+  }
   html += `<div class="auth-actions"><button type="button" id="vnc-novnc"${novncReady ? "" : " disabled"} title="${novncReady ? "opens the noVNC console in a new tab" : "needs a VNC display with the web console enabled"}">open in a browser tab</button></div>`;
   vncBody.innerHTML = html;
   vncPasswordText = display.password || "";
@@ -2506,7 +2540,7 @@ async function openVNC(domain) {
     if (res.status === 401) throw new Error("log in first — the console password sits behind the token");
     if (!res.ok) throw new Error("HTTP " + res.status);
     const body = await res.json();
-    renderVNC(body.display, body.webPort || 0);
+    renderVNC(body.display, body.webPort || 0, body.displays || []);
   } catch (err) {
     vncBody.innerHTML = `<p class="auth-hint">couldn't load the console details: ${esc(err.message)}</p>`;
   }
@@ -2582,16 +2616,20 @@ function deviceFormHtml(d, isos, bridges) {
     if (current && !opts.includes(`value="${esc(current)}"`)) {
       opts += `<option value="${esc(current)}" selected>${esc(current)}</option>`;
     }
-    return `<select data-dev-iso="${d.id}" aria-label="ISO" title="the ISO in the CD-ROM drive; eject removes the disc">${opts}</select>
-      <button type="button" data-dev-apply="${d.id}" data-dev-type="CDROM" title="save this change; it takes effect after the VM stops and starts">apply</button>`;
+    return `<label class="ctl" title="the ISO in the CD-ROM drive; eject removes the disc">iso
+        <select data-dev-iso="${d.id}" aria-label="ISO">${opts}</select>
+      </label>
+      <div class="auth-actions"><button type="button" data-dev-apply="${d.id}" data-dev-type="CDROM" title="save this change; it takes effect after the VM stops and starts">apply</button></div>`;
   }
   if (d.dtype === "NIC") {
     let opts = `<option value="">not attached</option>`;
     for (const br of bridges) {
       opts += `<option value="${esc(br)}"${br === attrs.nic_attach ? " selected" : ""}>${esc(br)}</option>`;
     }
-    return `<select data-dev-bridge="${d.id}" aria-label="Bridge" title="the host bridge this network card joins">${opts}</select>
-      <button type="button" data-dev-apply="${d.id}" data-dev-type="NIC" title="save this change; it takes effect after the VM stops and starts">apply</button>`;
+    return `<label class="ctl" title="the host bridge this network card joins">bridge
+        <select data-dev-bridge="${d.id}" aria-label="Bridge">${opts}</select>
+      </label>
+      <div class="auth-actions"><button type="button" data-dev-apply="${d.id}" data-dev-type="NIC" title="save this change; it takes effect after the VM stops and starts">apply</button></div>`;
   }
   if (d.dtype === "DISPLAY") {
     return `<label class="ctl" title="password for console access; TrueNAS 25.10 requires one">password
@@ -2603,7 +2641,7 @@ function deviceFormHtml(d, isos, bridges) {
       <label class="ctl" title="the websocket listener that the browser console needs; takes effect after the VM stops and starts">web access
         <input type="checkbox" data-dev-web="${d.id}"${attrs.web === false ? "" : " checked"}>
       </label>
-      <button type="button" data-dev-apply="${d.id}" data-dev-type="DISPLAY" title="save this change; it takes effect after the VM stops and starts">apply</button>`;
+      <div class="auth-actions"><button type="button" data-dev-apply="${d.id}" data-dev-type="DISPLAY" title="save this change; it takes effect after the VM stops and starts">apply</button></div>`;
   }
   return `<span class="auth-hint">disk paths are not editable here — remove the disk and attach a new one instead.</span>`;
 }
@@ -2613,18 +2651,19 @@ function deviceRowHtml(d, isos, bridges) {
   let summary = d.dtype.toLowerCase();
   if (d.dtype === "CDROM") summary = "cdrom — " + (attrs.path || "empty");
   if (d.dtype === "NIC") summary = "nic — " + (attrs.nic_attach || "not attached") + " (" + String(attrs.type || "e1000").toLowerCase() + ")";
-  if (d.dtype === "DISPLAY") summary = "console — " + String(attrs.type || "?").toLowerCase() + (attrs.port ? " on port " + attrs.port : " (auto port)");
+  if (d.dtype === "DISPLAY") {
+    summary = "console — " + String(attrs.type || "?").toLowerCase() +
+      (attrs.port ? " on port " + attrs.port : " (auto port)") +
+      ", web access " + (attrs.web === false ? "off" : "on");
+  }
   if (d.dtype === "DISK") summary = "disk — " + (attrs.path || attrs.zvol_name || "?") + " (" + String(attrs.type || "?").toLowerCase() + ")";
   const editable = d.dtype !== "DISK";
-  const zvolBox = d.dtype === "DISK"
-    ? `<label class="auth-hint"><input type="checkbox" data-dev-zvol="${d.id}" title="deletes the zvol and all data on it"> also destroy its zvol</label>` : "";
-  return `<div class="auth-row" data-device="${d.id}">
-      <span>${esc(summary)}</span>
-      ${editable ? `<button type="button" data-dev-edit="${d.id}" title="expand this device's form">edit</button>` : ""}
-      ${zvolBox}
-      <button type="button" data-dev-del="${d.id}" title="remove this device from the VM; you confirm first">remove…</button>
+  return `<div class="edit-dev" data-device="${d.id}">
+      <span class="edit-dev-sum">${esc(summary)}</span>
+      ${editable ? `<button type="button" data-dev-edit="${d.id}" title="show this device's settings">edit</button>` : "<span></span>"}
+      <button type="button" data-dev-del="${d.id}" data-dev-dtype="${esc(d.dtype)}" title="remove this device from the VM; you confirm first">remove…</button>
     </div>
-    <div class="auth-hint" data-dev-form="${d.id}" hidden>${deviceFormHtml(d, isos, bridges)}</div>`;
+    ${editable ? `<div class="edit-dev-form" data-dev-form="${d.id}" hidden>${deviceFormHtml(d, isos, bridges)}</div>` : ""}`;
 }
 
 function paintEdit() {
@@ -2661,6 +2700,7 @@ async function openEdit(domain) {
   document.getElementById("edit-vm").textContent = vm ? (vm.hostname || vm.name) : domain;
   editDomain = domain;
   editMsg.textContent = "";
+  editMsg.style.color = "";
   editCfg = null;
   editBody.innerHTML = `<p class="auth-hint">loading…</p>`;
   editDialog.showModal();
@@ -2674,6 +2714,53 @@ document.getElementById("detail").addEventListener("click", (e) => {
 });
 document.getElementById("edit-close").addEventListener("click", () => editDialog.close());
 
+// waitForJob polls one job until it ends, so the edit dialog can show
+// the result. A device change can fail after its 202 (TrueNAS refuses a
+// device removal while the VM runs), and a toast that says "requested"
+// hides that. Gives up after the limit and returns the last job seen.
+async function waitForJob(job, limitMs = 60000) {
+  const end = Date.now() + limitMs;
+  let last = job;
+  while (Date.now() < end) {
+    await new Promise(r => setTimeout(r, 1000));
+    try {
+      const res = await fetch("/api/actions", { cache: "no-store", headers: { "X-Requested-With": "pademelon" } });
+      if (!res.ok) continue;
+      const j = ((await res.json()).jobs || []).find(x => x.id === job.id);
+      if (!j) continue;
+      last = j;
+      if (TERMINAL_STATES.has(j.state)) return j;
+    } catch (e) { /* try again on the next round */ }
+  }
+  return last;
+}
+
+// editSubmit sends one edit, waits for its job and shows the result in
+// the dialog. Returns true when the job finished ok.
+async function editSubmit(path, body, what) {
+  editMsg.textContent = what + "…";
+  editMsg.style.color = "var(--muted)";
+  try {
+    const job = await apiSubmit(`/api/vm/${encodeURIComponent(editDomain)}/` + path, { body: JSON.stringify(body) });
+    const done = await waitForJob(job);
+    if (done.state === "ok") {
+      editMsg.textContent = what + ": done.";
+      await refreshEdit();
+      return true;
+    }
+    const failed = (done.steps || []).find(st => st.state === "failed");
+    const why = (failed && failed.detail) || done.detail || done.state;
+    editMsg.style.color = "";
+    editMsg.textContent = TERMINAL_STATES.has(done.state)
+      ? what + " failed: " + why
+      : what + ": still running — check the job list.";
+  } catch (err) {
+    editMsg.style.color = "";
+    editMsg.textContent = err.message;
+  }
+  return false;
+}
+
 // The edit body is rebuilt on every refresh, so its interactions live on
 // one delegated listener rather than per-element handlers.
 editBody.addEventListener("click", async (e) => {
@@ -2686,19 +2773,19 @@ editBody.addEventListener("click", async (e) => {
   const delBtn = e.target.closest("[data-dev-del]");
   if (delBtn) {
     const id = Number(delBtn.dataset.devDel);
-    const zvolBox = editBody.querySelector(`[data-dev-zvol="${id}"]`);
-    const destroyZvol = zvolBox ? zvolBox.checked : false;
-    const what = destroyZvol ? "remove this device and DESTROY its zvol (all data on it)" : "remove this device";
-    if (!(await confirmBox(what + "? this cannot be undone.", "remove", true))) return;
-    try {
-      await apiSubmit(`/api/vm/${encodeURIComponent(editDomain)}/device-delete`, {
-        body: JSON.stringify({ device: id, zvol: destroyZvol, rawFile: false }),
-      });
-      toast("remove requested");
-      await refreshEdit();
-    } catch (err) {
-      editMsg.textContent = err.message;
+    const isDisk = delBtn.dataset.devDtype === "DISK";
+    const vm = latestVMs.find(v => v.domain === editDomain);
+    if (vm && vm.running) {
+      editMsg.style.color = "";
+      editMsg.textContent = "TrueNAS does not remove a device while the VM runs. stop the VM first.";
+      return;
     }
+    const ok = await confirmBox("remove this device?", "this cannot be undone.", "remove", true,
+      isDisk ? "also destroy its zvol — this deletes all data on the disk" : "");
+    if (!ok) return;
+    const destroyZvol = isDisk && document.getElementById("cf-check").checked;
+    await editSubmit("device-delete", { device: id, zvol: destroyZvol, rawFile: false },
+      destroyZvol ? "remove device and destroy zvol" : "remove device");
     return;
   }
   const applyBtn = e.target.closest("[data-dev-apply]");
@@ -2719,15 +2806,7 @@ editBody.addEventListener("click", async (e) => {
       const port = Number(editBody.querySelector(`[data-dev-port="${id}"]`).value) || 0;
       if (port) attributes.port = port;
     }
-    try {
-      await apiSubmit(`/api/vm/${encodeURIComponent(editDomain)}/device-update`, {
-        body: JSON.stringify({ device: id, attributes }),
-      });
-      toast("update requested");
-      await refreshEdit();
-    } catch (err) {
-      editMsg.textContent = err.message;
-    }
+    await editSubmit("device-update", { device: id, attributes }, "update device");
     return;
   }
   if (e.target.id === "edit-save") {
@@ -2742,15 +2821,7 @@ editBody.addEventListener("click", async (e) => {
       time: document.getElementById("edit-time").value,
       autostart: document.getElementById("edit-autostart").checked,
     };
-    try {
-      await apiSubmit(`/api/vm/${encodeURIComponent(editDomain)}/update`, {
-        body: JSON.stringify(opts),
-      });
-      toast("settings saved");
-      await refreshEdit();
-    } catch (err) {
-      editMsg.textContent = err.message;
-    }
+    await editSubmit("update", opts, "save settings");
   }
 });
 
@@ -3370,9 +3441,14 @@ const cfDialog = document.getElementById("confirm-dialog");
 let cfResolve = null;
 let cfOk = false;
 
-function confirmBox(title, desc, label, danger) {
+// check is optional: a label for one checkbox in the dialog. The caller
+// reads #cf-check after the promise resolves.
+function confirmBox(title, desc, label, danger, check) {
   document.getElementById("cf-title").textContent = title;
   document.getElementById("cf-desc").textContent = desc;
+  document.getElementById("cf-check-row").hidden = !check;
+  document.getElementById("cf-check-text").textContent = check || "";
+  document.getElementById("cf-check").checked = false;
   const ok = document.getElementById("cf-ok");
   ok.textContent = label;
   ok.className = danger ? "btn-danger" : "";

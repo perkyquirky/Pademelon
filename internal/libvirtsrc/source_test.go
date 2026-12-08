@@ -44,6 +44,11 @@ func TestDisplayShape(t *testing.T) {
 			want: &model.Display{Protocol: "spice", Port: "5930", Listen: "0.0.0.0"},
 		},
 		{
+			name: "vnc wins over an earlier spice",
+			dev:  `<graphics type="spice" port="5906" listen="0.0.0.0"/><graphics type="vnc" port="5900" listen="0.0.0.0"/>`,
+			want: &model.Display{Protocol: "vnc", Port: "5900", Listen: "0.0.0.0"},
+		},
+		{
 			name: "sdl is not a remote console",
 			dev:  `<graphics type="sdl"/>`,
 			want: nil,

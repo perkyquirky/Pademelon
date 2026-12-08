@@ -198,6 +198,36 @@ virsh -c 'qemu+unix:///system?socket=/run/truenas_libvirt/libvirt-sock' version 
 curl -s http://localhost:8088/api/vms | python3 -m json.tool
 ```
 
+### VM display devices
+
+A VM can have more than one display device, for example one VNC and one SPICE. The browser console uses the VNC device only. It needs `"web": true` on that device. Replace `<id>` with the VM id (the number before the underscore in the domain name):
+
+```shell
+midclt call vm.device.query '[["vm","=",<id>]]' | jq '.[] | select(.attributes.dtype=="DISPLAY") | .attributes'
+# which ports have a listener (web_port has none when web is false)
+ss -ltnp | grep <port>
+```
+
+### Middleware schemas for the VM calls
+
+Pademelon builds its create and edit forms from these schemas. Save a new copy after each TrueNAS upgrade, then compare it with the files in `internal/truenas/testdata/`.
+
+```shell
+# the create calls
+midclt call core.get_methods | jq '{
+  "vm.create": .["vm.create"].accepts,
+  "vm.device.create": .["vm.device.create"].accepts
+}' > /tmp/vm-create-schema.json
+# the edit calls, and the shape of what the middleware sends back
+midclt call core.get_methods | jq '{
+  "vm.update": .["vm.update"].accepts,
+  "vm.device.update": .["vm.device.update"].accepts,
+  "vm.device.delete": .["vm.device.delete"].accepts,
+  "vm.get_instance": .["vm.get_instance"].returns,
+  "vm.device.query": .["vm.device.query"].returns
+}' > /tmp/vm-edit-schema.json
+```
+
 TrueNAS has `python3` so `python3 -m json.tool` is good for pretty-printing any of the JSON above:
 
 ```shell

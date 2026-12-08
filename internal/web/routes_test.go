@@ -1,6 +1,7 @@
 package web
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
 	"log/slog"
@@ -180,10 +181,12 @@ func TestPageMarkupSyncWithRoutes(t *testing.T) {
 		`id="edit-dialog"`,
 		`id="edit-save"`,
 		`/api/vm/${encodeURIComponent(editDomain)}/config`,
-		`/api/vm/${encodeURIComponent(editDomain)}/update`,
-		`/api/vm/${encodeURIComponent(editDomain)}/device-update`,
-		`/api/vm/${encodeURIComponent(editDomain)}/device-delete`,
-		`/api/vm/${encodeURIComponent(editDomain)}/device-delete`,
+		"`/api/vm/${encodeURIComponent(editDomain)}/` + path",
+		`editSubmit("update"`,
+		`editSubmit("device-update"`,
+		`editSubmit("device-delete"`,
+		`id="cf-check"`,
+		`dialog#edit-dialog { max-width: 570px;`,
 		`id="iso-file"`,
 		`#edit-dialog input[type="text"], #edit-dialog input[type="number"]`,
 		`#vnc-dialog a {`,
@@ -250,7 +253,7 @@ func TestVMDisplayRoute(t *testing.T) {
 	// rides along — the noVNC tab connects there.
 	withPort := New(Config{Cache: cache, Log: discardLogger(), Theme: DefaultTheme,
 		VMConfig: &fakeVMConfig{devices: []truenas.VMDevice{
-			{ID: 9, Dtype: "DISPLAY", Attributes: map[string]any{"web_port": float64(5700)}},
+			{ID: 9, Dtype: "DISPLAY", Attributes: map[string]any{"type": "VNC", "port": float64(5900), "web_port": float64(5700)}},
 		}}})
 	code, _, body = doGetBody(withPort, "/api/vm/3_win/display", nil)
 	if code != http.StatusOK || !strings.Contains(body, `"webPort": 5700`) {
@@ -261,11 +264,42 @@ func TestVMDisplayRoute(t *testing.T) {
 	// the route serves 0 and the console tab asks for web access.
 	webOff := New(Config{Cache: cache, Log: discardLogger(), Theme: DefaultTheme,
 		VMConfig: &fakeVMConfig{devices: []truenas.VMDevice{
-			{ID: 9, Dtype: "DISPLAY", Attributes: map[string]any{"web_port": float64(5700), "web": false}},
+			{ID: 9, Dtype: "DISPLAY", Attributes: map[string]any{"type": "VNC", "port": float64(5900), "web_port": float64(5700), "web": false}},
 		}}})
 	code, _, body = doGetBody(webOff, "/api/vm/3_win/display", nil)
 	if code != http.StatusOK || !strings.Contains(body, `"webPort": 0`) {
 		t.Errorf("display with web access off = %d %s, want webPort 0", code, body)
+	}
+
+	// VNC with web off next to SPICE with web on: the SPICE web port
+	// is never the console target, and both devices are listed.
+	mixed := New(Config{Cache: cache, Log: discardLogger(), Theme: DefaultTheme,
+		VMConfig: &fakeVMConfig{devices: []truenas.VMDevice{
+			{ID: 9, Dtype: "DISPLAY", Attributes: map[string]any{"type": "VNC", "port": float64(5900), "web_port": float64(5907), "web": false}},
+			{ID: 10, Dtype: "DISPLAY", Attributes: map[string]any{"type": "SPICE", "port": float64(5906), "web_port": float64(5955), "web": true}},
+		}}})
+	code, _, body = doGetBody(mixed, "/api/vm/3_win/display", nil)
+	var got struct {
+		WebPort  int              `json:"webPort"`
+		Displays []map[string]any `json:"displays"`
+	}
+	if err := json.Unmarshal([]byte(body), &got); err != nil || code != http.StatusOK {
+		t.Fatalf("vnc off + spice on = %d %s (%v)", code, body, err)
+	}
+	if got.WebPort != 0 || len(got.Displays) != 2 {
+		t.Errorf("vnc off + spice on: webPort %d, %d displays; want 0 and 2", got.WebPort, len(got.Displays))
+	}
+
+	// VNC with web on next to SPICE: the VNC web port wins.
+	mixedOn := New(Config{Cache: cache, Log: discardLogger(), Theme: DefaultTheme,
+		VMConfig: &fakeVMConfig{devices: []truenas.VMDevice{
+			{ID: 10, Dtype: "DISPLAY", Attributes: map[string]any{"type": "SPICE", "port": float64(5906), "web_port": float64(5955), "web": true}},
+			{ID: 9, Dtype: "DISPLAY", Attributes: map[string]any{"type": "VNC", "port": float64(5900), "web_port": float64(5907), "web": true}},
+		}}})
+	_, _, body = doGetBody(mixedOn, "/api/vm/3_win/display", nil)
+	got.WebPort = 0
+	if err := json.Unmarshal([]byte(body), &got); err != nil || got.WebPort != 5907 {
+		t.Errorf("vnc on + spice = %s (%v), want webPort 5907", body, err)
 	}
 
 	// Token configured: anonymous gets 401, Bearer gets the password.

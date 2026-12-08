@@ -30,6 +30,8 @@ import (
 	"log/slog"
 	"net/http"
 	"reflect"
+	"strconv"
+	"strings"
 	"time"
 
 	"pademelon/internal/actions"
@@ -352,33 +354,68 @@ func (s *Server) handleVMDisplay(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		// The web console port lives in the middleware's device row, not
-		// in the domain XML — QEMU's websocket listener is TrueNAS-side
-		// bookkeeping the XML never shows. Off or unreachable leaves 0,
-		// and the console tab says what it needs instead of guessing.
+		// in the domain XML. A VM can carry more than one display device,
+		// for example one VNC and one SPICE, so the route lists them all
+		// and picks the VNC device for the browser console. noVNC speaks
+		// VNC only: a SPICE web port is never a console target.
 		// The port is set even when web is false, but then no process
-		// listens on it, so web false also leaves 0. A missing web field
+		// listens on it, so web false leaves webPort 0. A missing web field
 		// counts as on, because the middleware default is true.
 		webPort := 0
+		displays := []map[string]any{}
 		if s.vmcfg != nil && vm.ID != 0 {
 			if devices, err := s.vmcfg.VMDevices(r.Context(), vm.ID); err == nil {
-				for _, d := range devices {
-					if d.Dtype != "DISPLAY" {
-						continue
-					}
-					if on, ok := d.Attributes["web"].(bool); ok && !on {
-						continue
-					}
-					if p, ok := d.Attributes["web_port"].(float64); ok {
-						webPort = int(p)
-					}
-				}
+				displays, webPort = displayRows(devices, vm.Display)
 			}
 		}
+		body["displays"] = displays
 		body["webPort"] = webPort
 		s.writeJSON(w, body)
 		return
 	}
 	http.NotFound(w, r)
+}
+
+// displayRows turns the middleware DISPLAY devices into the rows the
+// console dialog shows, and returns the web port for the browser
+// console. That port comes from a VNC device with web access on. If
+// several VNC devices exist, the one on the XML display port wins.
+func displayRows(devices []truenas.VMDevice, xml *model.Display) ([]map[string]any, int) {
+	rows := []map[string]any{}
+	webPort, matched := 0, false
+	for _, d := range devices {
+		if d.Dtype != "DISPLAY" {
+			continue
+		}
+		typ, _ := d.Attributes["type"].(string)
+		typ = strings.ToLower(typ)
+		port, _ := d.Attributes["port"].(float64)
+		wp, _ := d.Attributes["web_port"].(float64)
+		web := true
+		if on, ok := d.Attributes["web"].(bool); ok {
+			web = on
+		}
+		bind, _ := d.Attributes["bind"].(string)
+		password, _ := d.Attributes["password"].(string)
+		rows = append(rows, map[string]any{
+			"device":   d.ID,
+			"protocol": typ,
+			"port":     int(port),
+			"webPort":  int(wp),
+			"web":      web,
+			"bind":     bind,
+			"password": password,
+		})
+		if typ != "vnc" || !web || wp == 0 || matched {
+			continue
+		}
+		onXMLPort := xml != nil && xml.Port == strconv.Itoa(int(port))
+		if webPort == 0 || onXMLPort {
+			webPort = int(wp)
+			matched = onXMLPort
+		}
+	}
+	return rows, webPort
 }
 
 // handleRefresh pokes the poll loop for an out-of-band poll. It is a

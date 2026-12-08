@@ -1058,23 +1058,32 @@ func nicShapes(dx *domainXML) []model.Nic {
 }
 
 // displayShape turns the XML graphics list into the one console device
-// the VNC dialog needs. TrueNAS VMs carry exactly one; if more ever
-// appear, the first wins rather than a guessing game. Types that are
-// not remote consoles (sdl) are skipped, and an empty list stays nil —
-// "no console" is a fact the dialog must be able to show.
+// the VNC dialog shows first. A TrueNAS VM can carry more than one
+// display, for example VNC and SPICE. The first VNC device wins,
+// because the browser console speaks VNC only; with no VNC device the
+// first SPICE device is used. Types that are not remote consoles (sdl)
+// are skipped, and an empty list stays nil: "no console" is a fact the
+// dialog must be able to show.
 func displayShape(dx *domainXML) *model.Display {
+	var spice *model.Display
 	for _, xg := range dx.Devices.Graphics {
 		if xg.Type != "vnc" && xg.Type != "spice" {
 			continue
 		}
-		return &model.Display{
+		d := &model.Display{
 			Protocol: xg.Type,
 			Port:     xg.Port,
 			Listen:   xg.Listen,
 			Password: xg.Passwd,
 		}
+		if xg.Type == "vnc" {
+			return d
+		}
+		if spice == nil {
+			spice = d
+		}
 	}
-	return nil
+	return spice
 }
 
 // joinNicGuestNames labels each NIC with the guest's own interface name by
