@@ -38,6 +38,7 @@ type fakeMiddleware struct {
 	vmCreates   []map[string]any            // captured vm.create payloads
 	nextVMID    int                         // id vm.create hands back; 0 means derive
 	vmDeletes   []int                       // ids captured via vm.delete
+	vmStarts    [][]any                     // params captured via vm.start
 	deleteZvols []bool                      // the zvols flag each delete carried
 	vmUpdates   []map[string]any            // captured vm.update payload maps
 	cloneNames  []string                    // [id, name] flattened from vm.clone
@@ -269,6 +270,13 @@ func newFake(t *testing.T, tls bool) *fakeMiddleware {
 				}
 				f.mu.Unlock()
 				result = true
+			case "vm.start":
+				var args []any
+				_ = json.Unmarshal(req.Params, &args)
+				f.mu.Lock()
+				f.vmStarts = append(f.vmStarts, args)
+				f.mu.Unlock()
+				result = nil
 			case "vm.delete":
 				var args []any
 				_ = json.Unmarshal(req.Params, &args)

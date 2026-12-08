@@ -92,6 +92,14 @@ func TestVMCloneAndDelete(t *testing.T) {
 		t.Errorf("delete zvols = %v, want [false] (rollback keeps zvols)", f.deleteZvols)
 	}
 
+	// vm.start sends the id only, so the middleware defaults apply.
+	if err := c.VMStart(context.Background(), 7); err != nil {
+		t.Fatalf("VMStart: %v", err)
+	}
+	if len(f.vmStarts) != 1 || len(f.vmStarts[0]) != 1 || f.vmStarts[0][0] != float64(7) {
+		t.Errorf("start params = %v, want [[7]]", f.vmStarts)
+	}
+
 	if err := c.VMSetAutostart(context.Background(), 7, true); err != nil {
 		t.Fatalf("VMSetAutostart: %v", err)
 	}

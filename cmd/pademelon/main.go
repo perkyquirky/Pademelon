@@ -276,10 +276,20 @@ func main() {
 		var tnProvisioner actions.VMProvisioner
 		var tnTasks actions.TaskManager
 		var tnMover actions.ZvolMover
+		var tnStarter actions.VMStarter
+		var startActive func() bool
 		if truenasClient != nil {
-			tnProvisioner = truenasClient
-			tnTasks = truenasClient
-			tnMover = truenasClient
+			tn := truenasClient
+			tnProvisioner = tn
+			tnTasks = tn
+			tnMover = tn
+			// Starts go through vm.start when the key may call it, so
+			// TrueNAS writes the domain from its device list first.
+			tnStarter = tn
+			startActive = func() bool {
+				st := tn.Status()
+				return st.Connected && st.FullAdmin
+			}
 		}
 		store := actions.New(actions.Config{
 			Log:          log,
@@ -292,6 +302,8 @@ func main() {
 			Provisioner:  tnProvisioner,
 			Tasks:        tnTasks,
 			Mover:        tnMover,
+			Starter:      tnStarter,
+			StartActive:  startActive,
 		})
 		actionStore = store
 		vmSubmitter = store

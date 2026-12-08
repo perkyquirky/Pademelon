@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 )
 
 // VMState is the run state of a VM, for example RUNNING or STOPPED.
@@ -401,6 +402,25 @@ func (c *Client) VMDelete(ctx context.Context, id int, zvols bool) error {
 	_, err := c.Call(ctx, "vm.delete", id, map[string]any{"zvols": zvols, "force": false})
 	if err != nil {
 		return fmt.Errorf("delete vm id %d: %w", id, err)
+	}
+	return nil
+}
+
+// VMStart starts a VM through the middleware. TrueNAS writes the libvirt
+// domain from its own device list before it starts the VM, so devices
+// added or changed since the last start take effect. A libvirt start
+// skips that step and boots the old definition. The call sends only the
+// id, so the middleware defaults apply. Some releases answer with a job
+// id; the client then waits for that job.
+func (c *Client) VMStart(ctx context.Context, id int) error {
+	res, err := c.Call(ctx, "vm.start", id)
+	if err != nil {
+		return fmt.Errorf("start vm id %d: %w", id, err)
+	}
+	if job, ok := jobID(res); ok {
+		if err := c.WaitJob(ctx, job, time.Second); err != nil {
+			return fmt.Errorf("start vm id %d: %w", id, err)
+		}
 	}
 	return nil
 }

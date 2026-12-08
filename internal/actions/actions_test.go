@@ -191,6 +191,57 @@ func TestStartHappyPath(t *testing.T) {
 	}
 }
 
+type fakeStarter struct {
+	ids []int
+	err error
+}
+
+func (f *fakeStarter) VMStart(_ context.Context, id int) error {
+	f.ids = append(f.ids, id)
+	return f.err
+}
+
+// TestStartGoesThroughTrueNAS: with a key that may call vm.start, a start
+// goes to the middleware, so TrueNAS writes the domain from its device
+// list first. Without that key, or for a VM without a TrueNAS id, the
+// start goes to libvirt.
+func TestStartGoesThroughTrueNAS(t *testing.T) {
+	stopped := model.VM{Domain: "14_alpine_test", ID: 14, State: "stopped"}
+	active := true
+	run := func(vm model.VM) (*fakeDomains, *fakeStarter, Job) {
+		fds := &fakeDomains{}
+		st := &fakeStarter{}
+		s, _ := newTestStore(snapWith(vm), &fakeConn{doms: fds}, time.Second)
+		s.cfg.Starter = st
+		s.cfg.StartActive = func() bool { return active }
+		job, err := s.Submit(vm.Domain, ActionStart)
+		if err != nil {
+			t.Fatalf("Submit: %v", err)
+		}
+		return fds, st, waitForJob(t, s, job.ID, StateOK)
+	}
+
+	fds, st, done := run(stopped)
+	if len(st.ids) != 1 || st.ids[0] != 14 || len(fds.calls) != 0 {
+		t.Errorf("vm.start ids = %v, libvirt calls = %v; want vm.start 14 and no libvirt create", st.ids, fds.calls)
+	}
+	if !strings.Contains(done.Detail, "TrueNAS") {
+		t.Errorf("detail = %q", done.Detail)
+	}
+
+	active = false
+	fds, st, done = run(stopped)
+	if len(st.ids) != 0 || !fds.has("create") || !strings.Contains(done.Detail, "libvirt") {
+		t.Errorf("tier 2: vm.start ids = %v, libvirt calls = %v, detail %q; want a libvirt start with a note", st.ids, fds.calls, done.Detail)
+	}
+
+	active = true
+	fds, st, _ = run(model.VM{Domain: "14_alpine_test", State: "stopped"})
+	if len(st.ids) != 0 || !fds.has("create") {
+		t.Errorf("no TrueNAS id: vm.start ids = %v, libvirt calls = %v; want libvirt", st.ids, fds.calls)
+	}
+}
+
 func TestRebootOrchestration(t *testing.T) {
 	// Reboot = graceful shutdown → wait for the guest to actually be off →
 	// start again. The fake walks the wait loop through "still running"

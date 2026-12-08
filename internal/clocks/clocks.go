@@ -207,6 +207,11 @@ const (
 	// the whole disk and its snapshots, which can take hours.
 	ZvolMoveTimeout = 24 * time.Hour
 
+	// VMStartTimeout bounds one start through the middleware. TrueNAS
+	// writes the domain and checks the devices and the memory first, so
+	// a start takes longer than a libvirt start.
+	VMStartTimeout = 60 * time.Second
+
 	// ISOUploadTimeout bounds one ISO upload end to end: the
 	// multipart stream to the NAS plus the middleware's filesystem
 	// job wait. A multi-gigabyte installer over a slow LAN link sits

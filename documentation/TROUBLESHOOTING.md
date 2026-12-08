@@ -216,6 +216,8 @@ If the browser console does not connect, look in the Pademelon log for `vnc prox
 
 TrueNAS writes the display devices into the libvirt domain when it starts the VM. A new VM that did not start yet, or a display device added after the last start, is in the TrueNAS configuration but not in the domain XML. The console dialog then shows the device from the TrueNAS configuration and tells you to start the VM. Start the VM, then open the console again.
 
+At tier 3, Pademelon starts a VM through TrueNAS (`vm.start`), so TrueNAS writes the domain from its device list first. At tier 1 and tier 2, Pademelon starts the VM through libvirt, which boots the domain as it was at the last TrueNAS start. If a VM boots without its disk, NIC or display, start it once from the TrueNAS UI, or use a tier 3 key.
+
 An empty listen address in the create wizard becomes `0.0.0.0`. To change the listen address later, open **edit…**, open the display device, and set **listen address**. The change takes effect after the VM stops and starts.
 
 ### Middleware schemas for the VM calls

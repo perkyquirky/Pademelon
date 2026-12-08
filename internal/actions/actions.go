@@ -268,6 +268,11 @@ type SnapshotGuard interface {
 	ValidateKnown(ctx context.Context, domain, snapshotID string) (bool, error)
 }
 
+// VMStarter is the middleware start call.
+type VMStarter interface {
+	VMStart(ctx context.Context, id int) error
+}
+
 // Config is what the store needs from main.
 type Config struct {
 	Log           *slog.Logger
@@ -294,6 +299,13 @@ type Config struct {
 	Tasks TaskManager
 	// Mover carries the zvol move calls; nil keeps the move jobs refused.
 	Mover ZvolMover
+
+	// Starter starts VMs through the middleware (vm.start), so that
+	// TrueNAS writes the domain from its device list first. StartActive
+	// says whether the key may call vm.start now (connected, FULL_ADMIN).
+	// With either one nil or false, a start goes to libvirt.
+	Starter     VMStarter
+	StartActive func() bool
 
 	// ProvisionTimeout bounds one create or clone job; defaults to
 	// clocks.ProvisionTimeout.
@@ -698,6 +710,11 @@ func (s *Store) run(job *Job) {
 		}
 	case ActionSnapshot:
 		bound = s.cfg.SnapshotTimeout
+	case ActionStart:
+		// A middleware start can take longer than a libvirt start.
+		if s.middlewareStart(job.Domain) != 0 {
+			bound = clocks.VMStartTimeout + 5*time.Second
+		}
 	}
 	select {
 	case err = <-done:
@@ -826,7 +843,7 @@ func (s *Store) execute(doms libvirtsrc.Domains, job *Job) (string, error) {
 	}
 	switch job.Action {
 	case ActionStart:
-		return "", doms.DomainCreate(dom)
+		return s.startDomain(doms, dom, job.Domain)
 	case ActionPause:
 		return "", doms.DomainSuspend(dom)
 	case ActionResume:
@@ -912,7 +929,7 @@ func (s *Store) restore(doms libvirtsrc.Domains, dom libvirt.Domain, job *Job) (
 	switch {
 	case job.Mode == ModeStaged && job.StartAfter:
 		s.setStep(job, StepStart, StepActive, "starting the guest again")
-		if err := doms.DomainCreate(dom); err != nil {
+		if _, err := s.startDomain(doms, dom, job.Domain); err != nil {
 			s.setStep(job, StepStart, StepFailed, err.Error())
 			return "", fmt.Errorf("restore: rolled back but start failed: %w", err)
 		}
@@ -1333,13 +1350,51 @@ func (s *Store) reboot(doms libvirtsrc.Domains, dom libvirt.Domain, job *Job) er
 	s.setStep(job, StepVerify, StepDone, "libvirt confirms the guest is off")
 	s.nudgePoller()
 	s.setStep(job, StepStart, StepActive, "starting the guest again")
-	if err := doms.DomainCreate(dom); err != nil {
+	if _, err := s.startDomain(doms, dom, job.Domain); err != nil {
 		s.setStep(job, StepStart, StepFailed, err.Error())
 		return fmt.Errorf("guest stopped but start failed: %w", err)
 	}
 	s.setStep(job, StepStart, StepDone, "guest started")
 	s.nudgePoller()
 	return nil
+}
+
+// middlewareStart gives the TrueNAS VM id to start through vm.start, or
+// 0 when the start must go to libvirt: no starter, a key that may not
+// call vm.start, or a VM without a TrueNAS id.
+func (s *Store) middlewareStart(domain string) int {
+	if s.cfg.Starter == nil || s.cfg.StartActive == nil || !s.cfg.StartActive() {
+		return 0
+	}
+	vm := s.lookupVM(s.cfg.Snapshot(), domain)
+	if vm == nil || vm.ID <= 0 {
+		return 0
+	}
+	return vm.ID
+}
+
+// startDomain starts one VM. TrueNAS defines the libvirt domain when it
+// creates the VM, and writes it again from its device list at each
+// vm.start. A libvirt start skips that step, so a VM made by the wizard
+// would boot with no disk, no NIC and no display. So a start goes
+// through vm.start when the key may call it, and to libvirt otherwise.
+func (s *Store) startDomain(doms libvirtsrc.Domains, dom libvirt.Domain, domain string) (string, error) {
+	if id := s.middlewareStart(domain); id != 0 {
+		ctx, cancel := context.WithTimeout(context.Background(), clocks.VMStartTimeout)
+		defer cancel()
+		if err := s.cfg.Starter.VMStart(ctx, id); err != nil {
+			return "", err
+		}
+		return "started through TrueNAS", nil
+	}
+	if err := doms.DomainCreate(dom); err != nil {
+		return "", err
+	}
+	if s.cfg.Starter != nil {
+		// Integration on, but the key may not call vm.start.
+		return "started through libvirt: TrueNAS changes since the last TrueNAS start are not in this boot (tier 3 starts through TrueNAS)", nil
+	}
+	return "", nil
 }
 
 // shutdown is graceful, with the fallback ladder from the live tests:
