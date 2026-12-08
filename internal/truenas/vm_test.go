@@ -319,3 +319,19 @@ func TestVMUpdateFieldsAndDeviceWrites(t *testing.T) {
 		t.Errorf("delete payload = %v, want id 3 zvols true", del)
 	}
 }
+
+func TestVMStateAcceptsStringAndObject(t *testing.T) {
+	var rows []VMRow
+	in := `[{"id":1,"name":"a","status":"RUNNING"},
+	{"id":2,"name":"b","status":{"state":"STOPPED","pid":null,"domain_state":"SHUTOFF"}},
+	{"id":3,"name":"c","status":null}]`
+	if err := json.Unmarshal([]byte(in), &rows); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	want := []VMState{"RUNNING", "STOPPED", ""}
+	for i, w := range want {
+		if rows[i].Status != w {
+			t.Errorf("row %d status = %q, want %q", i, rows[i].Status, w)
+		}
+	}
+}

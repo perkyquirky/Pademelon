@@ -1062,6 +1062,7 @@ dialog#create-dialog { max-width: 560px; max-height: calc(100vh - 60px); overflo
   <span class="status" id="status">loading…</span>
   <div class="controls" role="group" aria-label="Controls">
     <button id="btn-create" hidden title="build a new VM with the wizard">create…</button>
+    <button id="btn-clone" hidden title="copy an existing VM, its devices and its disks">clone…</button>
     <button id="btn-shutdown-all" hidden title="ask every running VM with an agent to shut down, a second apart">shut down all…</button>
     <button id="btn-refresh" title="ask for a fresh poll right now">refresh</button>
     <button id="btn-settings" title="theme, image location, zvol location">settings</button>
@@ -1162,26 +1163,37 @@ dialog#create-dialog { max-width: 560px; max-height: calc(100vh - 60px); overflo
   </div>
 </dialog>
 
+<dialog id="clone-dialog">
+  <h2 class="card-title">clone a virtual machine</h2>
+  <p class="auth-hint">copies the source VM's config, devices and disks under a new name.</p>
+  <label class="ctl">clone of
+    <select id="clone-source" aria-label="VM to clone"></select>
+  </label>
+  <label class="ctl">new name
+    <input type="text" id="clone-name" placeholder="new_vm" spellcheck="false" autocomplete="off">
+  </label>
+  <div class="auth-row">
+    <span class="auth-msg" id="clone-msg" role="alert"></span>
+    <button type="button" id="clone-cancel">cancel</button>
+    <button type="button" id="clone-submit">clone</button>
+  </div>
+</dialog>
+
 <dialog id="create-dialog">
   <h2 class="card-title">create a virtual machine</h2>
   <p class="auth-hint">built through the TrueNAS middleware — the server's API key needs VM write privileges.</p>
-  <label class="ctl">start from
-    <select id="create-source" aria-label="Fresh VM or clone of an existing one">
-      <option value="">a fresh VM</option>
-    </select>
-  </label>
-  <label class="ctl">name
+  <label class="ctl" title="name of the VM in TrueNAS; it also becomes the libvirt domain name">name
     <input type="text" id="create-name" placeholder="new_vm" spellcheck="false" autocomplete="off">
   </label>
   <div id="create-fresh-fields">
-    <label class="ctl">description
+    <label class="ctl" title="notes about the VM; optional">description
       <input type="text" id="create-description" placeholder="optional" spellcheck="false" autocomplete="off">
     </label>
-    <label class="ctl">start with the host (autostart)
+    <label class="ctl" title="starts the VM when the TrueNAS host boots">start with the host (autostart)
       <input type="checkbox" id="create-autostart">
     </label>
 
-    <details class="create-sec" open>
+    <details class="create-sec">
       <summary>cpu and memory</summary>
       <label class="ctl" title="virtual CPUs, each with its own cores and threads">vCPUs
         <input type="number" id="create-vcpus" min="1" max="64" value="1">
@@ -1193,17 +1205,17 @@ dialog#create-dialog { max-width: 560px; max-height: calc(100vh - 60px); overflo
         <input type="number" id="create-threads" min="1" value="1">
       </label>
       <p class="auth-hint" id="create-cpu-total"></p>
-      <label class="ctl">cpu mode
+      <label class="ctl" title="custom uses the cpu model below; host-model mirrors the host CPU; host-passthrough gives the guest the host CPU features directly">cpu mode
         <select id="create-cpu-mode" aria-label="CPU mode">
           <option value="HOST-PASSTHROUGH" selected>host passthrough</option>
           <option value="HOST-MODEL">host model</option>
           <option value="CUSTOM">custom model</option>
         </select>
       </label>
-      <label class="ctl" id="create-cpu-model-row" hidden>cpu model
+      <label class="ctl" id="create-cpu-model-row" title="the CPU model to emulate; empty lets the hypervisor pick" hidden>cpu model
         <input type="text" id="create-cpu-model" placeholder="the hypervisor default" spellcheck="false">
       </label>
-      <label class="ctl">memory (MiB)
+      <label class="ctl" title="memory for the VM in MiB; the minimum is 20">memory (MiB)
         <input type="number" id="create-memory" min="20" step="64" value="2048">
       </label>
       <label class="ctl" title="the guest can give memory back down to this size; empty keeps the memory fixed">minimum memory (MiB)
@@ -1213,7 +1225,7 @@ dialog#create-dialog { max-width: 560px; max-height: calc(100vh - 60px); overflo
 
     <details class="create-sec">
       <summary>boot and firmware <span class="create-sec-hint">— UEFI, secure boot, TPM</span></summary>
-      <label class="ctl">bootloader
+      <label class="ctl" title="UEFI suits modern guests; UEFI_CSM adds legacy BIOS support">bootloader
         <select id="create-bootloader" aria-label="Bootloader">
           <option value="UEFI">UEFI</option>
           <option value="UEFI_CSM">UEFI with CSM (legacy boot)</option>
@@ -1234,23 +1246,23 @@ dialog#create-dialog { max-width: 560px; max-height: calc(100vh - 60px); overflo
       </label>
     </details>
 
-    <details class="create-sec" open>
+    <details class="create-sec">
       <summary>storage <span class="create-sec-hint">— installer and disk</span></summary>
-      <label class="ctl">installer iso
+      <label class="ctl" title="an ISO from the image location in settings, attached as a CD-ROM">installer iso
         <select id="create-iso" aria-label="Installer ISO"></select>
       </label>
       <p class="auth-hint" id="create-iso-note"></p>
-      <label class="ctl">disk — zvol location
+      <label class="ctl" title="the dataset that holds the new zvol; the full path is this dataset plus the zvol name">disk — zvol location
         <select id="create-zvol-location" aria-label="zvol parent dataset"></select>
       </label>
-      <label class="ctl">disk — zvol name
+      <label class="ctl" title="name of the new zvol, created inside the zvol location">disk — zvol name
         <input type="text" id="create-zvol-name" placeholder="new_vm-disk1" spellcheck="false">
       </label>
       <p class="auth-hint">a disk is added when both a location and a name are set.</p>
-      <label class="ctl">disk — size (GiB)
+      <label class="ctl" title="size of the new disk in GiB">disk — size (GiB)
         <input type="number" id="create-disk-size" min="1" max="65536" value="20">
       </label>
-      <label class="ctl">disk — bus
+      <label class="ctl" title="AHCI works in every guest; VIRTIO is faster but needs guest drivers">disk — bus
         <select id="create-disk-bus" aria-label="Disk bus">
           <option value="VIRTIO" selected>virtio</option>
           <option value="AHCI">AHCI (legacy)</option>
@@ -1260,7 +1272,7 @@ dialog#create-dialog { max-width: 560px; max-height: calc(100vh - 60px); overflo
 
     <details class="create-sec">
       <summary>disk tuning <span class="create-sec-hint">— I/O backend, sector sizes</span></summary>
-      <label class="ctl">I/O backend
+      <label class="ctl" title="how the host does disk I/O: THREADS is the default, NATIVE and IO_URING can be faster">I/O backend
         <select id="create-disk-iotype" aria-label="Disk I/O backend">
           <option value="">default (threads)</option>
           <option value="THREADS">threads</option>
@@ -1268,7 +1280,7 @@ dialog#create-dialog { max-width: 560px; max-height: calc(100vh - 60px); overflo
           <option value="IO_URING">io_uring</option>
         </select>
       </label>
-      <label class="ctl">logical sector size
+      <label class="ctl" title="sector size the guest sees, 512 or 4096 bytes; empty keeps the default">logical sector size
         <select id="create-disk-logical" aria-label="Logical sector size">
           <option value="">default</option>
           <option value="512">512 bytes</option>
@@ -1284,9 +1296,9 @@ dialog#create-dialog { max-width: 560px; max-height: calc(100vh - 60px); overflo
       </label>
     </details>
 
-    <details class="create-sec" open>
+    <details class="create-sec">
       <summary>network</summary>
-      <label class="ctl">nic — bridge
+      <label class="ctl" title="the host bridge the VM network card joins; empty creates the VM without a nic">nic — bridge
         <select id="create-nic" aria-label="Host bridge to attach"></select>
       </label>
       <p class="auth-hint" id="create-nic-note" hidden>no bridge interface exists on the TrueNAS host — make one (Network → Interfaces) before a VM can attach a nic.</p>
@@ -1304,21 +1316,21 @@ dialog#create-dialog { max-width: 560px; max-height: calc(100vh - 60px); overflo
       </label>
     </details>
 
-    <details class="create-sec" open>
+    <details class="create-sec">
       <summary>console</summary>
-      <label class="ctl">console — protocol
+      <label class="ctl" title="VNC works with the browser console; SPICE needs a SPICE client">console — protocol
         <select id="create-display-type" aria-label="Console protocol">
           <option value="VNC" selected>VNC</option>
           <option value="SPICE">SPICE</option>
         </select>
       </label>
-      <label class="ctl">console — password
+      <label class="ctl" title="password for console access; TrueNAS 25.10 requires one">console — password
         <input type="text" id="create-display-password" placeholder="required on 25.10" spellcheck="false">
       </label>
-      <label class="ctl">console — port
+      <label class="ctl" title="port for console clients, 5900 to 65535; empty picks one">console — port
         <input type="number" id="create-display-port" min="5900" max="65535" placeholder="auto">
       </label>
-      <label class="ctl">console — resolution
+      <label class="ctl" title="screen size of the virtual display">console — resolution
         <select id="create-display-resolution" aria-label="Console resolution">
           <option value="">default (1024x768)</option>
           <option value="1920x1200">1920x1200</option>
@@ -1354,7 +1366,7 @@ dialog#create-dialog { max-width: 560px; max-height: calc(100vh - 60px); overflo
 
     <details class="create-sec">
       <summary>guest behaviour <span class="create-sec-hint">— clock, shutdown, Windows tuning</span></summary>
-      <label class="ctl">guest clock
+      <label class="ctl" title="LOCAL gives the guest the host time zone; UTC gives it UTC (Linux guests usually want UTC, Windows wants LOCAL)">guest clock
         <select id="create-time" aria-label="Guest clock reference">
           <option value="LOCAL">the host's timezone</option>
           <option value="UTC">UTC</option>
@@ -1388,10 +1400,10 @@ dialog#create-dialog { max-width: 560px; max-height: calc(100vh - 60px); overflo
       <label class="ctl" title="shows the guest the CPU topology in detail">expose cpu topology
         <input type="checkbox" id="create-cpu-topology">
       </label>
-      <label class="ctl">machine type
+      <label class="ctl" title="the virtual chipset; empty uses the hypervisor default">machine type
         <input type="text" id="create-machine-type" placeholder="the hypervisor default" spellcheck="false">
       </label>
-      <label class="ctl">architecture
+      <label class="ctl" title="the guest CPU architecture; empty uses the hypervisor default">architecture
         <input type="text" id="create-arch-type" placeholder="the hypervisor default" spellcheck="false">
       </label>
       <label class="ctl" title="extra arguments for the hypervisor; a wrong value can stop the VM from starting">extra hypervisor arguments
@@ -2205,7 +2217,10 @@ async function checkCapabilities() {
     if (capsActions) btnShutdownAll.hidden = false;
     // The wizard writes through the middleware, so it needs both
     // switches: actions for the route, truenas for the calls.
-    if (capsActions && capsTruenas) btnCreate.hidden = false;
+    if (capsActions && capsTruenas) {
+      btnCreate.hidden = false;
+      btnClone.hidden = false;
+    }
     renderVMs(latestVMs);
     // Capabilities can land after the first paint. Rebuild the open
     // panel so the power menu and the snapshot button follow the flags.
@@ -2517,40 +2532,42 @@ let editDomain = "";
 function editFieldsHtml(vm) {
   const sel = (a, b) => a === b ? " selected" : "";
   return `
-  <h3 class="card-title">settings</h3>
-  <label class="ctl">description
+  <details class="create-sec">
+  <summary>settings</summary>
+  <label class="ctl" title="notes about the VM; optional">description
     <input type="text" id="edit-description" value="${esc(vm.description || "")}" spellcheck="false">
   </label>
-  <label class="ctl">vCPUs
+  <label class="ctl" title="virtual CPUs for the VM">vCPUs
     <input type="number" id="edit-vcpus" min="1" max="64" value="${vm.vcpus || 1}">
   </label>
-  <label class="ctl">memory (MiB)
+  <label class="ctl" title="memory for the VM in MiB; the minimum is 20">memory (MiB)
     <input type="number" id="edit-memory" min="20" step="64" value="${vm.memoryMiB || 512}">
   </label>
-  <label class="ctl">bootloader
+  <label class="ctl" title="UEFI suits modern guests; UEFI with CSM adds legacy BIOS support">bootloader
     <select id="edit-bootloader" aria-label="Bootloader">
-      <option value="UEFI"${sel(vm.bootloader, "UEFI_CSM")}>UEFI</option>
+      <option value="UEFI"${sel(vm.bootloader, "UEFI")}>UEFI</option>
       <option value="UEFI_CSM"${sel(vm.bootloader, "UEFI_CSM")}>UEFI with CSM (legacy boot)</option>
     </select>
   </label>
-  <label class="ctl">cpu mode
+  <label class="ctl" title="custom uses the cpu model below; host model mirrors the host CPU; host passthrough gives the guest the host CPU features directly">cpu mode
     <select id="edit-cpu-mode" aria-label="CPU mode">
       <option value="HOST-PASSTHROUGH"${sel(vm.cpuMode, "HOST-PASSTHROUGH")}>host passthrough</option>
       <option value="HOST-MODEL"${sel(vm.cpuMode, "HOST-MODEL")}>host model</option>
       <option value="CUSTOM"${sel(vm.cpuMode, "CUSTOM")}>custom model</option>
     </select>
   </label>
-  <label class="ctl" id="edit-cpu-model-row"${vm.cpuMode === "CUSTOM" ? "" : " hidden"}>cpu model
+  <label class="ctl" title="the CPU model to emulate; empty lets the hypervisor pick" id="edit-cpu-model-row"${vm.cpuMode === "CUSTOM" ? "" : " hidden"}>cpu model
     <input type="text" id="edit-cpu-model" value="${esc(vm.cpuModel || "")}" spellcheck="false">
   </label>
-  <label class="ctl">guest clock
+  <label class="ctl" title="LOCAL gives the guest the host time zone; UTC gives it UTC (Linux guests usually want UTC, Windows wants LOCAL)">guest clock
     <select id="edit-time" aria-label="Guest clock reference">
-      <option value="LOCAL"${sel(vm.time, "UTC")}>the host's timezone</option>
+      <option value="LOCAL"${sel(vm.time, "LOCAL")}>the host's timezone</option>
       <option value="UTC"${sel(vm.time, "UTC")}>UTC</option>
     </select>
   </label>
-  <label class="ctl">start with the host (autostart) <input type="checkbox" id="edit-autostart"${vm.autostart ? " checked" : ""}></label>
-  <div class="auth-actions"><button type="button" id="edit-save">save settings</button></div>`;
+  <label class="ctl" title="starts the VM when the TrueNAS host boots">start with the host (autostart) <input type="checkbox" id="edit-autostart"${vm.autostart ? " checked" : ""}></label>
+  <div class="auth-actions"><button type="button" id="edit-save" title="save the settings above">save settings</button></div>
+  </details>`;
 }
 
 function deviceFormHtml(d, isos, bridges) {
@@ -2565,25 +2582,25 @@ function deviceFormHtml(d, isos, bridges) {
     if (current && !opts.includes(`value="${esc(current)}"`)) {
       opts += `<option value="${esc(current)}" selected>${esc(current)}</option>`;
     }
-    return `<select data-dev-iso="${d.id}" aria-label="ISO">${opts}</select>
-      <button type="button" data-dev-apply="${d.id}" data-dev-type="CDROM">apply</button>`;
+    return `<select data-dev-iso="${d.id}" aria-label="ISO" title="the ISO in the CD-ROM drive; eject removes the disc">${opts}</select>
+      <button type="button" data-dev-apply="${d.id}" data-dev-type="CDROM" title="save this change; it takes effect after the VM stops and starts">apply</button>`;
   }
   if (d.dtype === "NIC") {
     let opts = `<option value="">not attached</option>`;
     for (const br of bridges) {
       opts += `<option value="${esc(br)}"${br === attrs.nic_attach ? " selected" : ""}>${esc(br)}</option>`;
     }
-    return `<select data-dev-bridge="${d.id}" aria-label="Bridge">${opts}</select>
-      <button type="button" data-dev-apply="${d.id}" data-dev-type="NIC">apply</button>`;
+    return `<select data-dev-bridge="${d.id}" aria-label="Bridge" title="the host bridge this network card joins">${opts}</select>
+      <button type="button" data-dev-apply="${d.id}" data-dev-type="NIC" title="save this change; it takes effect after the VM stops and starts">apply</button>`;
   }
   if (d.dtype === "DISPLAY") {
-    return `<label class="ctl">password
+    return `<label class="ctl" title="password for console access; TrueNAS 25.10 requires one">password
         <input type="text" data-dev-password="${d.id}" value="${esc(String(attrs.password || ""))}" spellcheck="false">
       </label>
-      <label class="ctl">port
+      <label class="ctl" title="port for console clients, 5900 to 65535; empty picks one">port
         <input type="number" data-dev-port="${d.id}" min="5900" max="65535" value="${attrs.port ? attrs.port : ""}" placeholder="auto">
       </label>
-      <button type="button" data-dev-apply="${d.id}" data-dev-type="DISPLAY">apply</button>`;
+      <button type="button" data-dev-apply="${d.id}" data-dev-type="DISPLAY" title="save this change; it takes effect after the VM stops and starts">apply</button>`;
   }
   return `<span class="auth-hint">disk paths are not editable here — remove the disk and attach a new one instead.</span>`;
 }
@@ -2597,12 +2614,12 @@ function deviceRowHtml(d, isos, bridges) {
   if (d.dtype === "DISK") summary = "disk — " + (attrs.source || attrs.zvol || "?") + " (" + String(attrs.type || "?").toLowerCase() + ")";
   const editable = d.dtype !== "DISK";
   const zvolBox = d.dtype === "DISK"
-    ? `<label class="auth-hint"><input type="checkbox" data-dev-zvol="${d.id}"> also destroy its zvol</label>` : "";
+    ? `<label class="auth-hint"><input type="checkbox" data-dev-zvol="${d.id}" title="deletes the zvol and all data on it"> also destroy its zvol</label>` : "";
   return `<div class="auth-row" data-device="${d.id}">
       <span>${esc(summary)}</span>
       ${editable ? `<button type="button" data-dev-edit="${d.id}" title="expand this device's form">edit</button>` : ""}
       ${zvolBox}
-      <button type="button" data-dev-del="${d.id}">remove…</button>
+      <button type="button" data-dev-del="${d.id}" title="remove this device from the VM; you confirm first">remove…</button>
     </div>
     <div class="auth-hint" data-dev-form="${d.id}" hidden>${deviceFormHtml(d, isos, bridges)}</div>`;
 }
@@ -2610,10 +2627,13 @@ function deviceRowHtml(d, isos, bridges) {
 function paintEdit() {
   const isos = (editCfg.isos || []);
   const bridges = (editCfg.bridges || []);
-  let html = editFieldsHtml(editCfg.vm) + `<h3 class="card-title">devices</h3>`;
+  let html = editFieldsHtml(editCfg.vm) + `<details class="create-sec"><summary>devices</summary>`;
   if (!(editCfg.devices || []).length) html += `<p class="auth-hint">no devices attached.</p>`;
   for (const d of editCfg.devices || []) html += deviceRowHtml(d, isos, bridges);
-  editBody.innerHTML = html;
+  // A repaint follows every save; keep the sections the user opened.
+  const wasOpen = [...editBody.querySelectorAll("details")].map(d => d.open);
+  editBody.innerHTML = html + `</details>`;
+  editBody.querySelectorAll("details").forEach((d, i) => { d.open = !!wasOpen[i]; });
   document.getElementById("edit-cpu-mode").addEventListener("change", (e) => {
     document.getElementById("edit-cpu-model-row").hidden = e.target.value !== "CUSTOM";
   });
@@ -2736,8 +2756,11 @@ editBody.addEventListener("click", async (e) => {
 const createDialog = document.getElementById("create-dialog");
 const createMsg = document.getElementById("create-msg");
 const btnCreate = document.getElementById("btn-create");
-const createSource = document.getElementById("create-source");
-const createFresh = document.getElementById("create-fresh-fields");
+const btnClone = document.getElementById("btn-clone");
+const cloneDialog = document.getElementById("clone-dialog");
+const cloneSource = document.getElementById("clone-source");
+const cloneMsg = document.getElementById("clone-msg");
+const cloneSubmit = document.getElementById("clone-submit");
 const createISO = document.getElementById("create-iso");
 const createISONote = document.getElementById("create-iso-note");
 const createZvolLoc = document.getElementById("create-zvol-location");
@@ -2883,8 +2906,6 @@ function fillSelect(sel, values, lead) {
 }
 
 function paintWizard() {
-  // Clone sources: "id:name" values; the submit splits the id back off.
-  fillSelect(createSource, (wizardList.vms || []).map(v => v.id + ":" + v.name), "a fresh VM");
   const image = savedSetting("pademelon.imageLocation");
   fillSelect(createISO, wizardList.isos || [], "no installer ISO");
   createISONote.textContent = image
@@ -2906,10 +2927,9 @@ function paintWizard() {
   refreshCreateDependents();
 }
 
-async function openWizard() {
-  createMsg.textContent = "";
-  createDialog.showModal();
-  if (wizardList !== null) { paintWizard(); return; }
+// Loads the wizard lists once. Returns an error message, or "" on success.
+async function loadWizardList() {
+  if (wizardList !== null) return "";
   const image = savedSetting("pademelon.imageLocation");
   try {
     const qs = image ? "?image=" + encodeURIComponent(image) : "";
@@ -2917,7 +2937,18 @@ async function openWizard() {
     if (!res.ok) throw new Error((await res.text()).trim());
     wizardList = await res.json();
   } catch (err) {
-    createMsg.textContent = "can't load the wizard lists: " + err.message;
+    return "can't load the wizard lists: " + err.message;
+  }
+  return "";
+}
+
+async function openWizard() {
+  createMsg.textContent = "";
+  createDialog.showModal();
+  if (wizardList !== null) { paintWizard(); return; }
+  const failure = await loadWizardList();
+  if (failure) {
+    createMsg.textContent = failure;
     return;
   }
   if (datasetList === null) {
@@ -2931,12 +2962,6 @@ async function openWizard() {
   paintWizard();
 }
 
-createSource.addEventListener("change", () => {
-  // A clone copies the source's config, devices and disks — only the new
-  // name is asked for.
-  createFresh.hidden = !!createSource.value;
-});
-
 cpuModeSel.addEventListener("change", () => {
   cpuModelRow.hidden = cpuModeSel.value !== "CUSTOM";
 });
@@ -2946,17 +2971,13 @@ document.getElementById("create-cancel").addEventListener("click", () => createD
 
 createSubmit.addEventListener("click", async () => {
   const opts = { name: document.getElementById("create-name").value.trim() };
-  if (createSource.value) {
-    opts.cloneOf = Number(createSource.value.split(":")[0]);
-  } else {
-    Object.assign(opts, readCreateFields(CREATE_VM_FIELDS));
-    if (createISO.value) opts.iso = { dataset: savedSetting("pademelon.imageLocation"), name: createISO.value };
-    if (createZvolLoc.value && document.getElementById("create-zvol-name").value.trim()) {
-      opts.disk = readCreateFields(CREATE_DISK_FIELDS);
-    }
-    if (createNic.value) opts.nic = readCreateFields(CREATE_NIC_FIELDS);
-    opts.display = readCreateFields(CREATE_DISPLAY_FIELDS);
+  Object.assign(opts, readCreateFields(CREATE_VM_FIELDS));
+  if (createISO.value) opts.iso = { dataset: savedSetting("pademelon.imageLocation"), name: createISO.value };
+  if (createZvolLoc.value && document.getElementById("create-zvol-name").value.trim()) {
+    opts.disk = readCreateFields(CREATE_DISK_FIELDS);
   }
+  if (createNic.value) opts.nic = readCreateFields(CREATE_NIC_FIELDS);
+  opts.display = readCreateFields(CREATE_DISPLAY_FIELDS);
   createSubmit.disabled = true;
   try {
     const job = await apiSubmit("/api/vm/create", { body: JSON.stringify(opts) });
@@ -2971,6 +2992,43 @@ createSubmit.addEventListener("click", async () => {
 
 
 
+
+// --- clone ----------------------------------------------------------------
+
+async function openClone() {
+  cloneMsg.textContent = "";
+  cloneSubmit.disabled = true;
+  cloneDialog.showModal();
+  wizardList = null; // reload so VMs made since the last open show up
+  const failure = await loadWizardList();
+  if (failure) {
+    cloneMsg.textContent = failure;
+    return;
+  }
+  // Option values are "id:name"; the submit splits the id off.
+  fillSelect(cloneSource, (wizardList.vms || []).map(v => v.id + ":" + v.name), "pick a VM…");
+  cloneSubmit.disabled = false;
+}
+
+btnClone.addEventListener("click", openClone);
+document.getElementById("clone-cancel").addEventListener("click", () => cloneDialog.close());
+
+cloneSubmit.addEventListener("click", async () => {
+  const name = document.getElementById("clone-name").value.trim();
+  if (!cloneSource.value) { cloneMsg.textContent = "pick a VM to clone."; return; }
+  if (!name) { cloneMsg.textContent = "give the clone a name."; return; }
+  const opts = { name, cloneOf: Number(cloneSource.value.split(":")[0]) };
+  cloneSubmit.disabled = true;
+  try {
+    const job = await apiSubmit("/api/vm/create", { body: JSON.stringify(opts) });
+    cloneDialog.close();
+    openJobDialog(job);
+    toast("clone submitted — the tracker shows each step");
+  } catch (err) {
+    cloneMsg.textContent = err.message;
+    cloneSubmit.disabled = false;
+  }
+});
 
 // --- raw xml viewer --------------------------------------------------------
 

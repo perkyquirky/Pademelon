@@ -169,6 +169,8 @@ func TestPageMarkupSyncWithRoutes(t *testing.T) {
 		`id="vnc-copy"`,
 		`id="vnc-copy"`,
 		`id="btn-create"`,
+		`id="btn-clone"`,
+		`id="clone-submit"`,
 		`id="create-dialog"`,
 		`id="create-submit"`,
 		`fetch("/api/wizard"`,

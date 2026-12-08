@@ -16,12 +16,36 @@ import (
 	"strings"
 )
 
+// VMState is the run state of a VM, for example RUNNING or STOPPED.
+// Older releases send it as a plain string. TrueNAS 25.10 sends an
+// object with the fields state, pid and domain_state. UnmarshalJSON
+// accepts both shapes and keeps only the state text.
+type VMState string
+
+// UnmarshalJSON reads the string shape or the object shape.
+func (v *VMState) UnmarshalJSON(b []byte) error {
+	var text string
+	if err := json.Unmarshal(b, &text); err == nil {
+		*v = VMState(text)
+		return nil
+	}
+	var obj struct {
+		State string `json:"state"`
+	}
+	if err := json.Unmarshal(b, &obj); err != nil {
+		*v = ""
+		return nil // a null or an unknown shape is not worth a failed load
+	}
+	*v = VMState(obj.State)
+	return nil
+}
+
 // VMRow is one entry of vm.query — the clone list and the wizard's
 // name-collision guard need only these three fields.
 type VMRow struct {
-	ID     int    `json:"id"`
-	Name   string `json:"name"`
-	Status string `json:"status"`
+	ID     int     `json:"id"`
+	Name   string  `json:"name"`
+	Status VMState `json:"status"`
 }
 
 // VMCreateParams is what the wizard sends to vm.create. A zero value
@@ -105,9 +129,9 @@ func (c *Client) VMs(ctx context.Context) ([]VMRow, error) {
 		return nil, err
 	}
 	var items []struct {
-		ID     int    `json:"id"`
-		Name   string `json:"name"`
-		Status string `json:"status"`
+		ID     int     `json:"id"`
+		Name   string  `json:"name"`
+		Status VMState `json:"status"`
 	}
 	if err := json.Unmarshal(res, &items); err != nil {
 		return nil, fmt.Errorf("decode vm query: %w", err)
@@ -125,17 +149,17 @@ func (c *Client) VMs(ctx context.Context) ([]VMRow, error) {
 // decodes the middleware's reply directly; the web layer re-encodes
 // what it serves the page.
 type VMInstance struct {
-	ID          int    `json:"id"`
-	Name        string `json:"name"`
-	Description string `json:"description"`
-	MemoryMiB   int    `json:"memory"`
-	VCPUs       int    `json:"vcpus"`
-	Bootloader  string `json:"bootloader"`
-	CPUMode     string `json:"cpu_mode"`
-	CPUModel    string `json:"cpu_model"`
-	Time        string `json:"time"`
-	Autostart   bool   `json:"autostart"`
-	Status      string `json:"status"`
+	ID          int     `json:"id"`
+	Name        string  `json:"name"`
+	Description string  `json:"description"`
+	MemoryMiB   int     `json:"memory"`
+	VCPUs       int     `json:"vcpus"`
+	Bootloader  string  `json:"bootloader"`
+	CPUMode     string  `json:"cpu_mode"`
+	CPUModel    string  `json:"cpu_model"`
+	Time        string  `json:"time"`
+	Autostart   bool    `json:"autostart"`
+	Status      VMState `json:"status"`
 }
 
 // VMDevice is one row of vm.device.query. Attributes stay the
