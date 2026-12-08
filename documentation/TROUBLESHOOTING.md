@@ -214,6 +214,10 @@ ss -ltnp | grep <port>
 
 If the browser console does not connect, look in the Pademelon log for `vnc proxy: dial failed`. That line names the address that Pademelon tried.
 
+TrueNAS writes the display devices into the libvirt domain when it starts the VM. A new VM that did not start yet, or a display device added after the last start, is in the TrueNAS configuration but not in the domain XML. The console dialog then shows the device from the TrueNAS configuration and tells you to start the VM. Start the VM, then open the console again.
+
+An empty listen address in the create wizard becomes `0.0.0.0`. To change the listen address later, open **edit…**, open the display device, and set **listen address**. The change takes effect after the VM stops and starts.
+
 ### Middleware schemas for the VM calls
 
 Pademelon builds its create and edit forms from these schemas. Save a new copy after each TrueNAS upgrade, then compare it with the files in `internal/truenas/testdata/`.

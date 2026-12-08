@@ -193,6 +193,9 @@ func TestPageMarkupSyncWithRoutes(t *testing.T) {
 		`id="move-dialog"`,
 		`/zvol-move`,
 		`/zvol-destroy`,
+		`id="btn-delete"`,
+		`id="delete-dialog"`,
+		`/vm-delete`,
 		`id="add-dev-type"`,
 		`id="add-dev-submit"`,
 		`id="cf-check"`,
@@ -282,6 +285,32 @@ func TestVMDisplayRoute(t *testing.T) {
 	}
 	if got.Browser || got.BrowserWhy == "" {
 		t.Errorf("browser = %v (%q), want false with a reason: no host to dial", got.Browser, got.BrowserWhy)
+	}
+
+	// A VM made by the wizard and not started yet: the XML has no display,
+	// but the middleware row has one. The route shows the row as pending,
+	// and the browser flag is false with "start the VM first".
+	fresh := model.NewCache()
+	fresh.Set(model.Snapshot{Connected: true, VMs: []model.VM{{Domain: "12_test2", ID: 12, State: "stopped"}}})
+	pendingSrv := New(Config{Cache: fresh, Log: discardLogger(), Theme: DefaultTheme,
+		VMConfig: &fakeVMConfig{devices: []truenas.VMDevice{
+			{ID: 30, Dtype: "DISPLAY", Attributes: map[string]any{"type": "VNC", "port": float64(5901), "bind": "0.0.0.0", "password": "pw-1", "web": false}},
+		}}})
+	code, _, body = doGetBody(pendingSrv, "/api/vm/12_test2/display", nil)
+	var pend struct {
+		Display    map[string]any `json:"display"`
+		Pending    bool           `json:"pending"`
+		Browser    bool           `json:"browser"`
+		BrowserWhy string         `json:"browserWhy"`
+	}
+	if err := json.Unmarshal([]byte(body), &pend); err != nil || code != http.StatusOK {
+		t.Fatalf("pending display = %d %s (%v)", code, body, err)
+	}
+	if !pend.Pending || pend.Display["protocol"] != "vnc" || pend.Display["port"] != "5901" || pend.Display["password"] != "pw-1" {
+		t.Errorf("pending display = %+v, want the middleware VNC row marked pending", pend)
+	}
+	if pend.Browser || !strings.Contains(pend.BrowserWhy, "start the VM") {
+		t.Errorf("browser = %v (%q), want false with a start hint", pend.Browser, pend.BrowserWhy)
 	}
 
 	// Token configured: anonymous gets 401, Bearer gets the password.

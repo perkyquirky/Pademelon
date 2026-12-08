@@ -905,6 +905,99 @@ func (s *Store) SubmitDeviceDelete(ctx context.Context, opts DeviceDeleteOpts) (
 	})
 }
 
+// VMDeleteOpts deletes one VM. Confirm is the domain name that the user
+// typed. Zvols true also destroys the VM's disk zvols and their
+// snapshots.
+type VMDeleteOpts struct {
+	Domain  string `json:"domain"`
+	VMID    int    `json:"vmId"`
+	Confirm string `json:"confirm"`
+	Zvols   bool   `json:"zvols"`
+}
+
+// SubmitVMDelete deletes one VM through vm.delete. The VM must be
+// stopped, and the typed name must match the domain name. The page
+// checks the name too, but the server does not trust the page. With
+// Zvols true, the job also names the snapshot tasks that still point
+// at the destroyed zvols, so the user can delete them.
+func (s *Store) SubmitVMDelete(ctx context.Context, opts VMDeleteOpts) (*Job, error) {
+	if s.cfg.Provisioner == nil {
+		return nil, ErrMiddlewareOff
+	}
+	vm := s.lookupVM(s.cfg.Snapshot(), opts.Domain)
+	if vm == nil || opts.VMID <= 0 {
+		return nil, ErrUnknownDomain
+	}
+	if opts.Confirm != opts.Domain {
+		return nil, fmt.Errorf("%w: type the VM name %q to confirm the delete", ErrBadUpdate, opts.Domain)
+	}
+	if vm.State != "stopped" {
+		return nil, fmt.Errorf("%w: %s is %s; stop it before you delete it", ErrInvalidState, opts.Domain, vm.State)
+	}
+	// The middleware rows, not the domain XML: TrueNAS writes the XML
+	// at start, so a VM that never started can have an old XML.
+	devices, err := s.cfg.Provisioner.VMDevices(ctx, opts.VMID)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrGuardUnavailable, err)
+	}
+	var zvols []string
+	for _, d := range devices {
+		path, _ := d.Attributes["path"].(string)
+		if z, ok := strings.CutPrefix(path, "/dev/zvol/"); ok && d.Dtype == "DISK" {
+			zvols = append(zvols, z)
+		}
+	}
+	job := &Job{
+		ID:        s.cfg.NewID(),
+		Domain:    opts.Domain,
+		Action:    ActionVMDelete,
+		State:     StatePending,
+		Requested: s.cfg.Now(),
+	}
+	return s.registerProvision(job, func(ctx context.Context) (string, error) {
+		if err := s.cfg.Provisioner.VMDelete(ctx, opts.VMID, opts.Zvols); err != nil {
+			return "", err
+		}
+		if !opts.Zvols {
+			if len(zvols) == 0 {
+				return "VM deleted", nil
+			}
+			return "VM deleted; its disks are kept: " + strings.Join(zvols, ", "), nil
+		}
+		detail := "VM deleted with its disks"
+		if len(zvols) > 0 {
+			detail += ": " + strings.Join(zvols, ", ")
+		}
+		if left := s.tasksOn(ctx, zvols); left != "" {
+			detail += ". These snapshot tasks still point at a deleted zvol; delete them under tasks: " + left
+		}
+		return detail, nil
+	})
+}
+
+// tasksOn names the snapshot tasks whose dataset is one of the given
+// zvols. A failed task list gives an empty answer: the delete itself
+// is done, and the note is a courtesy.
+func (s *Store) tasksOn(ctx context.Context, zvols []string) string {
+	if s.cfg.Tasks == nil || len(zvols) == 0 {
+		return ""
+	}
+	tasks, err := s.cfg.Tasks.SnapshotTasks(ctx)
+	if err != nil {
+		return ""
+	}
+	var names []string
+	for _, t := range tasks {
+		for _, z := range zvols {
+			if t.Dataset == z {
+				names = append(names, fmt.Sprintf("%d (%s)", t.ID, z))
+				break
+			}
+		}
+	}
+	return strings.Join(names, ", ")
+}
+
 // DeviceAddOpts adds one device to an existing VM. Exactly one of the
 // four device fields is set. The shapes and the checks are the create
 // wizard's, so a device added later matches one made at create.
@@ -1054,7 +1147,7 @@ func (s *Store) findDevice(ctx context.Context, vmID, deviceID int) (truenas.VMD
 var deviceUpdateKeys = map[string]map[string]bool{
 	"CDROM":   {"path": true},
 	"NIC":     {"nic_attach": true},
-	"DISPLAY": {"password": true, "port": true, "web": true},
+	"DISPLAY": {"password": true, "port": true, "web": true, "bind": true},
 }
 
 func checkDeviceAttributes(dtype string, attrs map[string]any) error {
@@ -1065,6 +1158,12 @@ func checkDeviceAttributes(dtype string, attrs map[string]any) error {
 	for key := range attrs {
 		if !allowed[key] {
 			return fmt.Errorf("%w: %s on a %s device cannot be changed here", ErrBadUpdate, key, dtype)
+		}
+	}
+	if bind, ok := attrs["bind"]; ok && dtype == "DISPLAY" {
+		s, _ := bind.(string)
+		if net.ParseIP(s) == nil {
+			return fmt.Errorf("%w: listen address %q is not an IP address", ErrBadUpdate, s)
 		}
 	}
 	if dtype == "CDROM" {

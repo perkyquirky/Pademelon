@@ -1115,6 +1115,7 @@ dialog#edit-dialog { max-width: 570px; max-height: calc(100vh - 60px); overflow-
   <div class="controls" role="group" aria-label="Controls">
     <button id="btn-create" hidden title="build a new VM with the wizard">create…</button>
     <button id="btn-clone" hidden title="copy an existing VM, its devices and its disks">clone…</button>
+    <button id="btn-delete" hidden title="delete a stopped VM, and its disks if you choose">delete…</button>
     <button id="btn-tasks" hidden title="scheduled snapshot tasks and replication tasks for every VM">tasks…</button>
     <button id="btn-shutdown-all" hidden title="ask every running VM with an agent to shut down, a second apart">shut down all…</button>
     <button id="btn-refresh" title="ask for a fresh poll right now">refresh</button>
@@ -1320,6 +1321,26 @@ dialog#edit-dialog { max-width: 570px; max-height: calc(100vh - 60px); overflow-
     <button type="button" id="mv-destroy" class="btn-danger" hidden title="destroy the old zvol and its snapshots; do this after the VM boots from the new disk">destroy old zvol…</button>
     <button type="button" id="mv-close">close</button>
     <button type="button" id="mv-go">move</button>
+  </div>
+</dialog>
+
+<dialog id="delete-dialog">
+  <h2 class="card-title">delete a virtual machine</h2>
+  <p class="auth-hint">removes the VM from TrueNAS. You cannot undo this. The list shows stopped VMs only: shut a VM down before you delete it.</p>
+  <label class="ctl" title="only stopped VMs can be deleted">VM
+    <select id="delete-vm" aria-label="VM to delete"></select>
+  </label>
+  <p class="auth-hint" id="delete-disks"></p>
+  <label class="ctl" title="also destroy the VM's disk zvols and all their snapshots; without this, the zvols stay on the pool">
+    <span><input type="checkbox" id="delete-zvols"> also destroy the disks and their snapshots</span>
+  </label>
+  <label class="ctl">type the VM name to confirm
+    <input type="text" id="delete-confirm" spellcheck="false" autocomplete="off">
+  </label>
+  <div class="auth-row">
+    <span class="auth-msg" id="delete-msg" role="alert"></span>
+    <button type="button" id="delete-cancel">cancel</button>
+    <button type="button" id="delete-submit" class="btn-danger" disabled>delete</button>
   </div>
 </dialog>
 
@@ -2396,6 +2417,7 @@ async function checkCapabilities() {
     if (capsActions && capsFull) {
       btnCreate.hidden = false;
       btnClone.hidden = false;
+      btnDelete.hidden = false;
     }
     btnTasks.hidden = !capsFull;
     renderVMs(latestVMs);
@@ -2626,13 +2648,18 @@ function vncLink(display) {
   return scheme + "://" + host + ":" + display.port;
 }
 
-function renderVNC(display, browser, browserWhy, displays) {
+function renderVNC(display, browser, browserWhy, displays, pending) {
   if (!display) {
     vncBody.innerHTML = `<p class="auth-hint">this VM has no display device.</p>`;
     return;
   }
   const link = vncLink(display);
   let html = "";
+  // pending: the display is in the TrueNAS config, but not yet in the
+  // VM's libvirt definition. TrueNAS adds it when the VM starts.
+  if (pending) {
+    html += `<p class="auth-hint">TrueNAS adds this display device to the VM when the VM starts. The console works after the next start.</p>`;
+  }
   if (link) {
     html += `<p class="auth-hint">click to open the console in the host's client:</p>` +
       `<p><a href="${esc(link)}">${esc(link)}</a></p>`;
@@ -2693,7 +2720,7 @@ async function openVNC(domain) {
     if (res.status === 401) throw new Error("log in first — the console password sits behind the token");
     if (!res.ok) throw new Error("HTTP " + res.status);
     const body = await res.json();
-    renderVNC(body.display, !!body.browser, body.browserWhy || "", body.displays || []);
+    renderVNC(body.display, !!body.browser, body.browserWhy || "", body.displays || [], !!body.pending);
   } catch (err) {
     vncBody.innerHTML = `<p class="auth-hint">couldn't load the console details: ${esc(err.message)}</p>`;
   }
@@ -2848,6 +2875,9 @@ function deviceFormHtml(d, isos, bridges) {
       <label class="ctl" title="port for console clients, 5900 to 65535; empty picks one">port
         <input type="number" data-dev-port="${d.id}" min="5900" max="65535" value="${attrs.port ? attrs.port : ""}" placeholder="auto">
       </label>
+      <label class="ctl" title="the host address the console listens on; 0.0.0.0 is all interfaces, 127.0.0.1 is the NAS only and Pademelon cannot reach it">listen address
+        <input type="text" data-dev-bind="${d.id}" value="${esc(String(attrs.bind || ""))}" placeholder="0.0.0.0" spellcheck="false">
+      </label>
       ${String(attrs.type).toUpperCase() === "SPICE" ? `<label class="ctl" title="the TrueNAS web display for SPICE; TrueNAS 25.10 has it for SPICE devices only; takes effect after the VM stops and starts">web access
         <input type="checkbox" data-dev-web="${d.id}"${attrs.web === false ? "" : " checked"}>
       </label>` : ""}
@@ -2864,6 +2894,7 @@ function deviceRowHtml(d, isos, bridges) {
   if (d.dtype === "DISPLAY") {
     summary = "console — " + String(attrs.type || "?").toLowerCase() +
       (attrs.port ? " on port " + attrs.port : " (auto port)") +
+      (attrs.bind ? ", listens on " + attrs.bind : "") +
       (String(attrs.type).toUpperCase() === "SPICE" ? ", web access " + (attrs.web === false ? "off" : "on") : "");
   }
   if (d.dtype === "DISK") summary = "disk — " + (attrs.path || attrs.zvol_name || "?") + " (" + String(attrs.type || "?").toLowerCase() + ")";
@@ -3168,6 +3199,8 @@ editBody.addEventListener("click", async (e) => {
       if (webBox) attributes.web = webBox.checked;
       const port = Number(editBody.querySelector(`[data-dev-port="${id}"]`).value) || 0;
       if (port) attributes.port = port;
+      const bind = editBody.querySelector(`[data-dev-bind="${id}"]`).value.trim();
+      if (bind) attributes.bind = bind;
     }
     await editSubmit("device-update", { device: id, attributes }, "update device");
     return;
@@ -3487,6 +3520,66 @@ cloneSubmit.addEventListener("click", async () => {
   } catch (err) {
     cloneMsg.textContent = err.message;
     cloneSubmit.disabled = false;
+  }
+});
+
+
+
+// --- delete a VM ------------------------------------------------------------
+
+const btnDelete = document.getElementById("btn-delete");
+const deleteDialog = document.getElementById("delete-dialog");
+const deleteVM = document.getElementById("delete-vm");
+const deleteConfirm = document.getElementById("delete-confirm");
+const deleteZvols = document.getElementById("delete-zvols");
+const deleteMsg = document.getElementById("delete-msg");
+const deleteSubmit = document.getElementById("delete-submit");
+const deleteDisks = document.getElementById("delete-disks");
+
+// The delete button unlocks only when the typed name matches the
+// picked VM exactly. The server checks the name again.
+function deleteReady() {
+  deleteSubmit.disabled = !deleteVM.value || deleteConfirm.value !== deleteVM.value;
+}
+
+function paintDeleteDisks() {
+  deleteDisks.textContent = "";
+  if (!deleteVM.value) return;
+  const vm = latestVMs.find(v => v.domain === deleteVM.value);
+  const zvols = ((vm && vm.disks) || []).map(d => d.source || "").filter(s => s.startsWith("/dev/zvol/")).map(s => s.slice(10));
+  deleteDisks.textContent = zvols.length ? "disks: " + zvols.join(", ") : "";
+}
+
+function openDelete() {
+  deleteMsg.textContent = "";
+  deleteConfirm.value = "";
+  deleteZvols.checked = false;
+  // Only VMs that TrueNAS knows (an id) and that are stopped.
+  const stopped = latestVMs.filter(v => v.id && v.state === "stopped").map(v => v.domain).sort();
+  fillSelect(deleteVM, stopped, stopped.length ? "pick a VM…" : "no stopped VMs");
+  paintDeleteDisks();
+  deleteReady();
+  deleteDialog.showModal();
+}
+
+btnDelete.addEventListener("click", openDelete);
+document.getElementById("delete-cancel").addEventListener("click", () => deleteDialog.close());
+deleteVM.addEventListener("change", () => { paintDeleteDisks(); deleteReady(); });
+deleteConfirm.addEventListener("input", deleteReady);
+
+deleteSubmit.addEventListener("click", async () => {
+  const domain = deleteVM.value;
+  if (!domain || deleteConfirm.value !== domain) return;
+  deleteSubmit.disabled = true;
+  try {
+    const job = await apiSubmit(`/api/vm/${encodeURIComponent(domain)}/vm-delete`,
+      { body: JSON.stringify({ confirm: deleteConfirm.value, zvols: deleteZvols.checked }) });
+    deleteDialog.close();
+    openJobDialog(job);
+    toast("delete submitted for " + domain);
+  } catch (err) {
+    deleteMsg.textContent = err.message;
+    deleteReady();
   }
 });
 
@@ -4058,6 +4151,7 @@ const STEP_LABELS = {
   tasks: "move tasks",
   "zvol-move": "move disk",
   "zvol-destroy": "destroy old zvol",
+  "vm-delete": "delete VM",
 };
 const TERMINAL_STATES = new Set(["ok", "failed", "timeout"]);
 const STRIP_LINGER_MS = 30000; // how long a finished job stays on the panel strip

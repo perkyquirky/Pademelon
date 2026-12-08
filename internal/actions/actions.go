@@ -65,6 +65,8 @@ const (
 	ActionDeviceUpdate Action = "device-update"
 	ActionDeviceDelete Action = "device-delete"
 	ActionDeviceAdd    Action = "device-add"
+	// ActionVMDelete removes a whole VM, and its zvols if the user asks.
+	ActionVMDelete Action = "vm-delete"
 )
 
 // The two restore paths (§8.6).

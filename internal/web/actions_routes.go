@@ -413,6 +413,36 @@ func (s *Server) handleDeviceDelete(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// handleVMDelete deletes one VM. The body carries the name that the user
+// typed, and the choice to destroy the disks. The store checks the name
+// again and refuses a VM that is not stopped.
+func (s *Server) handleVMDelete(w http.ResponseWriter, r *http.Request) {
+	domain := r.PathValue("name")
+	id, why := s.vmIDFor(domain)
+	if id == 0 {
+		s.actionJSON(w, http.StatusNotFound, map[string]string{"error": why})
+		return
+	}
+	var body struct {
+		Confirm string `json:"confirm"`
+		Zvols   bool   `json:"zvols"`
+	}
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20))
+	if err := dec.Decode(&body); err != nil {
+		s.actionJSON(w, http.StatusBadRequest, map[string]string{"error": "a VM delete needs a JSON body: {confirm, zvols}"})
+		return
+	}
+	vctx, cancel := context.WithTimeout(r.Context(), clocks.SnapshotFetchBudget)
+	defer cancel()
+	job, err := s.vms.SubmitVMDelete(vctx, actions.VMDeleteOpts{
+		Domain: domain, VMID: id, Confirm: body.Confirm, Zvols: body.Zvols,
+	})
+	if s.editSentinel(w, domain, job, err) {
+		s.log.Info("vm delete submitted", "domain", domain, "zvols", body.Zvols, "job", job.ID)
+		s.actionJSON(w, http.StatusAccepted, job)
+	}
+}
+
 // handleISOUpload streams one ISO from the browser into the
 // settings' image location. The write is a middleware call, but
 // unlike every other write here it is not a VM state change: it is

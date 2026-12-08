@@ -131,6 +131,7 @@ type VMSubmitter interface {
 	SubmitDeviceUpdate(ctx context.Context, opts actions.DeviceUpdateOpts) (*actions.Job, error)
 	SubmitDeviceDelete(ctx context.Context, opts actions.DeviceDeleteOpts) (*actions.Job, error)
 	SubmitDeviceAdd(ctx context.Context, opts actions.DeviceAddOpts) (*actions.Job, error)
+	SubmitVMDelete(ctx context.Context, opts actions.VMDeleteOpts) (*actions.Job, error)
 }
 
 // ZvolSubmitter is the actions store's zvol move and destroy jobs.
@@ -310,6 +311,7 @@ func (s *Server) Handler() http.Handler {
 		mux.Handle("POST /api/vm/{name}/device-update", s.requireToken(csrfGuard(s.fullAdmin(http.HandlerFunc(s.handleDeviceUpdate)))))
 		mux.Handle("POST /api/vm/{name}/device-delete", s.requireToken(csrfGuard(s.fullAdmin(http.HandlerFunc(s.handleDeviceDelete)))))
 		mux.Handle("POST /api/vm/{name}/device-add", s.requireToken(csrfGuard(s.fullAdmin(http.HandlerFunc(s.handleDeviceAdd)))))
+		mux.Handle("POST /api/vm/{name}/vm-delete", s.requireToken(csrfGuard(s.fullAdmin(http.HandlerFunc(s.handleVMDelete)))))
 	}
 	if s.auth.token != "" {
 		mux.Handle("GET /api/auth/check", s.requireToken(http.HandlerFunc(s.handleAuthCheck)))
@@ -469,12 +471,51 @@ func (s *Server) handleVMDisplay(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		_, code, why := s.vncTarget(name)
+		// TrueNAS writes the display devices into the libvirt domain when
+		// it starts the VM. A VM made by the wizard and not started yet,
+		// or a display added since the last start, is in the middleware
+		// rows but not in the XML. Show the middleware row, and tell the
+		// user that the display takes effect at the next start.
+		if vm.Display == nil {
+			if row := preferredDisplay(displays); row != nil {
+				port := ""
+				if p := row["port"].(int); p > 0 {
+					port = strconv.Itoa(p)
+				}
+				body["display"] = map[string]any{
+					"protocol": row["protocol"],
+					"port":     port,
+					"listen":   row["bind"],
+					"password": row["password"],
+				}
+				body["pending"] = true
+				if vm.State == "stopped" || vm.State == "" {
+					why = "start the VM first: TrueNAS adds the display device to the VM when it starts"
+				} else {
+					why = "the display device takes effect when the VM starts again: shut the VM down, then start it"
+				}
+			}
+		}
 		body["browser"] = code == 0
 		body["browserWhy"] = why
 		s.writeJSON(w, body)
 		return
 	}
 	http.NotFound(w, r)
+}
+
+// preferredDisplay picks the row the console dialog shows first: the
+// first VNC row, else the first row. It returns nil for no rows.
+func preferredDisplay(rows []map[string]any) map[string]any {
+	for _, row := range rows {
+		if row["protocol"] == "vnc" {
+			return row
+		}
+	}
+	if len(rows) > 0 {
+		return rows[0]
+	}
+	return nil
 }
 
 // displayRows turns the middleware DISPLAY devices into the rows the

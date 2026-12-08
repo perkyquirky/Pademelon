@@ -37,7 +37,7 @@ Windows and Linux (tested Windows Server 2022 & Ubuntu Server 24.04.4 LTS)
 - Snapshotting improvements over standard Truenas where QEMU is utilised to freeze the filesystem, perform the snapshot and then unfreeze the filesystem
 - Automatted rolling back of VM's to previous snapshot - Stop VM, revert to snapshot, start VM
 - VM power actions - status, start, shutdown, reboot, force off, pause, resume, and a bulk "shut down all"
-- VM create and clone
+- VM create, clone and delete (delete asks you to type the VM name, and can also destroy the disks)
 - VM edit - settings, and add, change or remove devices (CD-ROM, new zvol disk, NIC, VNC or SPICE console)
 - Scheduled snapshot tasks - see, make and change TrueNAS periodic snapshot tasks, and run them with a guest freeze ([details](documentation/SNAPSHOT-TASKS.md))
 - Zvol moves - move a VM disk to another dataset or pool, with its snapshots and tasks
@@ -51,7 +51,7 @@ Windows and Linux (tested Windows Server 2022 & Ubuntu Server 24.04.4 LTS)
 |---|---|---|
 | 1 — view | none | VM data from libvirt and the guest agent, and power actions |
 | 2 — snapshots | scoped account with the `SNAPSHOT_*` roles | tier 1, plus manual snapshots with the guest freeze, rollback and delete |
-| 3 — full | `FULL_ADMIN` API key and a login token | tier 2, plus create, clone, edit, devices, VNC console, ISO upload, scheduled snapshot tasks and zvol moves |
+| 3 — full | `FULL_ADMIN` API key and a login token | tier 2, plus create, clone, edit, delete, devices, VNC console, ISO upload, scheduled snapshot tasks and zvol moves |
 
 Details and setup: [documentation/truenas-service-account.md](documentation/truenas-service-account.md).
 

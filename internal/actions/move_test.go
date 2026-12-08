@@ -228,7 +228,8 @@ func TestDeviceUpdateAllowList(t *testing.T) {
 		{1, map[string]any{"dtype": "DISK"}},
 		{1, map[string]any{"path": "/etc/passwd"}},
 		{1, map[string]any{"path": "/mnt/../etc/passwd"}},
-		{3, map[string]any{"bind": "0.0.0.0"}},
+		{3, map[string]any{"bind": "not-an-ip"}},
+		{3, map[string]any{"type": "SPICE"}},
 		{4, map[string]any{"mac": "00:11:22:33:44:55"}},
 	}
 	for _, tc := range bad {
@@ -241,7 +242,7 @@ func TestDeviceUpdateAllowList(t *testing.T) {
 		attrs map[string]any
 	}{
 		{1, map[string]any{"path": "/mnt/tank/isos/a.iso"}},
-		{3, map[string]any{"password": "pw", "port": 5900, "web": false}},
+		{3, map[string]any{"password": "pw", "port": 5900, "web": false, "bind": "0.0.0.0"}},
 		{4, map[string]any{"nic_attach": nil}},
 	} {
 		// One domain label each: the store runs one update per VM at a time.
@@ -249,5 +250,55 @@ func TestDeviceUpdateAllowList(t *testing.T) {
 		if _, err := s.SubmitDeviceUpdate(ctx, DeviceUpdateOpts{Domain: domain, VMID: 4, Device: tc.dev, Attributes: tc.attrs}); err != nil {
 			t.Errorf("device %d %v: %v", tc.dev, tc.attrs, err)
 		}
+	}
+}
+
+// TestVMDelete: the typed name must match, the VM must be stopped, and a
+// delete with the disks names the snapshot tasks left on those zvols.
+func TestVMDelete(t *testing.T) {
+	ctx := context.Background()
+	tm := &fakeTaskManager{tasks: []truenas.SnapshotTask{
+		{ID: 3, Dataset: "tank/vms/a-disk1"}, {ID: 4, Dataset: "tank/other"},
+	}}
+
+	running := moveStore(&fakeProvisioner{devicesByID: disk()}, &fakeMover{}, tm, "running")
+	if _, err := running.SubmitVMDelete(ctx, VMDeleteOpts{Domain: "4_alpine", VMID: 4, Confirm: "4_alpine"}); !errors.Is(err, ErrInvalidState) {
+		t.Errorf("running VM: err = %v, want ErrInvalidState", err)
+	}
+
+	fp := &fakeProvisioner{devicesByID: disk()}
+	s := moveStore(fp, &fakeMover{}, tm, "stopped")
+	if _, err := s.SubmitVMDelete(ctx, VMDeleteOpts{Domain: "4_alpine", VMID: 4, Confirm: "4_alpin"}); !errors.Is(err, ErrBadUpdate) {
+		t.Errorf("wrong name: err = %v, want ErrBadUpdate", err)
+	}
+	if _, err := s.SubmitVMDelete(ctx, VMDeleteOpts{Domain: "9_none", VMID: 9, Confirm: "9_none"}); !errors.Is(err, ErrUnknownDomain) {
+		t.Errorf("unknown VM: err = %v, want ErrUnknownDomain", err)
+	}
+	if len(fp.deletes) != 0 {
+		t.Fatalf("a refused delete called vm.delete: %v", fp.deletes)
+	}
+
+	job, err := s.SubmitVMDelete(ctx, VMDeleteOpts{Domain: "4_alpine", VMID: 4, Confirm: "4_alpine", Zvols: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := waitForJob(t, s, job.ID, StateOK)
+	if len(fp.deletes) != 1 || fp.deletes[0] != 4 || !fp.deleteZvols[0] {
+		t.Errorf("deletes = %v %v, want vm 4 with its zvols", fp.deletes, fp.deleteZvols)
+	}
+	if !strings.Contains(got.Detail, "3 (tank/vms/a-disk1)") || strings.Contains(got.Detail, "tank/other") {
+		t.Errorf("detail = %q, want task 3 named and task 4 left out", got.Detail)
+	}
+
+	// Without the disks: the zvols are named as kept.
+	fp2 := &fakeProvisioner{devicesByID: disk()}
+	s2 := moveStore(fp2, &fakeMover{}, tm, "stopped")
+	job, err = s2.SubmitVMDelete(ctx, VMDeleteOpts{Domain: "4_alpine", VMID: 4, Confirm: "4_alpine"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got = waitForJob(t, s2, job.ID, StateOK)
+	if fp2.deleteZvols[0] || !strings.Contains(got.Detail, "kept: tank/vms/a-disk1") {
+		t.Errorf("zvols = %v, detail = %q", fp2.deleteZvols, got.Detail)
 	}
 }

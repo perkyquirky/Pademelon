@@ -13,8 +13,9 @@ import (
 // fakeVMs records the device-add request and answers with a job. The
 // other VMSubmitter methods are not used here.
 type fakeVMs struct {
-	added actions.DeviceAddOpts
-	err   error
+	added   actions.DeviceAddOpts
+	deleted actions.VMDeleteOpts
+	err     error
 }
 
 func (f *fakeVMs) SubmitCreateVM(actions.CreateVMOpts) (*actions.Job, error) { return nil, nil }
@@ -25,6 +26,13 @@ func (f *fakeVMs) SubmitDeviceUpdate(context.Context, actions.DeviceUpdateOpts) 
 }
 func (f *fakeVMs) SubmitDeviceDelete(context.Context, actions.DeviceDeleteOpts) (*actions.Job, error) {
 	return nil, nil
+}
+func (f *fakeVMs) SubmitVMDelete(_ context.Context, opts actions.VMDeleteOpts) (*actions.Job, error) {
+	f.deleted = opts
+	if f.err != nil {
+		return nil, f.err
+	}
+	return &actions.Job{ID: "del1", Domain: opts.Domain, Action: actions.ActionVMDelete}, nil
 }
 func (f *fakeVMs) SubmitDeviceAdd(_ context.Context, opts actions.DeviceAddOpts) (*actions.Job, error) {
 	f.added = opts
@@ -64,6 +72,32 @@ func TestDeviceAddRoute(t *testing.T) {
 	fake.err = fmt.Errorf("%w: give exactly one device", actions.ErrBadUpdate)
 	if rec := postJSON(s, "/api/vm/4_alpine/device-add", cookie, `{}`); rec.Code != http.StatusBadRequest {
 		t.Errorf("refused add = %d, want 400", rec.Code)
+	}
+}
+
+// TestVMDeleteRoute checks the VM delete wiring: the VM id comes from
+// the cache, the typed name and the zvols choice reach the store, the
+// login gates it, and a VM that is not stopped is a 409.
+func TestVMDeleteRoute(t *testing.T) {
+	cache := model.NewCache()
+	cache.Set(model.Snapshot{VMs: []model.VM{{Domain: "7_testvm", ID: 7}}})
+	fake := &fakeVMs{}
+	s := New(Config{Cache: cache, Log: discardLogger(), Theme: DefaultTheme, Token: "tok-1", VMs: fake})
+	cookie := loginCookie(t, s, "tok-1")
+
+	rec := postJSON(s, "/api/vm/7_testvm/vm-delete", cookie, `{"confirm":"7_testvm","zvols":true}`)
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("delete = %d %s, want 202", rec.Code, rec.Body.String())
+	}
+	if fake.deleted.VMID != 7 || fake.deleted.Confirm != "7_testvm" || !fake.deleted.Zvols {
+		t.Errorf("store got %+v, want vm 7, the typed name and zvols", fake.deleted)
+	}
+	if rec := postJSON(s, "/api/vm/7_testvm/vm-delete", "", `{"confirm":"7_testvm"}`); rec.Code != http.StatusUnauthorized {
+		t.Errorf("no cookie = %d, want 401", rec.Code)
+	}
+	fake.err = fmt.Errorf("%w: 7_testvm is running", actions.ErrInvalidState)
+	if rec := postJSON(s, "/api/vm/7_testvm/vm-delete", cookie, `{"confirm":"7_testvm"}`); rec.Code != http.StatusConflict {
+		t.Errorf("running VM = %d, want 409", rec.Code)
 	}
 }
 
