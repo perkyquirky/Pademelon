@@ -521,7 +521,8 @@ func (c *Client) ISOs(ctx context.Context, dataset string) ([]string, error) {
 	if err := ValidDatasetName(dataset); err != nil {
 		return nil, err
 	}
-	res, err := c.Call(ctx, "filesystem.listdir", "/mnt/"+dataset, map[string]any{})
+	// The second parameter is query_filters, a list. An object is refused.
+	res, err := c.Call(ctx, "filesystem.listdir", "/mnt/"+dataset, []any{})
 	if err != nil {
 		return nil, err
 	}
@@ -534,7 +535,8 @@ func (c *Client) ISOs(ctx context.Context, dataset string) ([]string, error) {
 	}
 	out := []string{}
 	for _, it := range items {
-		if it.Type != "FILE_TYPE" {
+		// The middleware sends FILE. FILE_TYPE is the older spelling.
+		if it.Type != "FILE" && it.Type != "FILE_TYPE" {
 			continue
 		}
 		if strings.HasSuffix(strings.ToLower(it.Name), ".iso") {

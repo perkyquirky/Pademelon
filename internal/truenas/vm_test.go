@@ -195,7 +195,7 @@ func TestISOsFilterAndValidate(t *testing.T) {
 	f.listdir = map[string][]map[string]any{
 		"/mnt/tank/isos": {
 			{"name": "b.ISO", "type": "FILE_TYPE"},
-			{"name": "a.iso", "type": "FILE_TYPE"},
+			{"name": "a.iso", "type": "FILE"},
 			{"name": "c.img", "type": "FILE_TYPE"},
 			{"name": "subdir", "type": "DIRECTORY_TYPE"},
 		},

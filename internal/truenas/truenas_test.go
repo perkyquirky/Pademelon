@@ -332,6 +332,13 @@ func newFake(t *testing.T, tls bool) *fakeMiddleware {
 				if len(args) > 0 {
 					path, _ = args[0].(string)
 				}
+				// Refuse a non-list query_filters, as the middleware does.
+				if len(args) > 1 {
+					if _, ok := args[1].([]any); !ok {
+						f.replyError(conn, req.ID)
+						continue
+					}
+				}
 				f.mu.Lock()
 				rows := f.listdir[path]
 				f.mu.Unlock()
