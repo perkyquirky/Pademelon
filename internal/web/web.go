@@ -30,6 +30,7 @@ import (
 	"log/slog"
 	"net/http"
 	"reflect"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -370,6 +371,18 @@ func (s *Server) handleVMDisplay(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		body["displays"] = displays
+		// libvirt leaves the VNC password out of the domain XML unless
+		// the caller asks for secure info, so the XML password is often
+		// empty. The middleware device row carries it: use the row of
+		// the same protocol on the same port.
+		if d, ok := body["display"].(map[string]any); ok && d["password"] == "" {
+			for _, row := range displays {
+				if row["protocol"] == vm.Display.Protocol && strconv.Itoa(row["port"].(int)) == vm.Display.Port {
+					d["password"] = row["password"]
+					break
+				}
+			}
+		}
 		_, code, why := s.vncTarget(name)
 		body["browser"] = code == 0
 		body["browserWhy"] = why

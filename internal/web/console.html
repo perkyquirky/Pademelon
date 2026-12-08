@@ -41,9 +41,12 @@ try {
   const scheme = location.protocol === "https:" ? "wss://" : "ws://";
   const url = scheme + location.host + "/api/vm/" + encodeURIComponent(name) + "/vnc";
   status.textContent = "connecting…";
-  const rfb = new RFB(document.getElementById("pane"), url, {
-    credentials: { password: disp.display.password || "" },
-  });
+  // An empty string is a real password to noVNC, and the server then
+  // refuses it. With no known password, send no credentials, so noVNC
+  // raises credentialsrequired and the page asks for one.
+  const known = disp.display.password || "";
+  const rfb = new RFB(document.getElementById("pane"), url,
+    known ? { credentials: { password: known } } : {});
   rfb.scaleViewport = true;
   rfb.addEventListener("connect", () => {
     status.className = "";
@@ -51,8 +54,14 @@ try {
     rfb.focus();
   });
   rfb.addEventListener("credentialsrequired", () => {
-    status.className = "err";
-    status.textContent = "the VNC server asked for a password, and the display device has none.";
+    const typed = window.prompt("VNC password for " + name + ":");
+    if (typed === null) {
+      status.className = "err";
+      status.textContent = "no password given.";
+      rfb.disconnect();
+      return;
+    }
+    rfb.sendCredentials({ password: typed });
   });
   rfb.addEventListener("securityfailure", (e) => {
     status.className = "err";

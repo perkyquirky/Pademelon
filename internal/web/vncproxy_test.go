@@ -14,6 +14,7 @@ import (
 	"github.com/coder/websocket"
 
 	"pademelon/internal/model"
+	"pademelon/internal/truenas"
 )
 
 // fakeVNC listens on 127.0.0.1 and echoes every byte back, which is
@@ -118,6 +119,29 @@ func TestVNCProxyRefuses(t *testing.T) {
 	res.Body.Close()
 	if res.StatusCode != http.StatusUnauthorized {
 		t.Errorf("no token: status %d, want 401", res.StatusCode)
+	}
+}
+
+// TestDisplayPasswordFallsBackToMiddleware covers the usual libvirt
+// case: the domain XML has no passwd (it needs secure info), and the
+// middleware device row carries the password. The row on the same
+// protocol and port wins; the SPICE row's password must not leak in.
+func TestDisplayPasswordFallsBackToMiddleware(t *testing.T) {
+	cache := model.NewCache()
+	cache.Set(model.Snapshot{Connected: true, VMs: []model.VM{
+		{Domain: "4_alpine", ID: 4, Display: &model.Display{Protocol: "vnc", Port: "5900", Listen: "0.0.0.0"}},
+	}})
+	s := New(Config{Cache: cache, Log: discardLogger(), Theme: DefaultTheme,
+		VMConfig: &fakeVMConfig{devices: []truenas.VMDevice{
+			{ID: 58, Dtype: "DISPLAY", Attributes: map[string]any{"type": "SPICE", "port": float64(5900), "password": "spice-pw"}},
+			{ID: 56, Dtype: "DISPLAY", Attributes: map[string]any{"type": "VNC", "port": float64(5900), "password": "vnc-pw"}},
+		}}})
+	code, _, body := doGetBody(s, "/api/vm/4_alpine/display", nil)
+	if code != http.StatusOK || !strings.Contains(body, `"password": "vnc-pw"`) {
+		t.Fatalf("display = %d %s, want the VNC row's password", code, body)
+	}
+	if strings.Count(body, `"password": "spice-pw"`) != 1 {
+		t.Errorf("the SPICE password should appear in its own row only: %s", body)
 	}
 }
 
