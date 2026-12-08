@@ -115,7 +115,8 @@ func TestAttachDeviceShapes(t *testing.T) {
 	if err := c.VMAttachNic(ctx, 5, 300, NicDevice{Attach: "br0", Type: "VIRTIO"}); err != nil {
 		t.Fatalf("VMAttachNic: %v", err)
 	}
-	if err := c.VMAttachDisplay(ctx, 5, 400, DisplayDevice{Type: "VNC", Password: "pw", Port: 5900, Bind: "0.0.0.0"}); err != nil {
+	// VNC with a web port asked for: 25.10 refuses web on VNC, so both drop.
+	if err := c.VMAttachDisplay(ctx, 5, 400, DisplayDevice{Type: "VNC", Password: "pw", Port: 5900, Bind: "0.0.0.0", WebPort: 5907}); err != nil {
 		t.Fatalf("VMAttachDisplay: %v", err)
 	}
 	if err := c.VMAttachDisplay(ctx, 5, 401, DisplayDevice{Type: "SPICE", Password: "pw", Bind: "0.0.0.0"}); err != nil {
@@ -138,9 +139,15 @@ func TestAttachDeviceShapes(t *testing.T) {
 		t.Errorf("nic attrs = %v", nic)
 	}
 	disp := f.devices[3]
-	if disp["dtype"] != "DISPLAY" || disp["bind"] != "0.0.0.0" || disp["web"] != true ||
+	if disp["dtype"] != "DISPLAY" || disp["bind"] != "0.0.0.0" || disp["web"] != false ||
 		disp["password"] != "pw" || disp["port"] != float64(5900) {
 		t.Errorf("display attrs = %v", disp)
+	}
+	if _, has := disp["web_port"]; has {
+		t.Error("a VNC display must not carry a web port")
+	}
+	if f.devices[4]["web"] != true {
+		t.Errorf("a SPICE display keeps web access on, got %v", f.devices[4])
 	}
 	if _, has := f.devices[4]["port"]; has {
 		t.Error("display without a port must omit it (auto-assign), got a port key")

@@ -32,32 +32,15 @@ async function displayInfo() {
   return res.json();
 }
 
-async function truenasHost() {
-  try {
-    const res = await fetch("/api/truenas", { cache: "no-store" });
-    if (!res.ok) return "";
-    const tn = await res.json();
-    return tn.host || "";
-  } catch (e) { return ""; }
-}
-
 try {
-  const [disp, host] = await Promise.all([displayInfo(), truenasHost()]);
-  const target = host || location.hostname;
-  const webPort = disp.webPort || 0;
+  const disp = await displayInfo();
   if (!disp.display) throw new Error("this VM has no display device.");
-  if (disp.display.protocol !== "vnc") {
-    throw new Error("the browser console speaks VNC only — this VM's display is " + disp.display.protocol + ".");
-  }
-  if (!webPort) {
-    const vnc = (disp.displays || []).find(d => d.protocol === "vnc");
-    if (vnc && !vnc.web) {
-      throw new Error("web access is off for this VM's VNC display. turn on \"web access\" for the console device in the edit dialog, then stop and start the VM.");
-    }
-    throw new Error("this VM's VNC display has no web console port.");
-  }
-  const url = "ws://" + target + ":" + webPort;
-  status.textContent = "connecting to " + url + "…";
+  if (!disp.browser) throw new Error("no browser console: " + (disp.browserWhy || "this VM has no usable VNC display") + ".");
+  // Pademelon proxies the websocket to the VM's VNC port. TrueNAS 25.10
+  // has no web access for VNC devices, so the page never dials TrueNAS.
+  const scheme = location.protocol === "https:" ? "wss://" : "ws://";
+  const url = scheme + location.host + "/api/vm/" + encodeURIComponent(name) + "/vnc";
+  status.textContent = "connecting…";
   const rfb = new RFB(document.getElementById("pane"), url, {
     credentials: { password: disp.display.password || "" },
   });
@@ -67,11 +50,20 @@ try {
     status.textContent = "connected — click the screen to send input.";
     rfb.focus();
   });
+  rfb.addEventListener("credentialsrequired", () => {
+    status.className = "err";
+    status.textContent = "the VNC server asked for a password, and the display device has none.";
+  });
+  rfb.addEventListener("securityfailure", (e) => {
+    status.className = "err";
+    status.textContent = "VNC login failed: " + ((e.detail && e.detail.reason) || "wrong password") + ".";
+  });
   rfb.addEventListener("disconnect", (e) => {
+    if (status.className === "err") return; // keep the more exact reason
     status.className = "err";
     status.textContent = e.detail && e.detail.clean
       ? "disconnected (the console closed)."
-      : "disconnected — the websocket to " + url + " refused the connection. check that the VM is running and the web console port is reachable from this machine.";
+      : "disconnected — Pademelon could not reach the VM's VNC port. check that the VM is running; the Pademelon log has the reason.";
   });
 } catch (err) {
   status.className = "err";

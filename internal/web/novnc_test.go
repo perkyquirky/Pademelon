@@ -35,7 +35,7 @@ func TestConsolePagePins(t *testing.T) {
 	for _, want := range []string{
 		`import RFB from "/novnc/core/rfb.js"`,
 		"/api/vm/${encodeURIComponent(name)}/display",
-		`const url = "ws://" + target + ":" + webPort`,
+		`location.host + "/api/vm/" + encodeURIComponent(name) + "/vnc"`,
 		`id="status"`,
 	} {
 		if !strings.Contains(page, want) {

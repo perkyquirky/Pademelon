@@ -108,7 +108,8 @@ func TestWizardCoversTheMiddlewareSchema(t *testing.T) {
 	if err := c.VMAttachNic(ctx, 5, 300, NicDevice{Attach: "br0", Type: "E1000", MAC: "00:a0:98:12:34:56", TrustGuestRxFilters: true}); err != nil {
 		t.Fatalf("VMAttachNic: %v", err)
 	}
-	if err := c.VMAttachDisplay(ctx, 5, 400, DisplayDevice{Type: "VNC", Password: "pw", Port: 5900, Bind: "0.0.0.0", Resolution: "1920x1080", WebPort: 5901, Wait: true}); err != nil {
+	// SPICE, because 25.10 refuses web access (and so a web port) on VNC.
+	if err := c.VMAttachDisplay(ctx, 5, 400, DisplayDevice{Type: "SPICE", Password: "pw", Port: 5900, Bind: "0.0.0.0", Resolution: "1920x1080", WebPort: 5901, Wait: true}); err != nil {
 		t.Fatalf("VMAttachDisplay: %v", err)
 	}
 	byType := map[string]map[string]any{}
@@ -215,8 +216,9 @@ func TestVMCreateSendsSetOptions(t *testing.T) {
 }
 
 // TestDeviceOptionsReachTheWire checks the optional device fields and
-// the two defaults that must not change: the web listener stays on and
-// a sector size is never sent unless the operator picked one.
+// the defaults that must not change: the web listener stays on for
+// SPICE, it is always off for VNC (25.10 refuses it there), and a
+// sector size is never sent unless the operator picked one.
 func TestDeviceOptionsReachTheWire(t *testing.T) {
 	f := newFake(t, false)
 	c, cancel := connectFake(t, f)
@@ -226,22 +228,35 @@ func TestDeviceOptionsReachTheWire(t *testing.T) {
 	if err := c.VMAttachDisk(ctx, 5, 200, DiskDevice{Zvol: "a/b", SizeMiB: 1, Bus: "VIRTIO"}); err != nil {
 		t.Fatalf("VMAttachDisk: %v", err)
 	}
-	if err := c.VMAttachDisplay(ctx, 5, 400, DisplayDevice{Type: "VNC", Password: "pw", Bind: "0.0.0.0"}); err != nil {
+	if err := c.VMAttachDisplay(ctx, 5, 400, DisplayDevice{Type: "SPICE", Password: "pw", Bind: "0.0.0.0"}); err != nil {
 		t.Fatalf("VMAttachDisplay: %v", err)
 	}
-	if err := c.VMAttachDisplay(ctx, 5, 401, DisplayDevice{Type: "VNC", Password: "pw", Bind: "127.0.0.1", NoWeb: true, Resolution: "1280x720", WebPort: 5950, Wait: true}); err != nil {
+	if err := c.VMAttachDisplay(ctx, 5, 401, DisplayDevice{Type: "SPICE", Password: "pw", Bind: "127.0.0.1", NoWeb: true, Resolution: "1280x720", WebPort: 5950, Wait: true}); err != nil {
 		t.Fatalf("VMAttachDisplay with options: %v", err)
 	}
-	disk, plain, tuned := f.devices[0], f.devices[1], f.devices[2]
+	if err := c.VMAttachDisplay(ctx, 5, 402, DisplayDevice{Type: "VNC", Password: "pw", Bind: "0.0.0.0", WebPort: 5951}); err != nil {
+		t.Fatalf("VMAttachDisplay VNC: %v", err)
+	}
+	disk, plain, tuned, vnc := f.devices[0], f.devices[1], f.devices[2], f.devices[3]
+	if vnc["web"] != false {
+		t.Errorf("VNC display web = %v, want false; 25.10 refuses web access on VNC", vnc["web"])
+	}
+	if _, has := vnc["web_port"]; has {
+		t.Errorf("VNC display carries a web port: %v", vnc)
+	}
 	for _, name := range []string{"iotype", "logical_sectorsize", "physical_sectorsize"} {
 		if _, present := disk[name]; present {
 			t.Errorf("disk payload carries %q although none was chosen", name)
 		}
 	}
 	if plain["web"] != true {
-		t.Errorf("display web = %v, want true by default; the browser console needs it", plain["web"])
+		t.Errorf("SPICE display web = %v, want true by default", plain["web"])
 	}
-	if tuned["web"] != false || tuned["resolution"] != "1280x720" || tuned["web_port"] != float64(5950) || tuned["wait"] != true || tuned["bind"] != "127.0.0.1" {
+	if tuned["web"] != false || tuned["resolution"] != "1280x720" || tuned["wait"] != true || tuned["bind"] != "127.0.0.1" {
 		t.Errorf("display options = %v", tuned)
+	}
+	// A web port without web access means nothing, so it is not sent.
+	if _, has := tuned["web_port"]; has {
+		t.Errorf("display with web off carries a web port: %v", tuned)
 	}
 }

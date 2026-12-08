@@ -30,8 +30,8 @@ import (
 	"log/slog"
 	"net/http"
 	"reflect"
-	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"pademelon/internal/actions"
@@ -65,6 +65,8 @@ type Server struct {
 	vms      VMSubmitter
 	vmcfg    VMConfigSource
 	isos     ISOUploader
+
+	vncSessions atomic.Int32 // open browser-console proxies
 }
 
 // ActionSubmitter is the slice of the actions store the web layer uses.
@@ -246,10 +248,14 @@ func (s *Server) Handler() http.Handler {
 	// tier when one is configured. Without a token the deployment is
 	// open by design (LAN-facing, per the README), and the raw XML route
 	// already carries the same password to the same audience.
+	// The console proxy reaches the same VNC port the display route
+	// describes, so it joins the same tier.
 	if s.auth.token != "" {
 		mux.Handle("GET /api/vm/{name}/display", s.requireToken(http.HandlerFunc(s.handleVMDisplay)))
+		mux.Handle("GET /api/vm/{name}/vnc", s.requireToken(http.HandlerFunc(s.handleVNCProxy)))
 	} else {
 		mux.HandleFunc("GET /api/vm/{name}/display", s.handleVMDisplay)
+		mux.HandleFunc("GET /api/vm/{name}/vnc", s.handleVNCProxy)
 	}
 	// The config route carries the device attributes, display
 	// password included — the same secret tiering as the display
@@ -353,23 +359,20 @@ func (s *Server) handleVMDisplay(w http.ResponseWriter, r *http.Request) {
 				"password": vm.Display.Password,
 			}
 		}
-		// The web console port lives in the middleware's device row, not
-		// in the domain XML. A VM can carry more than one display device,
-		// for example one VNC and one SPICE, so the route lists them all
-		// and picks the VNC device for the browser console. noVNC speaks
-		// VNC only: a SPICE web port is never a console target.
-		// The port is set even when web is false, but then no process
-		// listens on it, so web false leaves webPort 0. A missing web field
-		// counts as on, because the middleware default is true.
-		webPort := 0
+		// A VM can carry more than one display device, for example one
+		// VNC and one SPICE. The middleware rows list them all. The
+		// browser console goes through the /vnc proxy route to the XML
+		// display, so it needs a VNC display with a fixed port.
 		displays := []map[string]any{}
 		if s.vmcfg != nil && vm.ID != 0 {
 			if devices, err := s.vmcfg.VMDevices(r.Context(), vm.ID); err == nil {
-				displays, webPort = displayRows(devices, vm.Display)
+				displays = displayRows(devices)
 			}
 		}
 		body["displays"] = displays
-		body["webPort"] = webPort
+		_, code, why := s.vncTarget(name)
+		body["browser"] = code == 0
+		body["browserWhy"] = why
 		s.writeJSON(w, body)
 		return
 	}
@@ -377,21 +380,16 @@ func (s *Server) handleVMDisplay(w http.ResponseWriter, r *http.Request) {
 }
 
 // displayRows turns the middleware DISPLAY devices into the rows the
-// console dialog shows, and returns the web port for the browser
-// console. That port comes from a VNC device with web access on. If
-// several VNC devices exist, the one on the XML display port wins.
-func displayRows(devices []truenas.VMDevice, xml *model.Display) ([]map[string]any, int) {
+// console dialog lists.
+func displayRows(devices []truenas.VMDevice) []map[string]any {
 	rows := []map[string]any{}
-	webPort, matched := 0, false
 	for _, d := range devices {
 		if d.Dtype != "DISPLAY" {
 			continue
 		}
 		typ, _ := d.Attributes["type"].(string)
-		typ = strings.ToLower(typ)
 		port, _ := d.Attributes["port"].(float64)
-		wp, _ := d.Attributes["web_port"].(float64)
-		web := true
+		web := true // the middleware default
 		if on, ok := d.Attributes["web"].(bool); ok {
 			web = on
 		}
@@ -399,23 +397,14 @@ func displayRows(devices []truenas.VMDevice, xml *model.Display) ([]map[string]a
 		password, _ := d.Attributes["password"].(string)
 		rows = append(rows, map[string]any{
 			"device":   d.ID,
-			"protocol": typ,
+			"protocol": strings.ToLower(typ),
 			"port":     int(port),
-			"webPort":  int(wp),
 			"web":      web,
 			"bind":     bind,
 			"password": password,
 		})
-		if typ != "vnc" || !web || wp == 0 || matched {
-			continue
-		}
-		onXMLPort := xml != nil && xml.Port == strconv.Itoa(int(port))
-		if webPort == 0 || onXMLPort {
-			webPort = int(wp)
-			matched = onXMLPort
-		}
 	}
-	return rows, webPort
+	return rows
 }
 
 // handleRefresh pokes the poll loop for an out-of-band poll. It is a

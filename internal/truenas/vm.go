@@ -479,17 +479,19 @@ func (c *Client) VMAttachNic(ctx context.Context, vmID, order int, d NicDevice) 
 	return c.attachDevice(ctx, vmID, order, attrs)
 }
 
-// VMAttachDisplay attaches the console. Web is sent explicitly: the
-// in-browser console (noVNC) rides the websocket listener it
-// enables, and leaving it to a default that could change is how
-// features disappear quietly.
+// VMAttachDisplay attaches the console. Web is sent explicitly, so a
+// changed middleware default cannot change the device. TrueNAS 25.10
+// refuses web access on a VNC device ("please use SPICE instead"), so
+// a VNC device always gets web false and no web port. The browser
+// console for VNC goes through Pademelon's own proxy instead.
 func (c *Client) VMAttachDisplay(ctx context.Context, vmID, order int, d DisplayDevice) error {
+	web := !d.NoWeb && !strings.EqualFold(d.Type, "VNC")
 	attrs := map[string]any{
 		"dtype":    "DISPLAY",
 		"type":     d.Type,
 		"password": d.Password,
 		"bind":     d.Bind,
-		"web":      !d.NoWeb,
+		"web":      web,
 	}
 	if d.Port > 0 {
 		attrs["port"] = d.Port
@@ -497,7 +499,7 @@ func (c *Client) VMAttachDisplay(ctx context.Context, vmID, order int, d Display
 	if d.Resolution != "" {
 		attrs["resolution"] = d.Resolution
 	}
-	if d.WebPort > 0 {
+	if web && d.WebPort > 0 {
 		attrs["web_port"] = d.WebPort
 	}
 	if d.Wait {

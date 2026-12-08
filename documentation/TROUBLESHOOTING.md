@@ -200,13 +200,19 @@ curl -s http://localhost:8088/api/vms | python3 -m json.tool
 
 ### VM display devices
 
-A VM can have more than one display device, for example one VNC and one SPICE. The browser console uses the VNC device only. It needs `"web": true` on that device. Replace `<id>` with the VM id (the number before the underscore in the domain name):
+A VM can have more than one display device, for example one VNC and one SPICE. The browser console uses the VNC device only.
+
+TrueNAS 25.10 does not give web access to VNC devices. It refuses `"web": true` on them. Pademelon does not need it: the browser opens a websocket to Pademelon (`/api/vm/<domain>/vnc`), and Pademelon connects to the VNC port over TCP. So Pademelon must reach `<truenas-host>:<vnc port>`, and the display device must bind to an address Pademelon can reach, for example `0.0.0.0`.
+
+Replace `<id>` with the VM id (the number before the underscore in the domain name):
 
 ```shell
 midclt call vm.device.query '[["vm","=",<id>]]' | jq '.[] | select(.attributes.dtype=="DISPLAY") | .attributes'
-# which ports have a listener (web_port has none when web is false)
+# which ports have a listener, and on which address
 ss -ltnp | grep <port>
 ```
+
+If the browser console does not connect, look in the Pademelon log for `vnc proxy: dial failed`. That line names the address that Pademelon tried.
 
 ### Middleware schemas for the VM calls
 

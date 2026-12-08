@@ -1335,7 +1335,7 @@ dialog#edit-dialog { max-width: 570px; max-height: calc(100vh - 60px); overflow-
 
     <details class="create-sec">
       <summary>console</summary>
-      <label class="ctl" title="VNC works with the browser console; SPICE needs a SPICE client">console — protocol
+      <label class="ctl" title="VNC works with the browser console in Pademelon; SPICE needs a SPICE client">console — protocol
         <select id="create-display-type" aria-label="Console protocol">
           <option value="VNC" selected>VNC</option>
           <option value="SPICE">SPICE</option>
@@ -1370,7 +1370,7 @@ dialog#edit-dialog { max-width: 570px; max-height: calc(100vh - 60px); overflow-
         <option value="127.0.0.1"></option>
         <option value="::"></option>
       </datalist>
-      <label class="ctl" title="the websocket listener that the browser console needs">console — web access
+      <label class="ctl" title="the TrueNAS web display; TrueNAS 25.10 has it for SPICE only. The browser console for VNC does not need it">console — web access
         <input type="checkbox" id="create-display-web" checked>
       </label>
       <label class="ctl" title="needs web access">console — web port
@@ -2467,7 +2467,7 @@ function vncLink(display) {
   return scheme + "://" + host + ":" + display.port;
 }
 
-function renderVNC(display, webPort, displays) {
+function renderVNC(display, browser, browserWhy, displays) {
   if (!display) {
     vncBody.innerHTML = `<p class="auth-hint">this VM has no display device.</p>`;
     return;
@@ -2489,30 +2489,22 @@ function renderVNC(display, webPort, displays) {
   } else {
     html += `<p class="auth-hint">no password in the domain xml — stop the VM, then set one under edit… → console.</p>`;
   }
-  // The in-browser console speaks VNC over the display device's
-  // websocket port — noVNC in a new tab, no desktop client, no port
-  // typing. A spice console, or a display without the web port, keeps
-  // the button disabled with the reason on it.
-  // A VM can carry more than one display device. List them all, so a
-  // VNC device with web access off is visible next to a SPICE device
-  // with web access on.
+  // The in-browser console is noVNC in a new tab. Pademelon proxies its
+  // websocket to the VNC port, because TrueNAS 25.10 has no web access
+  // for VNC devices. A VM can carry more than one display device, so
+  // all of them are listed, each with its desktop link.
   if (displays.length > 1) {
-    html += `<p class="auth-hint">this VM has ${displays.length} display devices:</p><ul class="auth-hint">` +
+    html += `<p class="auth-hint" style="margin-top: 12px">this VM has ${displays.length} display devices:</p><ul class="auth-hint">` +
       displays.map(d => {
         const link = vncLink({ protocol: d.protocol, port: String(d.port || "") });
-        const label = `${esc(d.protocol || "?")} on port ${esc(String(d.port || "auto"))}, web access ${d.web ? "on" : "off"}`;
+        const label = `${esc(d.protocol || "?")} on port ${esc(String(d.port || "auto"))}`;
         return `<li>${link ? `<a href="${esc(link)}">${label}</a>` : label}</li>`;
       }).join("") + `</ul>`;
   }
-  const novncReady = display.protocol === "vnc" && webPort > 0;
-  if (!novncReady) {
-    const vnc = displays.find(d => d.protocol === "vnc");
-    let why = "the browser console needs a VNC display with web access on.";
-    if (displays.length && !vnc) why = "the browser console speaks VNC only, and this VM has no VNC display.";
-    else if (vnc && !vnc.web) why = "web access is off for the VNC display. turn it on under edit… → devices → console, then stop and start the VM.";
-    html += `<p class="auth-hint">${esc(why)}</p>`;
+  if (!browser) {
+    html += `<p class="auth-hint">no browser console: ${esc(browserWhy || "this VM has no usable VNC display")}.</p>`;
   }
-  html += `<div class="auth-actions"><button type="button" id="vnc-novnc"${novncReady ? "" : " disabled"} title="${novncReady ? "opens the noVNC console in a new tab" : "needs a VNC display with the web console enabled"}">open in a browser tab</button></div>`;
+  html += `<div class="auth-actions"><button type="button" id="vnc-novnc"${browser ? "" : " disabled"} title="${browser ? "opens the noVNC console in a new tab" : "needs a VNC display with a fixed port"}">open in a browser tab</button></div>`;
   vncBody.innerHTML = html;
   vncPasswordText = display.password || "";
   const copyBtn = document.getElementById("vnc-copy");
@@ -2542,7 +2534,7 @@ async function openVNC(domain) {
     if (res.status === 401) throw new Error("log in first — the console password sits behind the token");
     if (!res.ok) throw new Error("HTTP " + res.status);
     const body = await res.json();
-    renderVNC(body.display, body.webPort || 0, body.displays || []);
+    renderVNC(body.display, !!body.browser, body.browserWhy || "", body.displays || []);
   } catch (err) {
     vncBody.innerHTML = `<p class="auth-hint">couldn't load the console details: ${esc(err.message)}</p>`;
   }
@@ -2697,9 +2689,9 @@ function deviceFormHtml(d, isos, bridges) {
       <label class="ctl" title="port for console clients, 5900 to 65535; empty picks one">port
         <input type="number" data-dev-port="${d.id}" min="5900" max="65535" value="${attrs.port ? attrs.port : ""}" placeholder="auto">
       </label>
-      <label class="ctl" title="the websocket listener that the browser console needs; takes effect after the VM stops and starts">web access
+      ${String(attrs.type).toUpperCase() === "SPICE" ? `<label class="ctl" title="the TrueNAS web display for SPICE; TrueNAS 25.10 has it for SPICE devices only; takes effect after the VM stops and starts">web access
         <input type="checkbox" data-dev-web="${d.id}"${attrs.web === false ? "" : " checked"}>
-      </label>
+      </label>` : ""}
       <div class="auth-actions"><button type="button" data-dev-apply="${d.id}" data-dev-type="DISPLAY" title="save this change; it takes effect after the VM stops and starts">apply</button></div>`;
   }
   return `<span class="auth-hint">disk paths are not editable here — remove the disk and attach a new one instead.</span>`;
@@ -2713,7 +2705,7 @@ function deviceRowHtml(d, isos, bridges) {
   if (d.dtype === "DISPLAY") {
     summary = "console — " + String(attrs.type || "?").toLowerCase() +
       (attrs.port ? " on port " + attrs.port : " (auto port)") +
-      ", web access " + (attrs.web === false ? "off" : "on");
+      (String(attrs.type).toUpperCase() === "SPICE" ? ", web access " + (attrs.web === false ? "off" : "on") : "");
   }
   if (d.dtype === "DISK") summary = "disk — " + (attrs.path || attrs.zvol_name || "?") + " (" + String(attrs.type || "?").toLowerCase() + ")";
   const editable = d.dtype !== "DISK";
@@ -2862,8 +2854,10 @@ editBody.addEventListener("click", async (e) => {
     } else if (type === "DISPLAY") {
       attributes = {
         password: editBody.querySelector(`[data-dev-password="${id}"]`).value,
-        web: editBody.querySelector(`[data-dev-web="${id}"]`).checked,
       };
+      // Only SPICE devices have the web access box: 25.10 refuses web on VNC.
+      const webBox = editBody.querySelector(`[data-dev-web="${id}"]`);
+      if (webBox) attributes.web = webBox.checked;
       const port = Number(editBody.querySelector(`[data-dev-port="${id}"]`).value) || 0;
       if (port) attributes.port = port;
     }
@@ -3033,7 +3027,11 @@ function refreshCreateDependents() {
     document.getElementById(id).disabled = !nicOn;
   }
 
-  document.getElementById("create-display-web-port").disabled = !document.getElementById("create-display-web").checked;
+  // TrueNAS 25.10 refuses web access on a VNC display.
+  const spice = document.getElementById("create-display-type").value === "SPICE";
+  const webBox = document.getElementById("create-display-web");
+  webBox.disabled = !spice;
+  document.getElementById("create-display-web-port").disabled = !spice || !webBox.checked;
 }
 createDialog.addEventListener("input", refreshCreateDependents);
 createDialog.addEventListener("change", refreshCreateDependents);

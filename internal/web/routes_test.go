@@ -249,57 +249,29 @@ func TestVMDisplayRoute(t *testing.T) {
 		t.Errorf("/api/vms should still carry the display's non-secret fields, got: %s", body)
 	}
 
-	// With the middleware on, the display device's web console port
-	// rides along — the noVNC tab connects there.
-	withPort := New(Config{Cache: cache, Log: discardLogger(), Theme: DefaultTheme,
-		VMConfig: &fakeVMConfig{devices: []truenas.VMDevice{
-			{ID: 9, Dtype: "DISPLAY", Attributes: map[string]any{"type": "VNC", "port": float64(5900), "web_port": float64(5700)}},
-		}}})
-	code, _, body = doGetBody(withPort, "/api/vm/3_win/display", nil)
-	if code != http.StatusOK || !strings.Contains(body, `"webPort": 5700`) {
-		t.Errorf("display with a web console port = %d %s, want webPort 5700", code, body)
-	}
-
-	// Web access off: the port is set but nothing listens on it, so
-	// the route serves 0 and the console tab asks for web access.
-	webOff := New(Config{Cache: cache, Log: discardLogger(), Theme: DefaultTheme,
-		VMConfig: &fakeVMConfig{devices: []truenas.VMDevice{
-			{ID: 9, Dtype: "DISPLAY", Attributes: map[string]any{"type": "VNC", "port": float64(5900), "web_port": float64(5700), "web": false}},
-		}}})
-	code, _, body = doGetBody(webOff, "/api/vm/3_win/display", nil)
-	if code != http.StatusOK || !strings.Contains(body, `"webPort": 0`) {
-		t.Errorf("display with web access off = %d %s, want webPort 0", code, body)
-	}
-
-	// VNC with web off next to SPICE with web on: the SPICE web port
-	// is never the console target, and both devices are listed.
+	// With the middleware on, the route lists every display device.
+	// The browser flag follows the XML display: VNC with a fixed port.
+	// 3_win's listen address is 0.0.0.0 and no middleware host is set,
+	// so there is no host to dial and the flag is false with a reason.
 	mixed := New(Config{Cache: cache, Log: discardLogger(), Theme: DefaultTheme,
 		VMConfig: &fakeVMConfig{devices: []truenas.VMDevice{
-			{ID: 9, Dtype: "DISPLAY", Attributes: map[string]any{"type": "VNC", "port": float64(5900), "web_port": float64(5907), "web": false}},
+			{ID: 9, Dtype: "DISPLAY", Attributes: map[string]any{"type": "VNC", "port": float64(5900), "web": false}},
 			{ID: 10, Dtype: "DISPLAY", Attributes: map[string]any{"type": "SPICE", "port": float64(5906), "web_port": float64(5955), "web": true}},
 		}}})
 	code, _, body = doGetBody(mixed, "/api/vm/3_win/display", nil)
 	var got struct {
-		WebPort  int              `json:"webPort"`
-		Displays []map[string]any `json:"displays"`
+		Browser    bool             `json:"browser"`
+		BrowserWhy string           `json:"browserWhy"`
+		Displays   []map[string]any `json:"displays"`
 	}
 	if err := json.Unmarshal([]byte(body), &got); err != nil || code != http.StatusOK {
-		t.Fatalf("vnc off + spice on = %d %s (%v)", code, body, err)
+		t.Fatalf("vnc + spice = %d %s (%v)", code, body, err)
 	}
-	if got.WebPort != 0 || len(got.Displays) != 2 {
-		t.Errorf("vnc off + spice on: webPort %d, %d displays; want 0 and 2", got.WebPort, len(got.Displays))
+	if len(got.Displays) != 2 || got.Displays[0]["protocol"] != "vnc" || got.Displays[1]["protocol"] != "spice" {
+		t.Errorf("displays = %v, want vnc and spice", got.Displays)
 	}
-
-	// VNC with web on next to SPICE: the VNC web port wins.
-	mixedOn := New(Config{Cache: cache, Log: discardLogger(), Theme: DefaultTheme,
-		VMConfig: &fakeVMConfig{devices: []truenas.VMDevice{
-			{ID: 10, Dtype: "DISPLAY", Attributes: map[string]any{"type": "SPICE", "port": float64(5906), "web_port": float64(5955), "web": true}},
-			{ID: 9, Dtype: "DISPLAY", Attributes: map[string]any{"type": "VNC", "port": float64(5900), "web_port": float64(5907), "web": true}},
-		}}})
-	_, _, body = doGetBody(mixedOn, "/api/vm/3_win/display", nil)
-	got.WebPort = 0
-	if err := json.Unmarshal([]byte(body), &got); err != nil || got.WebPort != 5907 {
-		t.Errorf("vnc on + spice = %s (%v), want webPort 5907", body, err)
+	if got.Browser || got.BrowserWhy == "" {
+		t.Errorf("browser = %v (%q), want false with a reason: no host to dial", got.Browser, got.BrowserWhy)
 	}
 
 	// Token configured: anonymous gets 401, Bearer gets the password.
