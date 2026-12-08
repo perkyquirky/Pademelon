@@ -107,3 +107,21 @@ func TestPageDisplayResolutionsMatchServer(t *testing.T) {
 		t.Errorf("page resolutions = %v, want the server's %v", page, want)
 	}
 }
+
+// TestPageEditFieldsMatchServer pins the edit form's save body to
+// UpdateVMOpts, as TestPageCreateFieldsMatchServer does for create.
+func TestPageEditFieldsMatchServer(t *testing.T) {
+	block := regexp.MustCompile(`(?s)if \(e\.target\.id === "edit-save"\) \{.*?const opts = \{(.*?)\n    \};`).FindSubmatch(indexHTML)
+	if block == nil {
+		t.Fatal("the edit-save body was not found in index.html; did the markup change shape?")
+	}
+	var got []string
+	for _, row := range regexp.MustCompile(`(?m)^\s+(\w+):`).FindAllSubmatch(block[1], -1) {
+		got = append(got, string(row[1]))
+	}
+	sort.Strings(got)
+	want := jsonTags(actions.UpdateVMOpts{}, "domain", "id")
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("edit-save sends %v, UpdateVMOpts takes %v", got, want)
+	}
+}

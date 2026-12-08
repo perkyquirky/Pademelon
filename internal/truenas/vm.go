@@ -160,6 +160,28 @@ type VMInstance struct {
 	Time        string  `json:"time"`
 	Autostart   bool    `json:"autostart"`
 	Status      VMState `json:"status"`
+
+	// The fields below are editable through vm.update on 25.10. A null
+	// from the middleware decodes to the zero value.
+	Cores             int    `json:"cores"`
+	Threads           int    `json:"threads"`
+	CPUSet            string `json:"cpuset"`
+	NodeSet           string `json:"nodeset"`
+	PinVCPUs          bool   `json:"pin_vcpus"`
+	CPUTopology       bool   `json:"enable_cpu_topology_extension"`
+	HideFromMSR       bool   `json:"hide_from_msr"`
+	MinMemoryMiB      int    `json:"min_memory"`
+	TPM               bool   `json:"trusted_platform_module"`
+	MachineType       string `json:"machine_type"`
+	ArchType          string `json:"arch_type"`
+	HyperV            bool   `json:"hyperv_enlightenments"`
+	ShutdownTimeout   int    `json:"shutdown_timeout"`
+	SuspendOnSnapshot bool   `json:"suspend_on_snapshot"`
+	CommandLineArgs   string `json:"command_line_args"`
+
+	// Read only: vm.update does not accept these on 25.10.
+	BootloaderOVMF string `json:"bootloader_ovmf"`
+	SecureBoot     bool   `json:"enable_secure_boot"`
 }
 
 // VMDevice is one row of vm.device.query. Attributes stay the
@@ -265,9 +287,11 @@ func (c *Client) VMUpdateDevice(ctx context.Context, id int, fields map[string]a
 // explicit choice: zvol destroys the disk volume, raw_file unlinks
 // a raw image; both default false so a plain remove never destroys
 // data. The middleware refuses while the VM runs, even with force.
+// The option is "zvol" here. vm.delete uses "zvols", and 25.10 refuses
+// that spelling on vm.device.delete.
 func (c *Client) VMDeleteDevice(ctx context.Context, id int, zvol, rawFile, force bool) error {
 	_, err := c.Call(ctx, "vm.device.delete", id, map[string]any{
-		"zvols":    zvol,
+		"zvol":     zvol,
 		"raw_file": rawFile,
 		"force":    force,
 	})

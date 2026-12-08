@@ -348,6 +348,55 @@ func TestVMUpdateAppliesFields(t *testing.T) {
 	}
 }
 
+// TestVMUpdateFieldsMatchSchema pins the vm.update body to the 25.10
+// schema: empty nullable fields go as null, the cpu model applies only
+// in CUSTOM mode, and a zero cores, threads or timeout is left out.
+func TestVMUpdateFieldsMatchSchema(t *testing.T) {
+	cleared := updateFields(UpdateVMOpts{CPUMode: "HOST-MODEL", CPUModel: "Haswell"})
+	for _, key := range []string{"cpu_model", "cpuset", "nodeset", "min_memory", "machine_type", "arch_type"} {
+		v, ok := cleared[key]
+		if !ok || v != nil {
+			t.Errorf("%s = %v (present %v), want null", key, v, ok)
+		}
+	}
+	for _, key := range []string{"cores", "threads", "shutdown_timeout"} {
+		if _, ok := cleared[key]; ok {
+			t.Errorf("%s is present with a zero value, want it left out", key)
+		}
+	}
+
+	set := updateFields(UpdateVMOpts{
+		CPUMode: "CUSTOM", CPUModel: "Haswell", Cores: 2, Threads: 2, CPUSet: "0-3",
+		PinVCPUs: true, MinMemoryMiB: 512, TPM: true, ShutdownTimeout: 120, HyperV: true,
+	})
+	want := map[string]any{
+		"cpu_model": "Haswell", "cores": 2, "threads": 2, "cpuset": "0-3", "pin_vcpus": true,
+		"min_memory": 512, "trusted_platform_module": true, "shutdown_timeout": 120,
+		"hyperv_enlightenments": true,
+	}
+	for k, v := range want {
+		if set[k] != v {
+			t.Errorf("%s = %v, want %v", k, set[k], v)
+		}
+	}
+
+	// Every key must be one vm.update accepts on 25.10. Name and uuid
+	// are left out on purpose: the domain name carries the name.
+	accepted := map[string]bool{}
+	for _, k := range []string{"command_line_args", "cpu_mode", "cpu_model", "name", "description",
+		"vcpus", "cores", "threads", "cpuset", "nodeset", "enable_cpu_topology_extension", "pin_vcpus",
+		"suspend_on_snapshot", "trusted_platform_module", "memory", "min_memory", "hyperv_enlightenments",
+		"bootloader", "autostart", "hide_from_msr", "ensure_display_device", "time", "shutdown_timeout",
+		"arch_type", "machine_type", "uuid"} {
+		accepted[k] = true
+	}
+	for k := range set {
+		if !accepted[k] {
+			t.Errorf("vm.update does not accept %q on 25.10", k)
+		}
+	}
+}
+
 func TestSubmitVMUpdateValidation(t *testing.T) {
 	s := newProvisionStore(&fakeProvisioner{})
 	cases := []struct {
@@ -357,6 +406,9 @@ func TestSubmitVMUpdateValidation(t *testing.T) {
 		{name: "no id", opts: UpdateVMOpts{Domain: "7_x"}},
 		{name: "memory under the floor", opts: UpdateVMOpts{Domain: "7_x", ID: 7, MemoryMiB: 5, VCPUs: 1}},
 		{name: "bad bootloader", opts: UpdateVMOpts{Domain: "7_x", ID: 7, MemoryMiB: 512, VCPUs: 1, Bootloader: "GRUB"}},
+		{name: "min memory over memory", opts: UpdateVMOpts{Domain: "7_x", ID: 7, MemoryMiB: 512, VCPUs: 1, MinMemoryMiB: 1024}},
+		{name: "shutdown timeout too long", opts: UpdateVMOpts{Domain: "7_x", ID: 7, MemoryMiB: 512, VCPUs: 1, ShutdownTimeout: 900}},
+		{name: "pin without a cpu set", opts: UpdateVMOpts{Domain: "7_x", ID: 7, MemoryMiB: 512, VCPUs: 1, PinVCPUs: true}},
 	}
 	for _, tc := range cases {
 		if _, err := s.SubmitVMUpdate(tc.opts); !errors.Is(err, ErrBadUpdate) {

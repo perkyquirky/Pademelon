@@ -401,7 +401,19 @@ func newFake(t *testing.T, tls bool) *fakeMiddleware {
 				if len(args) > 1 {
 					id, _ := args[0].(float64)
 					opts, _ := args[1].(map[string]any)
-					entry := map[string]any{"id": int(id), "zvols": opts["zvols"] == true,
+					// Refuse unknown options, as the middleware does.
+					bad := false
+					for k := range opts {
+						if k != "zvol" && k != "raw_file" && k != "force" {
+							bad = true
+						}
+					}
+					if bad {
+						f.mu.Unlock()
+						f.replyError(conn, req.ID)
+						continue
+					}
+					entry := map[string]any{"id": int(id), "zvol": opts["zvol"] == true,
 						"raw_file": opts["raw_file"] == true, "force": opts["force"] == true}
 					f.devDeletes = append(f.devDeletes, entry)
 				}

@@ -315,8 +315,8 @@ func TestVMUpdateFieldsAndDeviceWrites(t *testing.T) {
 		t.Fatalf("device deletes = %v, want one", f.devDeletes)
 	}
 	del := f.devDeletes[0]
-	if del["id"] != 3 || del["zvols"] != true || del["raw_file"] != false || del["force"] != false {
-		t.Errorf("delete payload = %v, want id 3 zvols true", del)
+	if del["id"] != 3 || del["zvol"] != true || del["raw_file"] != false || del["force"] != false {
+		t.Errorf("delete payload = %v, want id 3 zvol true", del)
 	}
 }
 

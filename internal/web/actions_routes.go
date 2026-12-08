@@ -265,27 +265,16 @@ func (s *Server) handleVMUpdate(w http.ResponseWriter, r *http.Request) {
 		s.actionJSON(w, http.StatusNotFound, map[string]string{"error": why})
 		return
 	}
-	var body struct {
-		Description string `json:"description"`
-		MemoryMiB   int    `json:"memoryMiB"`
-		VCPUs       int    `json:"vcpus"`
-		Bootloader  string `json:"bootloader"`
-		CPUMode     string `json:"cpuMode"`
-		CPUModel    string `json:"cpuModel"`
-		Time        string `json:"time"`
-		Autostart   bool   `json:"autostart"`
-	}
+	// The body speaks UpdateVMOpts' camelCase tags. Domain and ID come
+	// from the cache, never from the request.
+	var body actions.UpdateVMOpts
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20))
 	if err := dec.Decode(&body); err != nil {
 		s.actionJSON(w, http.StatusBadRequest, map[string]string{"error": "update needs a JSON body"})
 		return
 	}
-	job, err := s.vms.SubmitVMUpdate(actions.UpdateVMOpts{
-		Domain: domain, ID: id,
-		Description: body.Description, MemoryMiB: body.MemoryMiB, VCPUs: body.VCPUs,
-		Bootloader: body.Bootloader, CPUMode: body.CPUMode, CPUModel: body.CPUModel,
-		Time: body.Time, Autostart: body.Autostart,
-	})
+	body.Domain, body.ID = domain, id
+	job, err := s.vms.SubmitVMUpdate(body)
 	if s.editSentinel(w, domain, job, err) {
 		s.log.Info("update submitted", "domain", domain, "job", job.ID)
 		s.actionJSON(w, http.StatusAccepted, job)

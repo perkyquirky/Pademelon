@@ -442,7 +442,7 @@ func normalizeCreate(opts *CreateVMOpts) error {
 	if err := normalizeVMChoices(ErrBadCreate, &opts.Bootloader, &opts.CPUMode, &opts.Time); err != nil {
 		return err
 	}
-	if err := normalizeVMExtras(opts); err != nil {
+	if err := normalizeVMExtras(ErrBadCreate, opts); err != nil {
 		return err
 	}
 	if err := normalizeDisk(opts.Disk); err != nil {
@@ -563,6 +563,58 @@ func normalizeVMChoices(bad error, bootloader, cpuMode, clock *string) error {
 	return nil
 }
 
+// updateFields builds the vm.update body. An empty string on a nullable
+// field becomes null, which is the middleware's "use the default" or
+// "no constraint". The cpu model applies only in CUSTOM mode.
+func updateFields(opts UpdateVMOpts) map[string]any {
+	orNull := func(v string) any {
+		if v == "" {
+			return nil
+		}
+		return v
+	}
+	cpuModel := ""
+	if opts.CPUMode == "CUSTOM" {
+		cpuModel = opts.CPUModel
+	}
+	var minMemory any
+	if opts.MinMemoryMiB > 0 {
+		minMemory = opts.MinMemoryMiB
+	}
+	fields := map[string]any{
+		"description":                   opts.Description,
+		"memory":                        opts.MemoryMiB,
+		"vcpus":                         opts.VCPUs,
+		"bootloader":                    opts.Bootloader,
+		"cpu_mode":                      opts.CPUMode,
+		"cpu_model":                     orNull(cpuModel),
+		"time":                          opts.Time,
+		"autostart":                     opts.Autostart,
+		"cpuset":                        orNull(opts.CPUSet),
+		"nodeset":                       orNull(opts.NodeSet),
+		"pin_vcpus":                     opts.PinVCPUs,
+		"enable_cpu_topology_extension": opts.CPUTopology,
+		"hide_from_msr":                 opts.HideFromMSR,
+		"min_memory":                    minMemory,
+		"trusted_platform_module":       opts.TPM,
+		"machine_type":                  orNull(opts.MachineType),
+		"arch_type":                     orNull(opts.ArchType),
+		"hyperv_enlightenments":         opts.HyperV,
+		"suspend_on_snapshot":           opts.SuspendOnSnapshot,
+		"command_line_args":             opts.CommandLineArgs,
+	}
+	if opts.Cores > 0 {
+		fields["cores"] = opts.Cores
+	}
+	if opts.Threads > 0 {
+		fields["threads"] = opts.Threads
+	}
+	if opts.ShutdownTimeout > 0 {
+		fields["shutdown_timeout"] = opts.ShutdownTimeout
+	}
+	return fields
+}
+
 // DisplayResolutions lists the display resolutions vm.device.create
 // accepts on 25.10. The page's picker must offer the same set; a sync
 // test in internal/web pins that.
@@ -582,16 +634,17 @@ var (
 
 // normalizeVMExtras checks the optional VM fields. A zero value means
 // "use the middleware default" and always passes. It runs after
-// normalizeVMChoices, so the bootloader is already defaulted.
-func normalizeVMExtras(opts *CreateVMOpts) error {
+// normalizeVMChoices, so the bootloader is already defaulted. bad is
+// the caller's sentinel, as for normalizeVMChoices.
+func normalizeVMExtras(bad error, opts *CreateVMOpts) error {
 	if opts.Cores < 0 || opts.Threads < 0 {
-		return fmt.Errorf("%w: cores and threads cannot be negative", ErrBadCreate)
+		return fmt.Errorf("%w: cores and threads cannot be negative", bad)
 	}
 	if opts.MinMemoryMiB != 0 && (opts.MinMemoryMiB < 20 || opts.MinMemoryMiB > opts.MemoryMiB) {
-		return fmt.Errorf("%w: minimum memory %d MiB is not between 20 and the memory size of %d MiB", ErrBadCreate, opts.MinMemoryMiB, opts.MemoryMiB)
+		return fmt.Errorf("%w: minimum memory %d MiB is not between 20 and the memory size of %d MiB", bad, opts.MinMemoryMiB, opts.MemoryMiB)
 	}
 	if opts.ShutdownTimeout != 0 && (opts.ShutdownTimeout < 5 || opts.ShutdownTimeout > 300) {
-		return fmt.Errorf("%w: shutdown timeout %d s is not between 5 and 300", ErrBadCreate, opts.ShutdownTimeout)
+		return fmt.Errorf("%w: shutdown timeout %d s is not between 5 and 300", bad, opts.ShutdownTimeout)
 	}
 	shapes := []struct {
 		label   string
@@ -607,11 +660,11 @@ func normalizeVMExtras(opts *CreateVMOpts) error {
 	}
 	for _, shape := range shapes {
 		if shape.value != "" && !shape.pattern.MatchString(shape.value) {
-			return fmt.Errorf("%w: %s %q has a shape the middleware would refuse", ErrBadCreate, shape.label, shape.value)
+			return fmt.Errorf("%w: %s %q has a shape the middleware would refuse", bad, shape.label, shape.value)
 		}
 	}
 	if opts.SecureBoot && opts.Bootloader != "UEFI" {
-		return fmt.Errorf("%w: secure boot needs the UEFI bootloader", ErrBadCreate)
+		return fmt.Errorf("%w: secure boot needs the UEFI bootloader", bad)
 	}
 	return nil
 }
@@ -691,6 +744,26 @@ type UpdateVMOpts struct {
 	CPUModel    string `json:"cpuModel"`
 	Time        string `json:"time"`
 	Autostart   bool   `json:"autostart"`
+
+	// The fields below match vm.update on 25.10. The edit dialog sends
+	// the full form, so a zero value or an empty string is a real
+	// choice: it clears the field (null) or turns the flag off. A zero
+	// cores, threads or shutdown timeout is left out.
+	Cores             int    `json:"cores"`
+	Threads           int    `json:"threads"`
+	CPUSet            string `json:"cpuset"`
+	NodeSet           string `json:"nodeset"`
+	PinVCPUs          bool   `json:"pinVcpus"`
+	CPUTopology       bool   `json:"cpuTopology"`
+	HideFromMSR       bool   `json:"hideFromMsr"`
+	MinMemoryMiB      int    `json:"minMemoryMiB"`
+	TPM               bool   `json:"tpm"`
+	MachineType       string `json:"machineType"`
+	ArchType          string `json:"archType"`
+	HyperV            bool   `json:"hyperv"`
+	ShutdownTimeout   int    `json:"shutdownTimeout"`
+	SuspendOnSnapshot bool   `json:"suspendOnSnapshot"`
+	CommandLineArgs   string `json:"commandLineArgs"`
 }
 
 // DeviceUpdateOpts changes one device's attributes. Device ids are
@@ -733,6 +806,19 @@ func (s *Store) SubmitVMUpdate(opts UpdateVMOpts) (*Job, error) {
 	if err := normalizeVMChoices(ErrBadUpdate, &opts.Bootloader, &opts.CPUMode, &opts.Time); err != nil {
 		return nil, err
 	}
+	// The optional fields follow the same rules as at create.
+	if err := normalizeVMExtras(ErrBadUpdate, &CreateVMOpts{
+		MemoryMiB: opts.MemoryMiB, Bootloader: opts.Bootloader,
+		Cores: opts.Cores, Threads: opts.Threads, CPUSet: opts.CPUSet, NodeSet: opts.NodeSet,
+		MinMemoryMiB: opts.MinMemoryMiB, ShutdownTimeout: opts.ShutdownTimeout,
+		MachineType: opts.MachineType, ArchType: opts.ArchType,
+	}); err != nil {
+		return nil, err
+	}
+	if opts.PinVCPUs && opts.CPUSet == "" {
+		return nil, fmt.Errorf("%w: pin vCPUs needs a cpu set", ErrBadUpdate)
+	}
+	fields := updateFields(opts)
 	job := &Job{
 		ID:        s.cfg.NewID(),
 		Domain:    opts.Domain,
@@ -741,16 +827,6 @@ func (s *Store) SubmitVMUpdate(opts UpdateVMOpts) (*Job, error) {
 		Requested: s.cfg.Now(),
 	}
 	return s.registerProvision(job, func(ctx context.Context) (string, error) {
-		fields := map[string]any{
-			"description": opts.Description,
-			"memory":      opts.MemoryMiB,
-			"vcpus":       opts.VCPUs,
-			"bootloader":  opts.Bootloader,
-			"cpu_mode":    opts.CPUMode,
-			"cpu_model":   opts.CPUModel,
-			"time":        opts.Time,
-			"autostart":   opts.Autostart,
-		}
 		if err := s.cfg.Provisioner.VMUpdateFields(ctx, opts.ID, fields); err != nil {
 			return "", err
 		}

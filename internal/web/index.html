@@ -861,6 +861,8 @@ dialog#edit-dialog { max-width: 570px; max-height: calc(100vh - 60px); overflow-
 .edit-dev-sum { overflow-wrap: anywhere; font-size: 12.5px; }
 .edit-dev-form { padding: 4px 0 8px 12px; border-bottom: 1px solid var(--border-soft); }
 .edit-dev-form .auth-actions { margin-top: 6px; justify-content: flex-end; }
+/* Every save or apply button in the edit dialog sits on the right. */
+#edit-body > .auth-actions { justify-content: flex-end; }
 #cf-check-row { display: flex; gap: 8px; align-items: center; margin: 0 0 8px; font-size: 12px; }
 #create-dialog input[type="text"], #create-dialog input[type="number"],
 #edit-dialog input[type="text"], #edit-dialog input[type="number"] {
@@ -2565,23 +2567,27 @@ let editDomain = "";
 
 function editFieldsHtml(vm) {
   const sel = (a, b) => a === b ? " selected" : "";
+  const chk = (v) => v ? " checked" : "";
+  const val = (v) => esc(v === null || v === undefined ? "" : String(v));
+  // Values that vm.update does not accept on 25.10 are shown, not edited.
+  const firmware = vm.bootloader === "UEFI"
+    ? `<p class="auth-hint">firmware ${esc(vm.bootloaderOvmf || "default")}, secure boot ${vm.secureBoot ? "on" : "off"} — TrueNAS sets these at create only.</p>`
+    : "";
   return `
   <details class="create-sec">
   <summary>settings</summary>
   <label class="ctl" title="notes about the VM; optional">description
-    <input type="text" id="edit-description" value="${esc(vm.description || "")}" spellcheck="false">
+    <input type="text" id="edit-description" value="${val(vm.description)}" spellcheck="false">
   </label>
+  <label class="ctl" title="starts the VM when the TrueNAS host boots">start with the host (autostart) <input type="checkbox" id="edit-autostart"${chk(vm.autostart)}></label>
   <label class="ctl" title="virtual CPUs for the VM">vCPUs
     <input type="number" id="edit-vcpus" min="1" max="64" value="${vm.vcpus || 1}">
   </label>
-  <label class="ctl" title="memory for the VM in MiB; the minimum is 20">memory (MiB)
-    <input type="number" id="edit-memory" min="20" step="64" value="${vm.memoryMiB || 512}">
+  <label class="ctl" title="cores in each vCPU">cores per vCPU
+    <input type="number" id="edit-cores" min="1" value="${vm.cores || 1}">
   </label>
-  <label class="ctl" title="UEFI suits modern guests; UEFI with CSM adds legacy BIOS support">bootloader
-    <select id="edit-bootloader" aria-label="Bootloader">
-      <option value="UEFI"${sel(vm.bootloader, "UEFI")}>UEFI</option>
-      <option value="UEFI_CSM"${sel(vm.bootloader, "UEFI_CSM")}>UEFI with CSM (legacy boot)</option>
-    </select>
+  <label class="ctl" title="threads in each core; 2 mimics hyper-threading">threads per core
+    <input type="number" id="edit-threads" min="1" value="${vm.threads || 1}">
   </label>
   <label class="ctl" title="custom uses the cpu model below; host model mirrors the host CPU; host passthrough gives the guest the host CPU features directly">cpu mode
     <select id="edit-cpu-mode" aria-label="CPU mode">
@@ -2591,7 +2597,23 @@ function editFieldsHtml(vm) {
     </select>
   </label>
   <label class="ctl" title="the CPU model to emulate; empty lets the hypervisor pick" id="edit-cpu-model-row"${vm.cpuMode === "CUSTOM" ? "" : " hidden"}>cpu model
-    <input type="text" id="edit-cpu-model" value="${esc(vm.cpuModel || "")}" spellcheck="false">
+    <input type="text" id="edit-cpu-model" value="${val(vm.cpuModel)}" spellcheck="false">
+  </label>
+  <label class="ctl" title="memory for the VM in MiB; the minimum is 20">memory (MiB)
+    <input type="number" id="edit-memory" min="20" step="64" value="${vm.memoryMiB || 512}">
+  </label>
+  <label class="ctl" title="the guest can give memory back down to this size; empty keeps the memory fixed">minimum memory (MiB)
+    <input type="number" id="edit-min-memory" min="20" step="64" value="${vm.minMemoryMiB || ""}" placeholder="off — fixed size">
+  </label>
+  <label class="ctl" title="UEFI suits modern guests; UEFI with CSM adds legacy BIOS support">bootloader
+    <select id="edit-bootloader" aria-label="Bootloader">
+      <option value="UEFI"${sel(vm.bootloader, "UEFI")}>UEFI</option>
+      <option value="UEFI_CSM"${sel(vm.bootloader, "UEFI_CSM")}>UEFI with CSM (legacy boot)</option>
+    </select>
+  </label>
+  ${firmware}
+  <label class="ctl" title="a virtual Trusted Platform Module; Windows 11 asks for one">TPM
+    <input type="checkbox" id="edit-tpm"${chk(vm.tpm)}>
   </label>
   <label class="ctl" title="LOCAL gives the guest the host time zone; UTC gives it UTC (Linux guests usually want UTC, Windows wants LOCAL)">guest clock
     <select id="edit-time" aria-label="Guest clock reference">
@@ -2599,15 +2621,52 @@ function editFieldsHtml(vm) {
       <option value="UTC"${sel(vm.time, "UTC")}>UTC</option>
     </select>
   </label>
-  <label class="ctl" title="starts the VM when the TrueNAS host boots">start with the host (autostart) <input type="checkbox" id="edit-autostart"${vm.autostart ? " checked" : ""}></label>
-  <div class="auth-actions"><button type="button" id="edit-save" title="save the settings above">save settings</button></div>
-  </details>`;
+  </details>
+  <details class="create-sec">
+  <summary>advanced settings <span class="create-sec-hint">— shutdown, Windows tuning, CPU pinning</span></summary>
+  <label class="ctl" title="seconds the host waits for a clean shutdown before it powers the VM off (5 to 300)">shutdown timeout (s)
+    <input type="number" id="edit-shutdown-timeout" min="5" max="300" value="${vm.shutdownTimeout || ""}" placeholder="90">
+  </label>
+  <label class="ctl" title="speeds up Windows guests">Hyper-V enlightenments
+    <input type="checkbox" id="edit-hyperv"${chk(vm.hyperv)}>
+  </label>
+  <label class="ctl" title="hides the hypervisor signature from the guest, which some drivers check">hide hypervisor from guest
+    <input type="checkbox" id="edit-hide-msr"${chk(vm.hideFromMsr)}>
+  </label>
+  <label class="ctl" title="pauses the VM while a snapshot runs">suspend during snapshot
+    <input type="checkbox" id="edit-suspend-snapshot"${chk(vm.suspendOnSnapshot)}>
+  </label>
+  <label class="ctl" title="host CPU cores the VM may use, like 0-3,8; empty means no pinning">cpu set
+    <input type="text" id="edit-cpuset" value="${val(vm.cpuset)}" placeholder="no pinning" spellcheck="false">
+  </label>
+  <label class="ctl" title="NUMA nodes the VM memory may come from, like 0-1; empty means no constraint">numa node set
+    <input type="text" id="edit-nodeset" value="${val(vm.nodeset)}" placeholder="no constraint" spellcheck="false">
+  </label>
+  <label class="ctl" title="ties each vCPU to one host core from the cpu set; needs a cpu set">pin vCPUs
+    <input type="checkbox" id="edit-pin-vcpus"${chk(vm.pinVcpus)}>
+  </label>
+  <label class="ctl" title="shows the guest the CPU topology in detail">expose cpu topology
+    <input type="checkbox" id="edit-cpu-topology"${chk(vm.cpuTopology)}>
+  </label>
+  <label class="ctl" title="the virtual chipset; empty uses the hypervisor default">machine type
+    <input type="text" id="edit-machine-type" value="${val(vm.machineType)}" placeholder="the hypervisor default" spellcheck="false">
+  </label>
+  <label class="ctl" title="the guest CPU architecture; empty uses the hypervisor default">architecture
+    <input type="text" id="edit-arch-type" value="${val(vm.archType)}" placeholder="the hypervisor default" spellcheck="false">
+  </label>
+  <label class="ctl" title="extra arguments for the hypervisor; a wrong value can stop the VM from starting">extra hypervisor arguments
+    <input type="text" id="edit-cmdline" value="${val(vm.commandLineArgs)}" spellcheck="false" autocomplete="off">
+  </label>
+  </details>
+  <div class="auth-actions"><button type="button" id="edit-save" title="save the settings and advanced settings above">save settings</button></div>`;
 }
 
 function deviceFormHtml(d, isos, bridges) {
   const attrs = d.attributes || {};
   if (d.dtype === "CDROM") {
-    let opts = `<option value="">eject (no iso)</option>`;
+    // 25.10 refuses an empty CD-ROM path, so there is no eject choice.
+    // To empty the drive, remove the CD-ROM device.
+    let opts = "";
     const current = String(attrs.path || "");
     for (const iso of isos) {
       const val = "/mnt/" + savedSetting("pademelon.imageLocation") + "/" + iso;
@@ -2616,7 +2675,7 @@ function deviceFormHtml(d, isos, bridges) {
     if (current && !opts.includes(`value="${esc(current)}"`)) {
       opts += `<option value="${esc(current)}" selected>${esc(current)}</option>`;
     }
-    return `<label class="ctl" title="the ISO in the CD-ROM drive; eject removes the disc">iso
+    return `<label class="ctl" title="the ISO in the CD-ROM drive; to empty the drive, remove the CD-ROM device">iso
         <select data-dev-iso="${d.id}" aria-label="ISO">${opts}</select>
       </label>
       <div class="auth-actions"><button type="button" data-dev-apply="${d.id}" data-dev-type="CDROM" title="save this change; it takes effect after the VM stops and starts">apply</button></div>`;
@@ -2795,9 +2854,11 @@ editBody.addEventListener("click", async (e) => {
     let attributes = {};
     if (type === "CDROM") {
       const iso = editBody.querySelector(`[data-dev-iso="${id}"]`).value;
+      if (!iso) { editMsg.textContent = "pick an ISO first."; return; }
       attributes = { path: iso };
     } else if (type === "NIC") {
-      attributes = { nic_attach: editBody.querySelector(`[data-dev-bridge="${id}"]`).value };
+      // An empty choice means "not attached", which the middleware takes as null.
+      attributes = { nic_attach: editBody.querySelector(`[data-dev-bridge="${id}"]`).value || null };
     } else if (type === "DISPLAY") {
       attributes = {
         password: editBody.querySelector(`[data-dev-password="${id}"]`).value,
@@ -2810,16 +2871,34 @@ editBody.addEventListener("click", async (e) => {
     return;
   }
   if (e.target.id === "edit-save") {
+    const v = (id) => document.getElementById(id).value.trim();
+    const n = (id) => Number(document.getElementById(id).value) || 0;
+    const c = (id) => document.getElementById(id).checked;
+    // The full form goes every time: an empty field clears its value.
     const opts = {
-      description: document.getElementById("edit-description").value.trim(),
-      memoryMiB: Number(document.getElementById("edit-memory").value) || 0,
-      vcpus: Number(document.getElementById("edit-vcpus").value) || 0,
-      bootloader: document.getElementById("edit-bootloader").value,
-      cpuMode: document.getElementById("edit-cpu-mode").value,
-      cpuModel: document.getElementById("edit-cpu-mode").value === "CUSTOM"
-        ? document.getElementById("edit-cpu-model").value.trim() : "",
-      time: document.getElementById("edit-time").value,
-      autostart: document.getElementById("edit-autostart").checked,
+      description: v("edit-description"),
+      autostart: c("edit-autostart"),
+      vcpus: n("edit-vcpus"),
+      cores: n("edit-cores"),
+      threads: n("edit-threads"),
+      cpuMode: v("edit-cpu-mode"),
+      cpuModel: v("edit-cpu-mode") === "CUSTOM" ? v("edit-cpu-model") : "",
+      memoryMiB: n("edit-memory"),
+      minMemoryMiB: n("edit-min-memory"),
+      bootloader: v("edit-bootloader"),
+      tpm: c("edit-tpm"),
+      time: v("edit-time"),
+      shutdownTimeout: n("edit-shutdown-timeout"),
+      hyperv: c("edit-hyperv"),
+      hideFromMsr: c("edit-hide-msr"),
+      suspendOnSnapshot: c("edit-suspend-snapshot"),
+      cpuset: v("edit-cpuset"),
+      nodeset: v("edit-nodeset"),
+      pinVcpus: c("edit-pin-vcpus"),
+      cpuTopology: c("edit-cpu-topology"),
+      machineType: v("edit-machine-type"),
+      archType: v("edit-arch-type"),
+      commandLineArgs: v("edit-cmdline"),
     };
     await editSubmit("update", opts, "save settings");
   }
