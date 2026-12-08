@@ -190,6 +190,7 @@ func (s *Server) requireToken(next http.Handler) http.Handler {
 func (s *Server) handleCapabilities(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
+	tier, tierNote := s.tier()
 	enc := json.NewEncoder(w)
 	enc.SetIndent("", "  ")
 	_ = enc.Encode(map[string]any{
@@ -197,6 +198,8 @@ func (s *Server) handleCapabilities(w http.ResponseWriter, r *http.Request) {
 		"authRequired": s.auth.token != "",
 		"exec":         false, // permanently false for now; see §4
 		"truenas":      s.truenas != nil,
+		"tier":         tier,
+		"tierNote":     tierNote,
 		// How often an open panel refetches its snapshot list, in ms.
 		// 0 means the timer is off: panels fetch on open and on the
 		// refresh button only.

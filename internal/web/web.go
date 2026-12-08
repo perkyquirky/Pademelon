@@ -66,6 +66,10 @@ type Server struct {
 	vms      VMSubmitter
 	vmcfg    VMConfigSource
 	isos     ISOUploader
+	tasks    TasksSource
+	taskJobs TaskSubmitter
+	taskRuns TaskScheduler
+	zvols    ZvolSubmitter
 
 	vncSessions atomic.Int32 // open browser-console proxies
 }
@@ -126,6 +130,13 @@ type VMSubmitter interface {
 	SubmitVMUpdate(opts actions.UpdateVMOpts) (*actions.Job, error)
 	SubmitDeviceUpdate(ctx context.Context, opts actions.DeviceUpdateOpts) (*actions.Job, error)
 	SubmitDeviceDelete(ctx context.Context, opts actions.DeviceDeleteOpts) (*actions.Job, error)
+	SubmitDeviceAdd(ctx context.Context, opts actions.DeviceAddOpts) (*actions.Job, error)
+}
+
+// ZvolSubmitter is the actions store's zvol move and destroy jobs.
+type ZvolSubmitter interface {
+	SubmitZvolMove(ctx context.Context, opts actions.MoveOpts) (*actions.Job, error)
+	SubmitZvolDestroy(ctx context.Context, domain, dataset string) (*actions.Job, error)
 }
 
 // VMConfigSource is the middleware read surface the edit dialog
@@ -161,6 +172,10 @@ type Config struct {
 	VMs      VMSubmitter
 	VMConfig VMConfigSource
 	ISOs     ISOUploader
+	Tasks    TasksSource
+	TaskJobs TaskSubmitter
+	TaskRuns TaskScheduler
+	Zvols    ZvolSubmitter
 
 	// SnapshotAutoRefresh is how often an open panel refetches its
 	// snapshot list, advertised to the page via capabilities. Zero
@@ -212,6 +227,10 @@ func New(cfg Config) *Server {
 		nudge:    cfg.Nudge,
 		actions:  cfg.Actions,
 		truenas:  cfg.Truenas,
+		tasks:    cfg.Tasks,
+		taskRuns: cfg.TaskRuns,
+		taskJobs: cfg.TaskJobs,
+		zvols:    cfg.Zvols,
 		snaps:    cfg.Snaps,
 		datasets: cfg.Datasets,
 		snapRF:   cfg.SnapshotAutoRefresh,
@@ -234,15 +253,17 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/truenas", s.handleTruenasStatus)
 	mux.HandleFunc("GET /api/vm/{name}/snapshots", s.handleVMSnapshots)
 	mux.HandleFunc("POST /api/refresh-snapshots", s.handleRefreshSnapshots)
-	mux.HandleFunc("GET /api/datasets", s.handleDatasets)
-	mux.HandleFunc("GET /api/wizard", s.handleWizard)
+	// Tier-3 routes go through fullAdmin: they need a FULL_ADMIN key.
+	mux.Handle("GET /api/datasets", s.fullAdmin(http.HandlerFunc(s.handleDatasets)))
+	mux.Handle("GET /api/wizard", s.fullAdmin(http.HandlerFunc(s.handleWizard)))
+	mux.Handle("GET /api/tasks", s.fullAdmin(http.HandlerFunc(s.handleTasks)))
 	mux.HandleFunc("GET /console", s.handleConsole)
 	mux.Handle("GET /novnc/", http.StripPrefix("/novnc/", http.FileServer(http.FS(novncSub))))
 	if s.isos != nil {
 		if s.auth.token != "" {
-			mux.Handle("POST /api/iso/upload", s.requireToken(csrfGuard(http.HandlerFunc(s.handleISOUpload))))
+			mux.Handle("POST /api/iso/upload", s.requireToken(csrfGuard(s.fullAdmin(http.HandlerFunc(s.handleISOUpload)))))
 		} else {
-			mux.Handle("POST /api/iso/upload", csrfGuard(http.HandlerFunc(s.handleISOUpload)))
+			mux.Handle("POST /api/iso/upload", csrfGuard(s.fullAdmin(http.HandlerFunc(s.handleISOUpload))))
 		}
 	}
 	// The display route carries the VNC password, so it joins the token
@@ -252,19 +273,19 @@ func (s *Server) Handler() http.Handler {
 	// The console proxy reaches the same VNC port the display route
 	// describes, so it joins the same tier.
 	if s.auth.token != "" {
-		mux.Handle("GET /api/vm/{name}/display", s.requireToken(http.HandlerFunc(s.handleVMDisplay)))
-		mux.Handle("GET /api/vm/{name}/vnc", s.requireToken(http.HandlerFunc(s.handleVNCProxy)))
+		mux.Handle("GET /api/vm/{name}/display", s.requireToken(s.fullAdmin(http.HandlerFunc(s.handleVMDisplay))))
+		mux.Handle("GET /api/vm/{name}/vnc", s.requireToken(s.fullAdmin(http.HandlerFunc(s.handleVNCProxy))))
 	} else {
-		mux.HandleFunc("GET /api/vm/{name}/display", s.handleVMDisplay)
-		mux.HandleFunc("GET /api/vm/{name}/vnc", s.handleVNCProxy)
+		mux.Handle("GET /api/vm/{name}/display", s.fullAdmin(http.HandlerFunc(s.handleVMDisplay)))
+		mux.Handle("GET /api/vm/{name}/vnc", s.fullAdmin(http.HandlerFunc(s.handleVNCProxy)))
 	}
 	// The config route carries the device attributes, display
 	// password included — the same secret tiering as the display
 	// route.
 	if s.auth.token != "" {
-		mux.Handle("GET /api/vm/{name}/config", s.requireToken(http.HandlerFunc(s.handleVMConfig)))
+		mux.Handle("GET /api/vm/{name}/config", s.requireToken(s.fullAdmin(http.HandlerFunc(s.handleVMConfig))))
 	} else {
-		mux.HandleFunc("GET /api/vm/{name}/config", s.handleVMConfig)
+		mux.Handle("GET /api/vm/{name}/config", s.fullAdmin(http.HandlerFunc(s.handleVMConfig)))
 	}
 	if s.actions != nil {
 		mux.Handle("POST /api/vm/{name}/{action}", s.requireToken(csrfGuard(http.HandlerFunc(s.handleSubmitAction))))
@@ -273,17 +294,81 @@ func (s *Server) Handler() http.Handler {
 		mux.Handle("POST /api/vm/{name}/snapshot/{snapshot}/restore", s.requireToken(csrfGuard(http.HandlerFunc(s.handleRestore))))
 		mux.Handle("DELETE /api/vm/{name}/snapshot/{snapshot}", s.requireToken(csrfGuard(http.HandlerFunc(s.handleDelete))))
 	}
+	if s.taskJobs != nil {
+		mux.Handle("POST /api/tasks", s.requireToken(csrfGuard(s.fullAdmin(http.HandlerFunc(s.handleTaskCreate)))))
+		mux.Handle("POST /api/tasks/{id}/update", s.requireToken(csrfGuard(s.fullAdmin(http.HandlerFunc(s.handleTaskUpdate)))))
+		mux.Handle("POST /api/tasks/{id}/delete", s.requireToken(csrfGuard(s.fullAdmin(http.HandlerFunc(s.handleTaskDelete)))))
+		mux.Handle("POST /api/tasks/{id}/run", s.requireToken(csrfGuard(s.fullAdmin(http.HandlerFunc(s.handleTaskRun)))))
+	}
+	if s.zvols != nil {
+		mux.Handle("POST /api/vm/{name}/zvol-move", s.requireToken(csrfGuard(s.fullAdmin(http.HandlerFunc(s.handleZvolMove)))))
+		mux.Handle("POST /api/vm/{name}/zvol-destroy", s.requireToken(csrfGuard(s.fullAdmin(http.HandlerFunc(s.handleZvolDestroy)))))
+	}
 	if s.vms != nil {
-		mux.Handle("POST /api/vm/create", s.requireToken(csrfGuard(http.HandlerFunc(s.handleCreateVM))))
-		mux.Handle("POST /api/vm/{name}/update", s.requireToken(csrfGuard(http.HandlerFunc(s.handleVMUpdate))))
-		mux.Handle("POST /api/vm/{name}/device-update", s.requireToken(csrfGuard(http.HandlerFunc(s.handleDeviceUpdate))))
-		mux.Handle("POST /api/vm/{name}/device-delete", s.requireToken(csrfGuard(http.HandlerFunc(s.handleDeviceDelete))))
+		mux.Handle("POST /api/vm/create", s.requireToken(csrfGuard(s.fullAdmin(http.HandlerFunc(s.handleCreateVM)))))
+		mux.Handle("POST /api/vm/{name}/update", s.requireToken(csrfGuard(s.fullAdmin(http.HandlerFunc(s.handleVMUpdate)))))
+		mux.Handle("POST /api/vm/{name}/device-update", s.requireToken(csrfGuard(s.fullAdmin(http.HandlerFunc(s.handleDeviceUpdate)))))
+		mux.Handle("POST /api/vm/{name}/device-delete", s.requireToken(csrfGuard(s.fullAdmin(http.HandlerFunc(s.handleDeviceDelete)))))
+		mux.Handle("POST /api/vm/{name}/device-add", s.requireToken(csrfGuard(s.fullAdmin(http.HandlerFunc(s.handleDeviceAdd)))))
 	}
 	if s.auth.token != "" {
 		mux.Handle("GET /api/auth/check", s.requireToken(http.HandlerFunc(s.handleAuthCheck)))
 		mux.Handle("GET /api/auth/logout", s.requireToken(http.HandlerFunc(s.handleAuthLogout)))
 	}
-	return s.logRequests(mux)
+	return s.logRequests(securityHeaders(mux))
+}
+
+// securityHeaders sets the headers every reply carries: no framing by
+// other sites (the page has buttons that destroy data), no MIME
+// sniffing, and no referrer to other sites.
+func securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("X-Frame-Options", "DENY")
+		h.Set("Content-Security-Policy", "frame-ancestors 'none'")
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Referrer-Policy", "no-referrer")
+		next.ServeHTTP(w, r)
+	})
+}
+
+// tier tells the integration tier (see the README): 1 without the
+// middleware, 3 with a FULL_ADMIN key and a login token, 2 otherwise.
+// The note tells why a FULL_ADMIN key does not give tier 3.
+func (s *Server) tier() (int, string) {
+	switch {
+	case s.truenas == nil:
+		return 1, ""
+	case !s.truenas.Status().FullAdmin:
+		return 2, ""
+	case s.auth.token == "":
+		return 2, "tier 3 needs a login token: set PADAMELON_TOKEN"
+	default:
+		return 3, ""
+	}
+}
+
+// fullAdmin gates a tier-3 route. With the middleware on and a key
+// without FULL_ADMIN, the route answers 403 with the reason, so the
+// gate does not depend on the page hiding a button. With the middleware
+// off, the tier-3 providers are not wired, and each route gives its own
+// "integration is off" answer.
+func (s *Server) fullAdmin(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if s.truenas != nil {
+			// A FULL_ADMIN key without a login token would give every
+			// device on the network full control of the NAS.
+			if _, note := s.tier(); note != "" {
+				http.Error(w, note, http.StatusForbidden)
+				return
+			}
+			if !s.truenas.Status().FullAdmin {
+				http.Error(w, "this feature needs a TrueNAS API key with FULL_ADMIN (tier 3)", http.StatusForbidden)
+				return
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {

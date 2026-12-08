@@ -232,7 +232,22 @@ midclt call core.get_methods | jq '{
   "vm.get_instance": .["vm.get_instance"].returns,
   "vm.device.query": .["vm.device.query"].returns
 }' > /tmp/vm-edit-schema.json
+# snapshot tasks, replication, dataset rename, and the key's own roles
+midclt call core.get_methods | jq '{
+  "pool.snapshottask.query":  .["pool.snapshottask.query"].returns,
+  "pool.snapshottask.create": .["pool.snapshottask.create"].accepts,
+  "pool.snapshottask.update": .["pool.snapshottask.update"].accepts,
+  "pool.snapshottask.delete": .["pool.snapshottask.delete"].accepts,
+  "pool.snapshottask.run":    .["pool.snapshottask.run"].accepts,
+  "replication.query":        .["replication.query"].returns,
+  "replication.run_onetime":  .["replication.run_onetime"].accepts,
+  "pool.dataset.rename":      .["pool.dataset.rename"].accepts,
+  "pool.dataset.query":       .["pool.dataset.query"].returns,
+  "auth.me":                  .["auth.me"].returns
+}' > /tmp/pademelon-tasks-schema.json
 ```
+
+A method that does not exist on your release shows as `null` in the file.
 
 TrueNAS has `python3` so `python3 -m json.tool` is good for pretty-printing any of the JSON above:
 

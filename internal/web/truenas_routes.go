@@ -35,6 +35,7 @@ func (s *Server) handleTruenasStatus(w http.ResponseWriter, r *http.Request) {
 		"error":     st.Error,
 		"since":     st.Since,
 		"host":      st.Host,
+		"fullAdmin": st.FullAdmin,
 	})
 }
 

@@ -4,34 +4,43 @@ Pademelon talks to TrueNAS through the middleware websocket with an API
 key. This page explains what the key needs, how to make one, and which
 compose settings carry it.
 
-## What each feature needs
+## Integration tiers
 
-| Feature | Browser login | `-allow-actions` | API key privileges |
-|---|---|---|---|
-| VM list, guest-agent stats, power state | no | no | none — no key at all |
-| ZFS snapshot list, snapshot/restore/delete | no | yes | the snapshot roles alone are enough — see the scoped recipe below |
-| Settings pickers (dataset list, ISO list) | no | no | dataset and file read — **the snapshot-only account is not enough** |
-| VNC dialog (link, password) | yes, if a token is set | no | any middleware key; the noVNC tab button also needs the VM reads |
-| VM create, clone, edit, device changes | yes, if a token is set | yes | **VM write privileges** |
-| ISO upload into the image location | yes, if a token is set | no | **file write privileges** — the strongest tier |
+Pademelon has three tiers. Each tier adds features and needs more access
+on TrueNAS. Pick the lowest tier that gives you the features you want.
 
-The author's recommendation: use one key that covers the whole feature
-set — an API key from an administrator account. One key, one setup, and
-every feature on this page works. The trade-off is real: that key can
-change your NAS through the API, so treat it like the TrueNAS admin
-password.
+| Tier | TrueNAS API key | Features |
+|---|---|---|
+| 1 — view | none | VM list, guest-agent data (hostname, CPU, memory, IP addresses, disks, OS), power state, raw XML viewer, theming. With `-allow-actions`: power actions (start, shutdown, reboot, force off, pause, resume, shut down all). |
+| 2 — snapshots | a scoped service account with `SNAPSHOT_READ`, `SNAPSHOT_WRITE` and `SNAPSHOT_DELETE` | Everything in tier 1, plus the ZFS snapshot list per VM, manual snapshots with the guest freeze, rollback and delete. |
+| 3 — full | an API key of an account with `FULL_ADMIN`, and a Pademelon login token | Everything in tier 2, plus VM create, clone and edit, device add, change and remove, the VNC dialog and browser console, ISO upload, the settings pickers, scheduled snapshot tasks, and zvol moves. |
 
-If you only want the dashboard and snapshot features, a dedicated
-service account with limited privileges is the safer choice. The
-exact recipe — group, privilege, user, key, all through the NAS shell
-— is [truenas-scoped-account-setup.md](truenas-scoped-account-setup.md),
-and the full list of what that account may call is
-[truenas-scoped-commands.md](truenas-scoped-commands.md).
+Tier 1 needs no key: leave `TRUENAS_HOST` empty. Tier 2 setup is in
+[truenas-scoped-account-setup.md](truenas-scoped-account-setup.md). The
+list of the methods that account can call is in
+[truenas-scoped-commands.md](truenas-scoped-commands.md). For tier 3,
+make the key as described below, from an account with `FULL_ADMIN`.
 
-Be aware of what that account does not cover: it may snapshot, and
-nothing else. The settings pickers, the create wizard and the edit
-dialog all answer "not authorized" — they need the dataset and VM
-privileges of the wider tiers above.
+Tier 3 uses `FULL_ADMIN` because its features touch many areas of
+TrueNAS: VMs, datasets, files, snapshot tasks and replication. A role
+list for each area is long and changes between TrueNAS releases.
+
+CAUTION: A tier 3 key can change everything on your NAS through the API.
+Keep it as secret as the TrueNAS admin password.
+
+Tier 3 needs a Pademelon login token (`PADAMELON_TOKEN`). Without one,
+Pademelon stays at tier 2 and the footer tells you why: every device on
+your network could otherwise use the tier 3 features. The token must be
+at least 16 characters, and Pademelon refuses the example value from the
+compose files. Generate one with `openssl rand -hex 32`.
+
+The API key travels in the login to TrueNAS. Set `-truenas-ca-file` to
+the TrueNAS certificate, so that Pademelon checks it and the key cannot
+be read on the network. Without it, Pademelon logs a warning at start.
+
+Browser login: when a token is set, every route that changes something
+or shows a secret (a console password) needs the login. Actions also
+need `-allow-actions`.
 
 ## Create the API key
 

@@ -240,12 +240,14 @@ func (s *Server) editSentinel(w http.ResponseWriter, domain string, job *actions
 	switch {
 	case err == nil:
 		return true
-	case errors.Is(err, actions.ErrBadCreate), errors.Is(err, actions.ErrBadUpdate):
+	case errors.Is(err, actions.ErrBadCreate), errors.Is(err, actions.ErrBadUpdate), errors.Is(err, actions.ErrBadTask), errors.Is(err, actions.ErrBadMove):
 		s.actionJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
-	case errors.Is(err, actions.ErrUnknownDevice):
+	case errors.Is(err, actions.ErrUnknownDevice), errors.Is(err, actions.ErrUnknownDomain):
 		s.actionJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})
 	case errors.Is(err, actions.ErrGuardUnavailable):
 		s.actionJSON(w, http.StatusServiceUnavailable, map[string]string{"error": err.Error()})
+	case errors.Is(err, actions.ErrInvalidState):
+		s.actionJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
 	case errors.Is(err, actions.ErrInFlight):
 		s.actionJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "job": job})
 	case errors.Is(err, actions.ErrMiddlewareOff):
@@ -307,6 +309,76 @@ func (s *Server) handleDeviceUpdate(w http.ResponseWriter, r *http.Request) {
 	})
 	if s.editSentinel(w, domain, job, err) {
 		s.log.Info("device update submitted", "domain", domain, "device", body.Device, "job", job.ID)
+		s.actionJSON(w, http.StatusAccepted, job)
+	}
+}
+
+// handleDeviceAdd attaches one new device. The body carries exactly
+// one of iso, disk, nic or display, in the create wizard's shapes. The
+// VM id comes from the cache, never from the request.
+func (s *Server) handleDeviceAdd(w http.ResponseWriter, r *http.Request) {
+	domain := r.PathValue("name")
+	id, why := s.vmIDFor(domain)
+	if id == 0 {
+		s.actionJSON(w, http.StatusNotFound, map[string]string{"error": why})
+		return
+	}
+	var body actions.DeviceAddOpts
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20))
+	if err := dec.Decode(&body); err != nil {
+		s.actionJSON(w, http.StatusBadRequest, map[string]string{"error": "device add needs a JSON body: {iso|disk|nic|display}"})
+		return
+	}
+	body.Domain, body.VMID = domain, id
+	job, err := s.vms.SubmitDeviceAdd(r.Context(), body)
+	if s.editSentinel(w, domain, job, err) {
+		s.log.Info("device add submitted", "domain", domain, "job", job.ID)
+		s.actionJSON(w, http.StatusAccepted, job)
+	}
+}
+
+// handleZvolMove moves a disk's zvol to another dataset. The VM id
+// comes from the cache; the device id is checked live at submit.
+func (s *Server) handleZvolMove(w http.ResponseWriter, r *http.Request) {
+	domain := r.PathValue("name")
+	id, why := s.vmIDFor(domain)
+	if id == 0 {
+		s.actionJSON(w, http.StatusNotFound, map[string]string{"error": why})
+		return
+	}
+	var body actions.MoveOpts
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20))
+	if err := dec.Decode(&body); err != nil {
+		s.actionJSON(w, http.StatusBadRequest, map[string]string{"error": "a move needs a JSON body: {device, target, name}"})
+		return
+	}
+	body.Domain, body.VMID = domain, id
+	vctx, cancel := context.WithTimeout(r.Context(), clocks.SnapshotFetchBudget)
+	defer cancel()
+	job, err := s.zvols.SubmitZvolMove(vctx, body)
+	if s.editSentinel(w, domain, job, err) {
+		s.log.Info("zvol move submitted", "domain", domain, "device", body.Device, "target", body.Target+"/"+body.Name, "job", job.ID)
+		s.actionJSON(w, http.StatusAccepted, job)
+	}
+}
+
+// handleZvolDestroy destroys a zvol that no VM uses: the old zvol left
+// after a move to another pool.
+func (s *Server) handleZvolDestroy(w http.ResponseWriter, r *http.Request) {
+	domain := r.PathValue("name")
+	var body struct {
+		Dataset string `json:"dataset"`
+	}
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20))
+	if err := dec.Decode(&body); err != nil {
+		s.actionJSON(w, http.StatusBadRequest, map[string]string{"error": "a destroy needs a JSON body: {dataset}"})
+		return
+	}
+	vctx, cancel := context.WithTimeout(r.Context(), clocks.SnapshotFetchBudget)
+	defer cancel()
+	job, err := s.zvols.SubmitZvolDestroy(vctx, domain, body.Dataset)
+	if s.editSentinel(w, domain, job, err) {
+		s.log.Info("zvol destroy submitted", "domain", domain, "dataset", body.Dataset, "job", job.ID)
 		s.actionJSON(w, http.StatusAccepted, job)
 	}
 }

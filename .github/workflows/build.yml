@@ -11,6 +11,10 @@ on:
   pull_request:
   workflow_dispatch:
 
+# Read-only by default. The publish job asks for packages: write itself.
+permissions:
+  contents: read
+
 env:
   REGISTRY: ghcr.io
   IMAGE_NAME: ${{ github.repository }}

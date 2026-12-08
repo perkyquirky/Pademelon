@@ -14,10 +14,15 @@ services:
     user: "0:0"
 
     environment:
+      # Set the NAS's time zone. Scheduled snapshot tasks that freeze the
+      # guest run on this clock, and their snapshot names use it.
+      - TZ=Etc/UTC
       # Optional: token for the private routes (job history, actions).
       # For read-only stats, comment out PADAMELON_TOKEN and
       # PADAMELON_ALLOW_ACTIONS.
       # Generate one with: openssl rand -hex 32
+      # Pademelon refuses to start with this example value, or with a
+      # token shorter than 16 characters.
       - PADAMELON_TOKEN=change-me-to-your-generated-token
       #
       # Optional: unlock the VM power actions (start, shutdown, reboot,

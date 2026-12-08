@@ -203,6 +203,10 @@ const (
 	// the background — the poller reports what actually landed.
 	ProvisionTimeout = 120 * time.Second
 
+	// ZvolMoveTimeout bounds a zvol move. A copy to another pool sends
+	// the whole disk and its snapshots, which can take hours.
+	ZvolMoveTimeout = 24 * time.Hour
+
 	// ISOUploadTimeout bounds one ISO upload end to end: the
 	// multipart stream to the NAS plus the middleware's filesystem
 	// job wait. A multi-gigabyte installer over a slow LAN link sits

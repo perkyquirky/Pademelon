@@ -16,6 +16,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"strings"
+	"time"
 
 	"pademelon/internal/clocks"
 )
@@ -96,23 +97,10 @@ func (c *Client) UploadISO(ctx context.Context, dataset, name string, size int64
 	}
 	// The multipart landing is not the verdict: filesystem.put runs as
 	// a middleware job, and only its state says the file is there.
-	if _, err := c.Call(ctx, "core.job_wait", reply.JobID); err != nil {
-		return fmt.Errorf("uploaded, but the middleware job did not answer: %w", err)
-	}
-	// job_wait swallows the job's own failure state — ask for it.
-	raw, err := c.Call(ctx, "core.get_jobs", [][]any{{"id", "=", reply.JobID}})
-	if err != nil {
-		return fmt.Errorf("uploaded, but the job status could not be read: %w", err)
-	}
-	var jobs []struct {
-		State string `json:"state"`
-		Error string `json:"error"`
-	}
-	if err := json.Unmarshal(raw, &jobs); err != nil || len(jobs) == 0 {
-		return fmt.Errorf("uploaded, but the job status could not be read: %.120s", raw)
-	}
-	if jobs[0].State != "SUCCESS" {
-		return fmt.Errorf("upload job %s: %s", jobs[0].State, jobs[0].Error)
+	// WaitJob polls the job, so a slow write is not cut off by the
+	// timeout of one call.
+	if err := c.WaitJob(ctx, reply.JobID, time.Second); err != nil {
+		return fmt.Errorf("uploaded, but the write did not finish: %w", err)
 	}
 	return nil
 }

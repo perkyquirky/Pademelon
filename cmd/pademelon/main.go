@@ -6,6 +6,8 @@
 package main
 
 import (
+	// The image is FROM scratch and has no zoneinfo. The embedded copy
+	// makes TZ work, which the freeze-task schedules depend on.
 	"context"
 	"errors"
 	"flag"
@@ -19,11 +21,13 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	_ "time/tzdata"
 
 	"pademelon/internal/actions"
 	"pademelon/internal/clocks"
 	"pademelon/internal/libvirtsrc"
 	"pademelon/internal/model"
+	"pademelon/internal/scheduler"
 	"pademelon/internal/snapshots"
 	"pademelon/internal/truenas"
 	"pademelon/internal/web"
@@ -59,6 +63,11 @@ func main() {
 	// value would truncate silently (500ms -> 0). Reject it instead of
 	// rounding it without telling the user. 0 is special for stats-period
 	// only: it disables QEMU's collection timer entirely.
+	// A zero or negative interval would make the poll ticker panic.
+	if *interval < time.Second {
+		fmt.Fprintf(os.Stderr, "pademelon: -interval must be at least 1s, got %s\n", *interval)
+		os.Exit(2)
+	}
 	if *agentTimeout < time.Second {
 		fmt.Fprintf(os.Stderr, "pademelon: -agent-timeout must be at least 1s, got %s\n", *agentTimeout)
 		os.Exit(2)
@@ -189,6 +198,12 @@ func main() {
 		}
 		log.Info("TrueNAS middleware integration enabled",
 			"host", truenasAddr, "user", truenasUsername, "key_from", tnKeySource, "certificate", verify)
+		if *truenasCA == "" {
+			// The API key travels in the login. Without a certificate
+			// check, a machine that intercepts the LAN traffic can read
+			// it, and a tier-3 key controls the whole NAS.
+			log.Warn("the TrueNAS certificate is not checked; set -truenas-ca-file to protect the API key")
+		}
 	}
 
 	cache := model.NewCache()
@@ -241,6 +256,8 @@ func main() {
 	var actionStore web.ActionSubmitter
 	var vmSubmitter web.VMSubmitter // the create/clone slice, registered with the store
 	var sweepStore *actions.Store   // the concrete store, for the fsfreeze sweeps
+	var taskJobs web.TaskSubmitter  // the snapshot-task jobs; nil without the middleware
+	var zvolJobs web.ZvolSubmitter  // the zvol move and destroy jobs; nil without the middleware
 	if actionsOn {
 		// The middleware client joins the action store as its write
 		// partner: freeze/snapshot/thaw orchestration lives in actions,
@@ -257,8 +274,12 @@ func main() {
 		// narrow interface; nil (integration off) keeps create and
 		// clone jobs refused at submit time.
 		var tnProvisioner actions.VMProvisioner
+		var tnTasks actions.TaskManager
+		var tnMover actions.ZvolMover
 		if truenasClient != nil {
 			tnProvisioner = truenasClient
+			tnTasks = truenasClient
+			tnMover = truenasClient
 		}
 		store := actions.New(actions.Config{
 			Log:          log,
@@ -269,10 +290,16 @@ func main() {
 			Truenas:      tnForActions,
 			Guard:        tnGuard,
 			Provisioner:  tnProvisioner,
+			Tasks:        tnTasks,
+			Mover:        tnMover,
 		})
 		actionStore = store
 		vmSubmitter = store
 		sweepStore = store
+		if truenasClient != nil {
+			taskJobs = store
+			zvolJobs = store
+		}
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
@@ -287,6 +314,33 @@ func main() {
 		// loop sweep force-thaws tracked guests held past FreezeHoldBound.
 		go sweepStore.SweepFrozenOnce(ctx)
 		go sweepStore.SweepLoop(ctx)
+	}
+
+	// The scheduler runs the freeze tasks (disabled in TrueNAS, with a
+	// pademelon- naming schema). It needs the action store for the
+	// freeze job and a FULL_ADMIN key; it idles while either is missing.
+	// Schedules and snapshot names use the container's time zone: set TZ
+	// to the NAS's zone.
+	var taskRuns web.TaskScheduler
+	var tasksSource web.TasksSource
+	if truenasClient != nil {
+		tasksSource = truenasClient
+	}
+	if sweepStore != nil && truenasClient != nil {
+		tn := truenasClient
+		sched := scheduler.New(scheduler.Config{
+			Tasks:     tn,
+			Snapshots: tn,
+			Jobs:      sweepStore,
+			VMs:       func() []model.VM { return cache.Get().VMs },
+			Active: func() bool {
+				st := tn.Status()
+				return st.Connected && st.FullAdmin
+			},
+			Log: log,
+		})
+		go sched.Run(ctx)
+		taskRuns = sched
 	}
 
 	go pollLoop(ctx, src, cache, *interval, nudge, log)
@@ -341,9 +395,17 @@ func main() {
 			VMConfig:            vmCfgProvider,
 			ISOs:                isoUploader,
 			VMs:                 vmSubmitter,
+			Tasks:               tasksSource,
+			TaskJobs:            taskJobs,
+			TaskRuns:            taskRuns,
+			Zvols:               zvolJobs,
 			SnapshotAutoRefresh: snapshotRefresh,
 		}).Handler(),
 		ReadHeaderTimeout: clocks.HeaderReadTimeout,
+		// Closes idle keep-alive connections. Read and write timeouts
+		// stay off: ISO uploads and console websockets run for a long
+		// time, and the JSON routes cap their bodies themselves.
+		IdleTimeout: 2 * time.Minute,
 	}
 
 	go func() {
@@ -451,6 +513,13 @@ func probe(listen string) int {
 	return 0
 }
 
+// minTokenLen is the shortest auth token Pademelon accepts. The token
+// guards full control of the NAS at tier 3.
+const minTokenLen = 16
+
+// placeholderToken is the example value in the compose files.
+const placeholderToken = "change-me-to-your-generated-token"
+
 // resolveToken picks the auth token from the first place that has one:
 // the -auth-token flag, then $PADAMELON_TOKEN, then the file named by
 // $PADAMELON_TOKEN_FILE (the Docker-secrets convention). The returned source
@@ -470,6 +539,11 @@ func resolveToken(flagValue string) (token, source string, err error) {
 			return "", "", fmt.Errorf("reading PADAMELON_TOKEN_FILE: %w", err)
 		}
 		token, source = strings.TrimSpace(string(raw)), "file "+path
+	}
+	// A short token, or the placeholder from the example compose file,
+	// is a password that anyone can guess or read on GitHub.
+	if token != "" && (len(token) < minTokenLen || token == placeholderToken) {
+		return "", "", fmt.Errorf("the auth token must be at least %d characters and not the example value; generate one with: openssl rand -hex 32", minTokenLen)
 	}
 	if strings.TrimSpace(token) == "" && (flagValue != "" ||
 		os.Getenv("PADAMELON_TOKEN") != "" || os.Getenv("PADAMELON_TOKEN_FILE") != "") {

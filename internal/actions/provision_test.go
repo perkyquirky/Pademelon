@@ -31,6 +31,15 @@ type fakeProvisioner struct {
 	devUpdates   []map[int]map[string]any
 	devDeletes   [][4]any
 	devicesByID  map[int][]truenas.VMDevice
+	attachOrders []int // the order of each attach call
+	attachDisks  []truenas.DiskDevice
+	attachPaths  []string // cd-rom paths
+}
+
+func (f *fakeProvisioner) noteOrder(order int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.attachOrders = append(f.attachOrders, order)
 }
 
 func (f *fakeProvisioner) VMCreate(ctx context.Context, p truenas.VMCreateParams) (int, error) {
@@ -83,18 +92,28 @@ func (f *fakeProvisioner) attach(dtype string) func() error {
 }
 
 func (f *fakeProvisioner) VMAttachDisk(ctx context.Context, vmID, order int, d truenas.DiskDevice) error {
+	f.noteOrder(order)
+	f.mu.Lock()
+	f.attachDisks = append(f.attachDisks, d)
+	f.mu.Unlock()
 	return f.attach("disk")()
 }
 
 func (f *fakeProvisioner) VMAttachCdrom(ctx context.Context, vmID, order int, path string) error {
+	f.noteOrder(order)
+	f.mu.Lock()
+	f.attachPaths = append(f.attachPaths, path)
+	f.mu.Unlock()
 	return f.attach("iso")()
 }
 
 func (f *fakeProvisioner) VMAttachNic(ctx context.Context, vmID, order int, d truenas.NicDevice) error {
+	f.noteOrder(order)
 	return f.attach("nic")()
 }
 
 func (f *fakeProvisioner) VMAttachDisplay(ctx context.Context, vmID, order int, d truenas.DisplayDevice) error {
+	f.noteOrder(order)
 	return f.attach("display")()
 }
 
@@ -454,5 +473,91 @@ func TestDeviceRoutesGuardAndRun(t *testing.T) {
 	id, zvol, _, _ := fp.devDeletes[0][0].(int), fp.devDeletes[0][1].(bool), fp.devDeletes[0][2].(bool), fp.devDeletes[0][3].(bool)
 	if id != 3 || !zvol {
 		t.Errorf("delete = id %d zvol %v, want id 3 zvol true", id, zvol)
+	}
+}
+
+// TestSubmitDeviceAdd adds each device type to a VM that already has
+// devices: the attach runs once, with order = highest + 1, and the
+// disk path joins the location and the zvol name.
+func TestSubmitDeviceAdd(t *testing.T) {
+	existing := []truenas.VMDevice{{ID: 1, Order: 1001, Dtype: "NIC"}, {ID: 2, Order: 1004, Dtype: "DISK"}}
+	cases := []struct {
+		name string
+		opts DeviceAddOpts
+		call string
+	}{
+		{"cd-rom", DeviceAddOpts{ISO: &CreateISO{Dataset: "tank/isos", Name: "a.iso"}}, "iso"},
+		{"disk", DeviceAddOpts{Disk: &CreateDisk{Location: "tank/vms", Zvol: "alpine-disk2", SizeGiB: 1}}, "disk"},
+		{"nic", DeviceAddOpts{NIC: &CreateNIC{Attach: "br0"}}, "nic"},
+		{"console", DeviceAddOpts{Display: &CreateDisplay{Type: "SPICE", Password: "pw"}}, "display"},
+	}
+	for _, tc := range cases {
+		fp := &fakeProvisioner{devicesByID: map[int][]truenas.VMDevice{4: existing}}
+		s := newProvisionStore(fp)
+		tc.opts.Domain, tc.opts.VMID = "4_alpine", 4
+		job, err := s.SubmitDeviceAdd(context.Background(), tc.opts)
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		waitForJob(t, s, job.ID, StateOK)
+		if len(fp.calls) != 1 || fp.calls[0] != tc.call {
+			t.Errorf("%s: calls = %v, want [%s]", tc.name, fp.calls, tc.call)
+		}
+		if len(fp.attachOrders) != 1 || fp.attachOrders[0] != 1005 {
+			t.Errorf("%s: orders = %v, want [1005]", tc.name, fp.attachOrders)
+		}
+	}
+}
+
+// TestSubmitDeviceAddOrderAndPaths checks the fallback order for a VM
+// without devices, and the paths the attach receives.
+func TestSubmitDeviceAddOrderAndPaths(t *testing.T) {
+	fp := &fakeProvisioner{}
+	s := newProvisionStore(fp)
+	job, err := s.SubmitDeviceAdd(context.Background(), DeviceAddOpts{Domain: "4_a", VMID: 4,
+		Disk: &CreateDisk{Location: "tank/vms", Zvol: "a-disk1", SizeGiB: 2}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitForJob(t, s, job.ID, StateOK)
+	if fp.attachOrders[0] != 200 {
+		t.Errorf("order = %d, want the wizard's disk order 200", fp.attachOrders[0])
+	}
+	if d := fp.attachDisks[0]; d.Zvol != "tank/vms/a-disk1" || d.SizeMiB != 2048 || d.Bus != "VIRTIO" {
+		t.Errorf("disk = %+v, want tank/vms/a-disk1, 2048 MiB, the VIRTIO default", d)
+	}
+
+	job, err = s.SubmitDeviceAdd(context.Background(), DeviceAddOpts{Domain: "4_a", VMID: 4,
+		ISO: &CreateISO{Dataset: "tank/isos", Name: "b.iso"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitForJob(t, s, job.ID, StateOK)
+	if fp.attachPaths[0] != "/mnt/tank/isos/b.iso" {
+		t.Errorf("cd-rom path = %q", fp.attachPaths[0])
+	}
+}
+
+// TestSubmitDeviceAddRefuses covers the requests that must fail at
+// submit, before any job starts.
+func TestSubmitDeviceAddRefuses(t *testing.T) {
+	s := newProvisionStore(&fakeProvisioner{})
+	cases := []struct {
+		name string
+		opts DeviceAddOpts
+		want error
+	}{
+		{"no device", DeviceAddOpts{}, ErrBadUpdate},
+		{"two devices", DeviceAddOpts{NIC: &CreateNIC{Attach: "br0"}, ISO: &CreateISO{Dataset: "t", Name: "a.iso"}}, ErrBadUpdate},
+		{"bad zvol name", DeviceAddOpts{Disk: &CreateDisk{Location: "tank", Zvol: "a/b", SizeGiB: 1}}, ErrBadCreate},
+		{"console without a password", DeviceAddOpts{Display: &CreateDisplay{Type: "VNC"}}, ErrBadCreate},
+		{"nic without a bridge", DeviceAddOpts{NIC: &CreateNIC{}}, ErrBadCreate},
+		{"not an iso", DeviceAddOpts{ISO: &CreateISO{Dataset: "tank/isos", Name: "a.img"}}, ErrBadCreate},
+	}
+	for _, tc := range cases {
+		tc.opts.Domain, tc.opts.VMID = "4_a", 4
+		if _, err := s.SubmitDeviceAdd(context.Background(), tc.opts); !errors.Is(err, tc.want) {
+			t.Errorf("%s: err = %v, want %v", tc.name, err, tc.want)
+		}
 	}
 }

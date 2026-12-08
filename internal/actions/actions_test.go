@@ -1122,3 +1122,35 @@ func TestRebootRetriesShutdown(t *testing.T) {
 	done := waitForJob(t, s, job.ID, StateOK)
 	mustStep(t, done, StepStop, StepDone, "re-sent")
 }
+
+// TestScheduledSnapshotUsesTaskNameAndZvols: a scheduled run freezes
+// and thaws like a manual one, uses the task's snapshot name, and only
+// touches the task's zvols that belong to the VM.
+func TestScheduledSnapshotUsesTaskNameAndZvols(t *testing.T) {
+	doms := &fakeDomains{agentReply: `{"return":1}`}
+	mw := &fakeMiddleware{}
+	s, _ := newSnapshotStore(doms, mw, true)
+
+	job, err := s.SubmitScheduledSnapshot("14_alpine_test", "pademelon-auto-2026-12-08_03-00",
+		[]string{"nvme/vms/alpine_test-bxuwle", "nvme/vms/someone-else"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitForJob(t, s, job.ID, StateOK)
+	if !doms.has("agent:"+`{"execute":"guest-fsfreeze-freeze"}`, "agent:"+`{"execute":"guest-fsfreeze-thaw"}`) {
+		t.Errorf("verb sequence = %v, want freeze then thaw", doms.calls)
+	}
+	if len(mw.creates) != 1 || mw.creates[0][0] != "nvme/vms/alpine_test-bxuwle" || mw.creates[0][1] != "pademelon-auto-2026-12-08_03-00" {
+		t.Errorf("creates = %v, want the VM's zvol under the task's name", mw.creates)
+	}
+	if got, ok := s.Job(job.ID); !ok || got.State != StateOK {
+		t.Errorf("Job(%s) = %+v %v", job.ID, got, ok)
+	}
+
+	if _, err := s.SubmitScheduledSnapshot("14_alpine_test", "", []string{"x"}); err == nil {
+		t.Error("a scheduled snapshot without a name was accepted")
+	}
+	if _, err := s.SubmitScheduledSnapshot("99_nope", "n", []string{"x"}); !errors.Is(err, ErrUnknownDomain) {
+		t.Errorf("unknown domain: err = %v", err)
+	}
+}

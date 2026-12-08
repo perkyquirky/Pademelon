@@ -33,6 +33,7 @@ type fakeMiddleware struct {
 	snapshots   map[string][]Snapshot       // dataset -> canned list for pool.snapshot.query
 	created     map[string]string           // ids this fake accepted via pool.snapshot.create
 	datasetRows []map[string]any            // canned rows for pool.dataset.query
+	meReply     json.RawMessage             // canned auth.me reply; nil refuses the call
 	vmRows      []map[string]any            // canned rows for vm.query
 	vmCreates   []map[string]any            // captured vm.create payloads
 	nextVMID    int                         // id vm.create hands back; 0 means derive
@@ -429,6 +430,15 @@ func newFake(t *testing.T, tls bool) *fakeMiddleware {
 					rows = []map[string]any{{"id": 7, "state": "SUCCESS", "error": nil}}
 				}
 				result = rows
+			case "auth.me":
+				f.mu.Lock()
+				me := f.meReply
+				f.mu.Unlock()
+				if me == nil {
+					f.replyError(conn, req.ID)
+					continue
+				}
+				result = me
 			default:
 				f.replyError(conn, req.ID)
 				continue

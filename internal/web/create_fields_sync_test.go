@@ -125,3 +125,21 @@ func TestPageEditFieldsMatchServer(t *testing.T) {
 		t.Errorf("edit-save sends %v, UpdateVMOpts takes %v", got, want)
 	}
 }
+
+// TestPageAddDeviceFieldsMatchServer checks that the add form sends
+// every field of the four device shapes. A field the server accepts
+// but the form never sends is a setting the user cannot reach.
+func TestPageAddDeviceFieldsMatchServer(t *testing.T) {
+	block := regexp.MustCompile(`(?s)function addDeviceBody\(type\) \{(.*?)\n\}`).FindSubmatch(indexHTML)
+	if block == nil {
+		t.Fatal("addDeviceBody was not found in index.html; did the markup change shape?")
+	}
+	body := string(block[1])
+	for _, shape := range []any{actions.CreateISO{}, actions.CreateDisk{}, actions.CreateNIC{}, actions.CreateDisplay{}} {
+		for _, tag := range jsonTags(shape) {
+			if !regexp.MustCompile(`\b` + tag + `[:,]|\.` + tag + ` =`).MatchString(body) {
+				t.Errorf("addDeviceBody never sends %T field %q", shape, tag)
+			}
+		}
+	}
+}

@@ -97,6 +97,14 @@ type Status struct {
 	// from it; the middleware connection dials the full address, never
 	// this form.
 	Host string `json:"host,omitempty"`
+
+	// Roles are the API key's roles from auth.me, read at each login.
+	// FullAdmin is true when they include FULL_ADMIN. RolesKnown is
+	// false when auth.me failed or sent a shape Pademelon cannot read:
+	// then the tier-3 features stay off.
+	Roles      []string `json:"roles,omitempty"`
+	FullAdmin  bool     `json:"fullAdmin"`
+	RolesKnown bool     `json:"rolesKnown"`
 }
 
 // callResult is what the read loop hands a waiting call.
@@ -240,7 +248,48 @@ func (c *Client) setState(connected bool, version, errMsg string) {
 	if version == "" {
 		version = c.state.Version
 	}
-	c.state = Status{Connected: connected, Version: version, Error: errMsg, Since: time.Now(), Host: c.linkHost}
+	c.state = Status{Connected: connected, Version: version, Error: errMsg, Since: time.Now(), Host: c.linkHost,
+		Roles: c.state.Roles, FullAdmin: c.state.FullAdmin, RolesKnown: c.state.RolesKnown}
+}
+
+// setRoles records the key's roles from auth.me.
+func (c *Client) setRoles(roles []string, known bool) {
+	c.stateMu.Lock()
+	defer c.stateMu.Unlock()
+	c.state.Roles = roles
+	c.state.RolesKnown = known
+	c.state.FullAdmin = false
+	for _, r := range roles {
+		if r == "FULL_ADMIN" {
+			c.state.FullAdmin = true
+		}
+	}
+}
+
+// parseRoles reads privilege.roles from an auth.me reply. The 25.10
+// schema leaves privilege untyped. The roles arrive as a plain list or
+// as a set, {"$set": [...]}; both are accepted.
+func parseRoles(me json.RawMessage) ([]string, error) {
+	var reply struct {
+		Privilege struct {
+			Roles json.RawMessage `json:"roles"`
+		} `json:"privilege"`
+	}
+	if err := json.Unmarshal(me, &reply); err != nil {
+		return nil, fmt.Errorf("decode auth.me: %w", err)
+	}
+	raw := reply.Privilege.Roles
+	var list []string
+	if err := json.Unmarshal(raw, &list); err == nil && list != nil {
+		return list, nil
+	}
+	var set struct {
+		Set []string `json:"$set"`
+	}
+	if err := json.Unmarshal(raw, &set); err == nil && set.Set != nil {
+		return set.Set, nil
+	}
+	return nil, fmt.Errorf("auth.me privilege.roles has an unknown shape: %.120s", raw)
 }
 
 // Run maintains the connection until ctx is done: dial, login, keepalive
@@ -383,7 +432,22 @@ func (c *Client) ensureConnected(ctx context.Context) error {
 	var version string
 	_ = json.Unmarshal(res, &version)
 	c.setState(true, version, "")
-	c.log.Info("TrueNAS middleware ready", "version", version)
+
+	// The key's roles decide the tier. A failure here is not a reason to
+	// drop the connection: the snapshot features work without it.
+	mctx, mcancel := context.WithTimeout(ctx, c.timeout())
+	defer mcancel()
+	if me, err := c.Call(mctx, "auth.me"); err != nil {
+		c.setRoles(nil, false)
+		c.log.Warn("auth.me failed; tier-3 features stay off", "err", err)
+	} else if roles, err := parseRoles(me); err != nil {
+		c.setRoles(nil, false)
+		c.log.Warn("cannot read the key's roles; tier-3 features stay off", "err", err)
+	} else {
+		c.setRoles(roles, true)
+	}
+	st := c.Status()
+	c.log.Info("TrueNAS middleware ready", "version", version, "full_admin", st.FullAdmin)
 	return nil
 }
 

@@ -224,6 +224,9 @@ func (s *Store) runProvision(job *Job, run func(ctx context.Context) (string, er
 	}()
 
 	bound := s.provisionBound()
+	if job.bound > 0 {
+		bound = job.bound
+	}
 	select {
 	case res := <-done:
 		s.mu.Lock()
@@ -848,7 +851,11 @@ func (s *Store) SubmitDeviceUpdate(ctx context.Context, opts DeviceUpdateOpts) (
 	if len(opts.Attributes) == 0 {
 		return nil, fmt.Errorf("%w: nothing to change", ErrBadUpdate)
 	}
-	if err := s.validateDevice(ctx, opts.VMID, opts.Device); err != nil {
+	dev, err := s.findDevice(ctx, opts.VMID, opts.Device)
+	if err != nil {
+		return nil, err
+	}
+	if err := checkDeviceAttributes(dev.Dtype, opts.Attributes); err != nil {
 		return nil, err
 	}
 	job := &Job{
@@ -898,19 +905,173 @@ func (s *Store) SubmitDeviceDelete(ctx context.Context, opts DeviceDeleteOpts) (
 	})
 }
 
+// DeviceAddOpts adds one device to an existing VM. Exactly one of the
+// four device fields is set. The shapes and the checks are the create
+// wizard's, so a device added later matches one made at create.
+type DeviceAddOpts struct {
+	Domain  string         `json:"domain"`
+	VMID    int            `json:"vmId"`
+	ISO     *CreateISO     `json:"iso"`
+	Disk    *CreateDisk    `json:"disk"`
+	NIC     *CreateNIC     `json:"nic"`
+	Display *CreateDisplay `json:"display"`
+}
+
+// SubmitDeviceAdd attaches one new device. The boot order is the
+// highest order the VM has plus one, so the new device boots after the
+// existing ones. A VM without devices gets the create wizard's order
+// for that type.
+func (s *Store) SubmitDeviceAdd(ctx context.Context, opts DeviceAddOpts) (*Job, error) {
+	if s.cfg.Provisioner == nil {
+		return nil, ErrMiddlewareOff
+	}
+	if opts.Domain == "" || opts.VMID <= 0 {
+		return nil, fmt.Errorf("%w: the request carries no VM", ErrBadUpdate)
+	}
+	set := 0
+	for _, on := range []bool{opts.ISO != nil, opts.Disk != nil, opts.NIC != nil, opts.Display != nil} {
+		if on {
+			set++
+		}
+	}
+	if set != 1 {
+		return nil, fmt.Errorf("%w: give exactly one device to add, got %d", ErrBadUpdate, set)
+	}
+	if err := normalizeISO(opts.ISO); err != nil {
+		return nil, err
+	}
+	if err := normalizeDisk(opts.Disk); err != nil {
+		return nil, err
+	}
+	if err := normalizeNIC(opts.NIC); err != nil {
+		return nil, err
+	}
+	if err := normalizeDisplay(opts.Display); err != nil {
+		return nil, err
+	}
+	job := &Job{
+		ID:        s.cfg.NewID(),
+		Domain:    opts.Domain,
+		Action:    ActionDeviceAdd,
+		State:     StatePending,
+		Requested: s.cfg.Now(),
+	}
+	return s.registerProvision(job, func(ctx context.Context) (string, error) {
+		p := s.cfg.Provisioner
+		devices, err := p.VMDevices(ctx, opts.VMID)
+		if err != nil {
+			return "", fmt.Errorf("read the device list: %w", err)
+		}
+		order := func(fallback int) int {
+			highest := 0
+			for _, d := range devices {
+				highest = max(highest, d.Order)
+			}
+			if highest == 0 {
+				return fallback
+			}
+			return highest + 1
+		}
+		switch {
+		case opts.ISO != nil:
+			path := "/mnt/" + opts.ISO.Dataset + "/" + opts.ISO.Name
+			if err := p.VMAttachCdrom(ctx, opts.VMID, order(100), path); err != nil {
+				return "", err
+			}
+			return "added cd-rom " + opts.ISO.Name, nil
+		case opts.Disk != nil:
+			zvol := opts.Disk.Location + "/" + opts.Disk.Zvol
+			err := p.VMAttachDisk(ctx, opts.VMID, order(200), truenas.DiskDevice{
+				Zvol:           zvol,
+				SizeMiB:        uint64(opts.Disk.SizeGiB) * 1024,
+				Bus:            opts.Disk.Bus,
+				IOType:         opts.Disk.IOType,
+				LogicalSector:  opts.Disk.LogicalSector,
+				PhysicalSector: opts.Disk.PhysicalSector,
+			})
+			if err != nil {
+				// The middleware can make the zvol and then fail the
+				// attach, so name it for a manual check.
+				return "", fmt.Errorf("%w — check whether zvol %s exists without a VM", err, zvol)
+			}
+			return "added disk " + zvol, nil
+		case opts.NIC != nil:
+			err := p.VMAttachNic(ctx, opts.VMID, order(300), truenas.NicDevice{
+				Attach:              opts.NIC.Attach,
+				Type:                opts.NIC.Type,
+				MAC:                 opts.NIC.MAC,
+				TrustGuestRxFilters: opts.NIC.TrustGuestRxFilters,
+			})
+			if err != nil {
+				return "", err
+			}
+			return "added nic on " + opts.NIC.Attach, nil
+		default:
+			err := p.VMAttachDisplay(ctx, opts.VMID, order(400), truenas.DisplayDevice{
+				Type:       opts.Display.Type,
+				Password:   opts.Display.Password,
+				Port:       opts.Display.Port,
+				Bind:       opts.Display.Bind,
+				Resolution: opts.Display.Resolution,
+				WebPort:    opts.Display.WebPort,
+				Wait:       opts.Display.Wait,
+				NoWeb:      opts.Display.Web != nil && !*opts.Display.Web,
+			})
+			if err != nil {
+				return "", err
+			}
+			return "added " + strings.ToLower(opts.Display.Type) + " console", nil
+		}
+	})
+}
+
 // validateDevice is the live id guard: the device must be one the
 // middleware currently lists under that VM. An unreachable
 // middleware is "try again" (ErrGuardUnavailable), a missing
 // device is a hard no.
 func (s *Store) validateDevice(ctx context.Context, vmID, deviceID int) error {
+	_, err := s.findDevice(ctx, vmID, deviceID)
+	return err
+}
+
+// findDevice is validateDevice that also returns the device row.
+func (s *Store) findDevice(ctx context.Context, vmID, deviceID int) (truenas.VMDevice, error) {
 	devices, err := s.cfg.Provisioner.VMDevices(ctx, vmID)
 	if err != nil {
-		return fmt.Errorf("%w: %v", ErrGuardUnavailable, err)
+		return truenas.VMDevice{}, fmt.Errorf("%w: %v", ErrGuardUnavailable, err)
 	}
 	for _, d := range devices {
 		if d.ID == deviceID {
-			return nil
+			return d, nil
 		}
 	}
-	return fmt.Errorf("%w: %d under vm id %d", ErrUnknownDevice, deviceID, vmID)
+	return truenas.VMDevice{}, fmt.Errorf("%w: %d under vm id %d", ErrUnknownDevice, deviceID, vmID)
+}
+
+// deviceUpdateKeys lists the attributes the edit dialog may change, per
+// device type. Anything else is refused: the route must not become a
+// way to point a disk at another VM's zvol, or to change a device type.
+var deviceUpdateKeys = map[string]map[string]bool{
+	"CDROM":   {"path": true},
+	"NIC":     {"nic_attach": true},
+	"DISPLAY": {"password": true, "port": true, "web": true},
+}
+
+func checkDeviceAttributes(dtype string, attrs map[string]any) error {
+	allowed, ok := deviceUpdateKeys[dtype]
+	if !ok {
+		return fmt.Errorf("%w: a %s device cannot be changed here", ErrBadUpdate, dtype)
+	}
+	for key := range attrs {
+		if !allowed[key] {
+			return fmt.Errorf("%w: %s on a %s device cannot be changed here", ErrBadUpdate, key, dtype)
+		}
+	}
+	if dtype == "CDROM" {
+		path, _ := attrs["path"].(string)
+		if !strings.HasPrefix(path, "/mnt/") || strings.Contains(path, "/../") || strings.HasSuffix(path, "/..") {
+			return fmt.Errorf("%w: cd-rom path %q is not a file under /mnt", ErrBadUpdate, path)
+		}
+	}
+	return nil
 }

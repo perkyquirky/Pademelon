@@ -43,7 +43,7 @@ func TestResolveSnapshotAutoRefresh(t *testing.T) {
 // $PADAMELON_TOKEN, then the file named by $PADAMELON_TOKEN_FILE.
 func TestResolveTokenPrecedence(t *testing.T) {
 	tokenFile := filepath.Join(t.TempDir(), "token")
-	if err := os.WriteFile(tokenFile, []byte("from-file\n"), 0o600); err != nil {
+	if err := os.WriteFile(tokenFile, []byte("from-file-0123456789\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
@@ -54,9 +54,9 @@ func TestResolveTokenPrecedence(t *testing.T) {
 		file      string
 		want      string
 	}{
-		{name: "flag wins", flagValue: "from-flag", env: "from-env", file: tokenFile, want: "from-flag"},
-		{name: "env over file", env: "from-env", file: tokenFile, want: "from-env"},
-		{name: "file last", file: tokenFile, want: "from-file"},
+		{name: "flag wins", flagValue: "from-flag-0123456789", env: "from-env-0123456789", file: tokenFile, want: "from-flag-0123456789"},
+		{name: "env over file", env: "from-env-0123456789", file: tokenFile, want: "from-env-0123456789"},
+		{name: "file last", file: tokenFile, want: "from-file-0123456789"},
 		{name: "nothing set", want: ""},
 	}
 	for _, tc := range tests {
@@ -93,7 +93,7 @@ func TestResolveTokenPrecedence(t *testing.T) {
 // the token.
 func TestResolveTokenFileTrimsWhitespace(t *testing.T) {
 	tokenFile := filepath.Join(t.TempDir(), "token")
-	if err := os.WriteFile(tokenFile, []byte("  secret-token  \n"), 0o600); err != nil {
+	if err := os.WriteFile(tokenFile, []byte("  secret-token-0123456789  \n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PADAMELON_TOKEN", "")
@@ -102,8 +102,24 @@ func TestResolveTokenFileTrimsWhitespace(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if got != "secret-token" {
-		t.Errorf("token = %q, want %q (trimmed)", got, "secret-token")
+	if got != "secret-token-0123456789" {
+		t.Errorf("token = %q, want %q (trimmed)", got, "secret-token-0123456789")
+	}
+}
+
+// TestResolveTokenRefusesWeakTokens: a short token, or the example value
+// from the compose files, is refused at startup.
+func TestResolveTokenRefusesWeakTokens(t *testing.T) {
+	t.Setenv("PADAMELON_TOKEN_FILE", "")
+	for _, weak := range []string{"short", "0123456789abcde", placeholderToken} {
+		t.Setenv("PADAMELON_TOKEN", weak)
+		if _, _, err := resolveToken(""); err == nil {
+			t.Errorf("token %q was accepted", weak)
+		}
+	}
+	t.Setenv("PADAMELON_TOKEN", "0123456789abcdef")
+	if _, _, err := resolveToken(""); err != nil {
+		t.Errorf("a 16-character token was refused: %v", err)
 	}
 }
 

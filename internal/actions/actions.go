@@ -64,6 +64,7 @@ const (
 	ActionUpdate       Action = "update"
 	ActionDeviceUpdate Action = "device-update"
 	ActionDeviceDelete Action = "device-delete"
+	ActionDeviceAdd    Action = "device-add"
 )
 
 // The two restore paths (§8.6).
@@ -138,6 +139,14 @@ type Job struct {
 	Mode       string `json:"mode,omitempty"` // restore: "staged" or "direct"
 	StartAfter bool   `json:"startAfter,omitempty"`
 	Ack        bool   `json:"ack,omitempty"`
+
+	// bound replaces the provision bound for a long job (a zvol copy).
+	bound time.Duration
+
+	// datasets limits a scheduled snapshot job to these zvols. Empty
+	// means every zvol of the VM, as for a manual snapshot. With it, the
+	// job's Snapshot field carries the snapshot name to use.
+	datasets []string
 }
 
 // JobStep is one phase of a multi-phase job.
@@ -278,6 +287,11 @@ type Config struct {
 	// Provisioner carries the vm.* writes for the create and clone
 	// jobs; nil keeps both refused at submit time.
 	Provisioner VMProvisioner
+	// Tasks carries the periodic snapshot task calls; nil keeps the
+	// task jobs refused.
+	Tasks TaskManager
+	// Mover carries the zvol move calls; nil keeps the move jobs refused.
+	Mover ZvolMover
 
 	// ProvisionTimeout bounds one create or clone job; defaults to
 	// clocks.ProvisionTimeout.
@@ -449,6 +463,51 @@ func (s *Store) Submit(domain string, action Action) (*Job, error) {
 			Requested: s.cfg.Now(),
 		}
 	})
+}
+
+// SubmitScheduledSnapshot queues the snapshot job of a scheduled task:
+// the same freeze, snapshot and thaw sequence as a manual snapshot, on
+// the given zvols, with the given snapshot name. It shares the
+// single-flight check with manual snapshots, so a run never overlaps
+// another snapshot of the same VM.
+func (s *Store) SubmitScheduledSnapshot(domain, name string, datasets []string) (*Job, error) {
+	if s.cfg.Truenas == nil {
+		return nil, ErrMiddlewareOff
+	}
+	if name == "" || len(datasets) == 0 {
+		return nil, fmt.Errorf("%w: a scheduled snapshot needs a name and datasets", ErrUnknownAction)
+	}
+	snap := s.cfg.Snapshot()
+	vm := s.lookupVM(snap, domain)
+	if vm == nil {
+		return nil, ErrUnknownDomain
+	}
+	if !allowedStates(ActionSnapshot)[vm.State] {
+		return nil, fmt.Errorf("%w: %s is %s", ErrInvalidState, domain, vm.State)
+	}
+	ds := append([]string(nil), datasets...)
+	return s.register(domain, ActionSnapshot, func() *Job {
+		return &Job{
+			ID:        s.cfg.NewID(),
+			Domain:    domain,
+			Action:    ActionSnapshot,
+			State:     StatePending,
+			Requested: s.cfg.Now(),
+			Snapshot:  name,
+			datasets:  ds,
+		}
+	})
+}
+
+// Job returns a copy of one job, for a caller that waits on it.
+func (s *Store) Job(id string) (Job, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	j, ok := s.jobs[id]
+	if !ok {
+		return Job{}, false
+	}
+	return *clone(j), true
 }
 
 // SubmitRestore queues a snapshot restore. Validation happens here, on a
@@ -904,10 +963,25 @@ func (s *Store) snapshot(doms libvirtsrc.Domains, dom libvirt.Domain, job *Job) 
 		return "", fmt.Errorf("%w: %s not in the last snapshot", ErrUnknownDomain, job.Domain)
 	}
 	datasets := truenasDatasets(vm)
+	name := snapshotName(vm, s.cfg.Now())
+	if len(job.datasets) > 0 {
+		// A scheduled run: only the task's zvols, and only those that
+		// still belong to this VM, under the task's own name.
+		want := map[string]bool{}
+		for _, ds := range job.datasets {
+			want[ds] = true
+		}
+		var keep []string
+		for _, ds := range datasets {
+			if want[ds] {
+				keep = append(keep, ds)
+			}
+		}
+		datasets, name = keep, job.Snapshot
+	}
 	if len(datasets) == 0 {
 		return "", fmt.Errorf("%s has no zvol-backed disks to snapshot", job.Domain)
 	}
-	name := snapshotName(vm, s.cfg.Now())
 
 	// --- hold phase -----------------------------------------------------
 	froze, suspended := false, false
