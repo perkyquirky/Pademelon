@@ -50,7 +50,7 @@ try {
     throw new Error("the browser console speaks VNC only — this VM's display is " + disp.display.protocol + ".");
   }
   if (!webPort) {
-    throw new Error("this VM's display has no web console port — enable the web console on its display device, then try again.");
+    throw new Error("web access is off for this VM's display. turn on \"web access\" for the console device in the edit dialog, then stop and start the VM.");
   }
   const url = "ws://" + target + ":" + webPort;
   status.textContent = "connecting to " + url + "…";
@@ -67,7 +67,7 @@ try {
     status.className = "err";
     status.textContent = e.detail && e.detail.clean
       ? "disconnected (the console closed)."
-      : "disconnected — the websocket refused the connection. check that the VM is running and the web console port is reachable from this machine.";
+      : "disconnected — the websocket to " + url + " refused the connection. check that the VM is running and the web console port is reachable from this machine.";
   });
 } catch (err) {
   status.className = "err";

@@ -2600,6 +2600,9 @@ function deviceFormHtml(d, isos, bridges) {
       <label class="ctl" title="port for console clients, 5900 to 65535; empty picks one">port
         <input type="number" data-dev-port="${d.id}" min="5900" max="65535" value="${attrs.port ? attrs.port : ""}" placeholder="auto">
       </label>
+      <label class="ctl" title="the websocket listener that the browser console needs; takes effect after the VM stops and starts">web access
+        <input type="checkbox" data-dev-web="${d.id}"${attrs.web === false ? "" : " checked"}>
+      </label>
       <button type="button" data-dev-apply="${d.id}" data-dev-type="DISPLAY" title="save this change; it takes effect after the VM stops and starts">apply</button>`;
   }
   return `<span class="auth-hint">disk paths are not editable here — remove the disk and attach a new one instead.</span>`;
@@ -2611,7 +2614,7 @@ function deviceRowHtml(d, isos, bridges) {
   if (d.dtype === "CDROM") summary = "cdrom — " + (attrs.path || "empty");
   if (d.dtype === "NIC") summary = "nic — " + (attrs.nic_attach || "not attached") + " (" + String(attrs.type || "e1000").toLowerCase() + ")";
   if (d.dtype === "DISPLAY") summary = "console — " + String(attrs.type || "?").toLowerCase() + (attrs.port ? " on port " + attrs.port : " (auto port)");
-  if (d.dtype === "DISK") summary = "disk — " + (attrs.source || attrs.zvol || "?") + " (" + String(attrs.type || "?").toLowerCase() + ")";
+  if (d.dtype === "DISK") summary = "disk — " + (attrs.path || attrs.zvol_name || "?") + " (" + String(attrs.type || "?").toLowerCase() + ")";
   const editable = d.dtype !== "DISK";
   const zvolBox = d.dtype === "DISK"
     ? `<label class="auth-hint"><input type="checkbox" data-dev-zvol="${d.id}" title="deletes the zvol and all data on it"> also destroy its zvol</label>` : "";
@@ -2711,6 +2714,7 @@ editBody.addEventListener("click", async (e) => {
     } else if (type === "DISPLAY") {
       attributes = {
         password: editBody.querySelector(`[data-dev-password="${id}"]`).value,
+        web: editBody.querySelector(`[data-dev-web="${id}"]`).checked,
       };
       const port = Number(editBody.querySelector(`[data-dev-port="${id}"]`).value) || 0;
       if (port) attributes.port = port;

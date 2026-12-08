@@ -257,6 +257,17 @@ func TestVMDisplayRoute(t *testing.T) {
 		t.Errorf("display with a web console port = %d %s, want webPort 5700", code, body)
 	}
 
+	// Web access off: the port is set but nothing listens on it, so
+	// the route serves 0 and the console tab asks for web access.
+	webOff := New(Config{Cache: cache, Log: discardLogger(), Theme: DefaultTheme,
+		VMConfig: &fakeVMConfig{devices: []truenas.VMDevice{
+			{ID: 9, Dtype: "DISPLAY", Attributes: map[string]any{"web_port": float64(5700), "web": false}},
+		}}})
+	code, _, body = doGetBody(webOff, "/api/vm/3_win/display", nil)
+	if code != http.StatusOK || !strings.Contains(body, `"webPort": 0`) {
+		t.Errorf("display with web access off = %d %s, want webPort 0", code, body)
+	}
+
 	// Token configured: anonymous gets 401, Bearer gets the password.
 	tok := New(Config{Cache: cache, Log: discardLogger(), Theme: DefaultTheme, Token: "tok-1"})
 	code, _, _ = doGetBody(tok, "/api/vm/3_win/display", nil)

@@ -355,11 +355,17 @@ func (s *Server) handleVMDisplay(w http.ResponseWriter, r *http.Request) {
 		// in the domain XML — QEMU's websocket listener is TrueNAS-side
 		// bookkeeping the XML never shows. Off or unreachable leaves 0,
 		// and the console tab says what it needs instead of guessing.
+		// The port is set even when web is false, but then no process
+		// listens on it, so web false also leaves 0. A missing web field
+		// counts as on, because the middleware default is true.
 		webPort := 0
 		if s.vmcfg != nil && vm.ID != 0 {
 			if devices, err := s.vmcfg.VMDevices(r.Context(), vm.ID); err == nil {
 				for _, d := range devices {
 					if d.Dtype != "DISPLAY" {
+						continue
+					}
+					if on, ok := d.Attributes["web"].(bool); ok && !on {
 						continue
 					}
 					if p, ok := d.Attributes["web_port"].(float64); ok {
