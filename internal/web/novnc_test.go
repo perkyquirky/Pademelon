@@ -3,9 +3,11 @@ package web
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"io/fs"
 	"net/http"
+	"regexp"
 	"sort"
 	"strings"
 	"testing"
@@ -120,5 +122,62 @@ func TestVendoredNovncMatchesProvenance(t *testing.T) {
 	}
 	if got := hex.EncodeToString(h.Sum(nil)); got != pinned {
 		t.Errorf("vendored tree hash = %s, PROVENANCE pins %s — a file was edited or lost; re-vendor with scripts/update-novnc.sh", got, pinned)
+	}
+}
+
+// TestConsoleLayoutTables checks the form of the generated layout block
+// in console.html: each layout has four levels and four dead levels, and
+// each level has one character for each key in KEY_CODES.
+// scripts/gen-console-layouts.py writes the block.
+func TestConsoleLayoutTables(t *testing.T) {
+	page := string(consoleHTML)
+	begin := strings.Index(page, "// BEGIN GENERATED LAYOUTS")
+	end := strings.Index(page, "// END GENERATED LAYOUTS")
+	if begin < 0 || end < begin {
+		t.Fatal("console.html has no generated layout block")
+	}
+	block := page[begin:end]
+
+	codesLine := regexp.MustCompile(`const KEY_CODES = (\[.*\]);`).FindStringSubmatch(block)
+	if codesLine == nil {
+		t.Fatal("the layout block has no KEY_CODES")
+	}
+	var codes []string
+	if err := json.Unmarshal([]byte(codesLine[1]), &codes); err != nil {
+		t.Fatalf("KEY_CODES: %v", err)
+	}
+
+	layout := regexp.MustCompile(`(?s)"([\w-]+)": \{ label: "([^"]+)", xkb: "[^"]+",\s*levels: \[(.*?)\],\s*dead: \[(.*?)\] \}`)
+	row := regexp.MustCompile(`"(?:[^"\\]|\\.)*"`)
+	found := layout.FindAllStringSubmatch(block, -1)
+	if want := strings.Count(block, "label:"); len(found) != want || want < 4 {
+		t.Fatalf("parsed %d layouts of %d; the block form changed", len(found), want)
+	}
+	labels := map[string]bool{}
+	for _, m := range found {
+		id, label := m[1], m[2]
+		if labels[label] {
+			t.Errorf("label %q occurs twice", label)
+		}
+		labels[label] = true
+		for part, rows := range map[string]string{"levels": m[3], "dead": m[4]} {
+			strs := row.FindAllString(rows, -1)
+			if len(strs) != 4 {
+				t.Errorf("%s %s: %d rows, want 4", id, part, len(strs))
+				continue
+			}
+			for i, raw := range strs {
+				var s string
+				if err := json.Unmarshal([]byte(raw), &s); err != nil {
+					t.Fatalf("%s %s row %d: %v", id, part, i, err)
+				}
+				if n := len([]rune(s)); n != len(codes) {
+					t.Errorf("%s %s row %d: %d keys, want %d", id, part, i, n, len(codes))
+				}
+			}
+		}
+	}
+	if !strings.Contains(block, `"us": { label: "English US (QWERTY)"`) {
+		t.Error("the US layout must exist: the page uses it as the default")
 	}
 }

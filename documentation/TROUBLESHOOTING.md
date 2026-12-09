@@ -264,6 +264,10 @@ TrueNAS gives the VNC console no clipboard path to the guest. The **paste** butt
 
 If symbols come out wrong, open **paste** and set **guest keyboard layout** to the layout that the guest uses. The browser keeps the choice for each VM. The page can type only the characters on the keys of that layout. It tells you which characters it skipped. A paste can have at most 4000 characters. Use SSH for longer text.
 
+The layout tables come from xkeyboard-config, the source of the Linux desktop keymaps. The Linux text console keymaps follow it, but some of them do not have all the AltGr characters. Thus the page types a character with a plain or Shift key when the layout has one, and uses AltGr only when it must. A dead key, for example `^` on a German keyboard, gets a Space after it, so the guest prints the character alone. If one character comes out wrong in a text console, but the layout is correct, report the character and the layout.
+
+To add a layout, add it to the `LAYOUTS` list in `scripts/gen-console-layouts.py`, then run the script. The script needs Python 3 and libxkbcommon.
+
 The console cannot copy text out of the VM. Use SSH for that.
 
 ### Middleware schemas for the VM calls

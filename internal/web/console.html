@@ -56,59 +56,319 @@ import keysyms from "/novnc/core/input/keysymdef.js";
 // turns it into a character. Thus the page must know the guest layout,
 // not the browser layout.
 //
-// KEY_CODES gives the 48 character keys in their physical order: the
-// number row, then the three letter rows. The key left of Z
-// (IntlBackslash) is the last key of an ISO keyboard.
-const KEY_CODES = [
-  "Backquote", "Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6", "Digit7", "Digit8", "Digit9", "Digit0", "Minus", "Equal",
-  "KeyQ", "KeyW", "KeyE", "KeyR", "KeyT", "KeyY", "KeyU", "KeyI", "KeyO", "KeyP", "BracketLeft", "BracketRight", "Backslash",
-  "KeyA", "KeyS", "KeyD", "KeyF", "KeyG", "KeyH", "KeyJ", "KeyK", "KeyL", "Semicolon", "Quote",
-  "IntlBackslash", "KeyZ", "KeyX", "KeyC", "KeyV", "KeyB", "KeyN", "KeyM", "Comma", "Period", "Slash",
-];
-
-// Each layout gives three strings of 48 characters, in KEY_CODES order:
-// the key alone, the key with Shift, and the key with AltGr. A space
-// means that the key gives no character at that level. "dead" lists the
-// dead keys of the layout: the page sends a Space after each one, so the
-// guest prints the character alone.
+// The generated block gives the tables. KEY_CODES gives the keys in
+// their physical order: the number row, the three letter rows, then the
+// two ISO keys (IntlBackslash left of Z, IntlRo on Brazilian boards).
+// Each layout gives four strings, with one character for each key in
+// KEY_CODES order: the key alone, with Shift, with AltGr, and with Shift
+// and AltGr. A space means that the key gives no character at that
+// level. "dead" has the same form for the dead keys. It gives the
+// character that the dead key and then Space make.
+// BEGIN GENERATED LAYOUTS (scripts/gen-console-layouts.py)
+// Do not edit this block. Run the script to change it.
+const KEY_CODES = ["Backquote", "Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6", "Digit7", "Digit8", "Digit9", "Digit0", "Minus", "Equal", "KeyQ", "KeyW", "KeyE", "KeyR", "KeyT", "KeyY", "KeyU", "KeyI", "KeyO", "KeyP", "BracketLeft", "BracketRight", "Backslash", "KeyA", "KeyS", "KeyD", "KeyF", "KeyG", "KeyH", "KeyJ", "KeyK", "KeyL", "Semicolon", "Quote", "KeyZ", "KeyX", "KeyC", "KeyV", "KeyB", "KeyN", "KeyM", "Comma", "Period", "Slash", "IntlBackslash", "IntlRo"];
 const LAYOUTS = {
-  us: {
-    label: "English (US)",
+  "us": { label: "English US (QWERTY)", xkb: "us",
     levels: [
-      "`1234567890-=" + "qwertyuiop[]\\" + "asdfghjkl;'" + " zxcvbnm,./",
-      "~!@#$%^&*()_+" + "QWERTYUIOP{}|" + "ASDFGHJKL:\"" + " ZXCVBNM<>?",
-      "",
+      "`1234567890-=qwertyuiop[]\\asdfghjkl;'zxcvbnm,./< ",
+      "~!@#$%^&*()_+QWERTYUIOP{}|ASDFGHJKL:\"ZXCVBNM<>?> ",
+      "`1234567890-=qwertyuiop[]\\asdfghjkl;'zxcvbnm,./| ",
+      "~!@#$%^&*()_+QWERTYUIOP{}|ASDFGHJKL:\"ZXCVBNM<>?¦ ",
     ],
-    dead: "",
-  },
-  gb: {
-    label: "English (UK)",
+    dead: [
+      "                                                 ",
+      "                                                 ",
+      "                                                 ",
+      "                                                 ",
+    ] },
+  "us-intl": { label: "English US International, Dutch (QWERTY)", xkb: "us(intl)",
     levels: [
-      "`1234567890-=" + "qwertyuiop[]#" + "asdfghjkl;'" + "\\zxcvbnm,./",
-      "¬!\"£$%^&*()_+" + "QWERTYUIOP{}~" + "ASDFGHJKL:@" + "|ZXCVBNM<>?",
-      "¦   €        " + "             " + "           " + "           ",
+      " 1234567890-=qwertyuiop[]\\asdfghjkl; zxcvbnm,./\\ ",
+      " !@#$% &*()_+QWERTYUIOP{}|ASDFGHJKL: ZXCVBNM<>?| ",
+      "`¡²³¤€¼½¾‘’¥×äåé®þüúíóö«»¬áßðëghïœø¶'æ·©vbñµç ¿\\ ",
+      "~¹  £ ^     ÷ÄÅÉ™ÞÜÚÍÓÖ“”¦Á§ÐËGHÏŒØ°\"Æ ¢VBÑ±Ç  | ",
     ],
-    dead: "",
-  },
-  de: {
-    label: "German",
+    dead: [
+      "`                                   '            ",
+      "~     ^                             \"            ",
+      "                                                 ",
+      "                                                 ",
+    ] },
+  "gb": { label: "English UK (QWERTY)", xkb: "gb",
     levels: [
-      "^1234567890ß´" + "qwertzuiopü+#" + "asdfghjklöä" + "<yxcvbnm,.-",
-      "°!\"§$%&/()=?`" + "QWERTZUIOPÜ*'" + "ASDFGHJKLÖÄ" + ">YXCVBNM;:_",
-      "  ²³   {[]}\\ " + "@ €        ~ " + "           " + "|      µ   ",
+      "`1234567890-=qwertyuiop[]#asdfghjkl;'zxcvbnm,./\\ ",
+      "¬!\"£$%^&*()_+QWERTYUIOP{}~ASDFGHJKL:@ZXCVBNM<>?| ",
+      "|¹²³€½¾{[]}\\ @ſe¶ŧ←↓→øþ   æßðđŋħ ĸł  «»¢„“”µ•· | ",
+      "|¡⅛£¼⅜⅝⅞™±°¿ Ω§E®Ŧ¥↑ıØÞ   ÆẞÐªŊĦ &Ł  <>©‚‘’º×÷ ¦ ",
     ],
-    dead: "^´`",
-  },
-  fr: {
-    label: "French",
+    dead: [
+      "                                                 ",
+      "                                                 ",
+      "                       \"~`         '^            ",
+      "                                                 ",
+    ] },
+  "ie": { label: "Irish (QWERTY)", xkb: "ie",
     levels: [
-      "²&é\"'(-è_çà)=" + "azertyuiop^$*" + "qsdfghjklmù" + "<wxcvbn,;:!",
-      " 1234567890°+" + "AZERTYUIOP¨£µ" + "QSDFGHJKLM%" + ">WXCVBN?./§",
-      "  ~#{[|`\\^@]}" + "  €        ¤ " + "           " + "           ",
+      "`1234567890-=qwertyuiop[]#asdfghjkl;'zxcvbnm,./\\ ",
+      "¬!\"£$%^&*()_+QWERTYUIOP{}~ASDFGHJKL:@ZXCVBNM<>?| ",
+      "¦¡™©€§ ¶ ªº–≠œ é®þ¥úíó‚“‘«áßðƒ© ı ´…æ⟨×  ¨ ¯≤≥÷  ",
+      " ¹²³¢†‰⁊•·°—±Œ É‰ÞµÚÍÓ ”’»ÁẞÐ   ¼½¾‡Æ⟩∼¸    „‚¿  ",
     ],
-    dead: "^¨~`",
-  },
+    dead: [
+      "                                                 ",
+      "                                                 ",
+      "      ^ \"                                 ~    ` ",
+      "                                               ' ",
+    ] },
+  "ca-fr": { label: "Canadian French (QWERTY)", xkb: "ca",
+    levels: [
+      "#1234567890-=qwertyuiop  <asdfghjkl; zxcvbnm,.é« ",
+      "|!\"/$%?&*()_+QWERTYUIOP  >ASDFGHJKL: ZXCVBNM'.É» ",
+      "\\±@£¢¤¬¦²³¼½¾qw€rt¥ui§¶[]}asdfghjkl~{zxcvbnµ¯­ ° ",
+      "             QW RT UI     ASDFGHJKL  ZXCVBN    ¦ ",
+    ],
+    dead: [
+      "                       ^            `            ",
+      "                       ^\"           `            ",
+      "                                              '  ",
+      "                                                 ",
+    ] },
+  "fr": { label: "French (AZERTY)", xkb: "fr",
+    levels: [
+      "²&é\"'(-è_çà)=azertyuiop $*qsdfghjklmùwxcvbn,;:!< ",
+      "~1234567890°+AZERTYUIOP £µQSDFGHJKLM%WXCVBN?./§> ",
+      "¬¹~#{[|`\\^@]}æ«€¶ŧ←↓→øþ ¤ @ßðđŋħ ĸłµ ł»¢„“” •· | ",
+      "¬¡⅛£$⅜⅝⅞™±°¿ Æ<¢®Ŧ¥↑ıØÞ   ΩẞÐªŊĦ &Łº Ł>©‚‘’ ×÷ ¦ ",
+    ],
+    dead: [
+      "                       ^                         ",
+      "                       \"                         ",
+      "                       \" `          ^      '     ",
+      "                                                 ",
+    ] },
+  "be": { label: "Belgian (AZERTY)", xkb: "be",
+    levels: [
+      "²&é\"'(§è!çà)-azertyuiop $µqsdfghjklmùwxcvbn,;:=< ",
+      "³1234567890°_AZERTYUIOP *£QSDFGHJKLM%WXCVBN?./+> ",
+      "¬|@#¼½^{[{}\\ @ſ€¶ŧ←↓→œþ[] æßðđŋħ ĸł  «»¢„“” •· \\ ",
+      "¬¡⅛£$⅜⅝⅞™±°¿ Ω§¢®Ŧ¥↑ıŒÞ   ÆẞÐªŊĦ &Ł  <>©‚‘’º×÷ \\ ",
+    ],
+    dead: [
+      "                       ^                         ",
+      "                       \"                         ",
+      "                         `         ''         ~  ",
+      "                                                 ",
+    ] },
+  "de": { label: "German and Austrian (QWERTZ)", xkb: "de",
+    levels: [
+      " 1234567890ß qwertzuiopü+#asdfghjklöäyxcvbnm,.-< ",
+      "°!\"§$%&/()=? QWERTZUIOPÜ*'ASDFGHJKLÖÄYXCVBNM;:_> ",
+      "′¹²³¼½¬{[]}\\ @ſ€¶ŧ←↓→øþ ~’æſðđŋħ ĸł  »«¢„“”µ·…–| ",
+      "″¡⅛£¤⅜⅝⅞™±°¿ Ω§€®Ŧ¥↑ıØÞ ¯ ÆẞÐªŊĦ &Ł  ›‹©‚‘’º×÷—  ",
+    ],
+    dead: [
+      "^           '                                    ",
+      "            `                                    ",
+      "                       \"            ^            ",
+      "                                                 ",
+    ] },
+  "ch-de": { label: "Swiss German (QWERTZ)", xkb: "ch",
+    levels: [
+      "§1234567890' qwertzuiopü $asdfghjklöäyxcvbnm,.-< ",
+      "°+\"*ç%&/()=? QWERTZUIOPè!£ASDFGHJKLéàYXCVBNM;:_> ",
+      "¬|@#¼½¬|¢]}  @ſ€¶ŧ←↓→œþ[]}æßðđŋħ ĸł {«»¢„“”µ•· \\ ",
+      "¬¡⅛£$⅜⅝⅞™±°¿ Ω§E®Ŧ¥↑ıŒÞ   ÆẞÐªŊĦ &Ł  <>©‚‘’º×÷ ¦ ",
+    ],
+    dead: [
+      "            ^           \"                        ",
+      "            `                                    ",
+      "           '~                      '             ",
+      "                                                 ",
+    ] },
+  "ch-fr": { label: "Swiss French (QWERTZ)", xkb: "ch(fr)",
+    levels: [
+      "§1234567890' qwertzuiopè $asdfghjkléàyxcvbnm,.-< ",
+      "°+\"*ç%&/()=? QWERTZUIOPü!£ASDFGHJKLöäYXCVBNM;:_> ",
+      "¬|@#¼½¬|¢]}  @ſ€¶ŧ←↓→œþ[]}æßðđŋħ ĸł {«»¢„“”µ•· \\ ",
+      "¬¡⅛£$⅜⅝⅞™±°¿ Ω§E®Ŧ¥↑ıŒÞ   ÆẞÐªŊĦ &Ł  <>©‚‘’º×÷ ¦ ",
+    ],
+    dead: [
+      "            ^           \"                        ",
+      "            `                                    ",
+      "           '~                      '             ",
+      "                                                 ",
+    ] },
+  "cz": { label: "Czech (QWERTZ)", xkb: "cz",
+    levels: [
+      ";+ěščřžýáíé= qwertzuiopú) asdfghjklů§yxcvbnm,.-\\ ",
+      " 1234567890% QWERTZUIOP/('ASDFGHJKL\"!YXCVBNM?:_| ",
+      "`!@#$%^&*{}\\ \\|€¶ŧ←↓→øþ[]\\~đĐ[]`'łŁ$'°#&@{}^<>*/ ",
+      "~            Ω§E®Ŧ¥↑ıØÞ÷×|ÆẞÐªŊĦ &Ł ß<>©‚‘’º×÷ ¦ ",
+    ],
+    dead: [
+      "            '            \"                       ",
+      "                                                 ",
+      "                                                 ",
+      " ~ ^   ` ' \"                                     ",
+    ] },
+  "sk": { label: "Slovak (QWERTZ)", xkb: "sk",
+    levels: [
+      ";+ľščťžýáíé= qwertzuiopúäňasdfghjklô§yxcvbnm,.-\\ ",
+      " 1234567890% QWERTZUIOP/()ASDFGHJKL\"!YXCVBNM?:_| ",
+      "`!@#$%^&*{}\\ \\|€¶ŧ←↓→øþ[]\\~đĐ[]`'łŁ$'°#&@{}^<>*/ ",
+      "~            Ω§E®Ŧ¥↑ıØÞ÷×|ÆẞÐªŊĦ &Ł ß<>©‚‘’º×÷ ¦ ",
+    ],
+    dead: [
+      "            '                                    ",
+      "                                                 ",
+      "                                                 ",
+      " ~ ^   ` ' \"                                     ",
+    ] },
+  "hu": { label: "Hungarian (QWERTZ)", xkb: "hu",
+    levels: [
+      "0123456789öüóqwertzuiopőúűasdfghjkléáyxcvbnm,.-í ",
+      "§'\"+!%/=()ÖÜÓQWERTZUIOPŐÚŰASDFGHJKLÉÁYXCVBNM?:_Í ",
+      "¬~ ^   `     \\|Ä¶ŧ–€Í„”÷×¤äđĐ[]ħíłŁ$ß>#&@{}<;>*< ",
+      "¬ ˇ ˘°˛ ˙´˝¨¸Ω§E®Ŧ¥↑íØÞ   ÄẞÐªŊĦÍ&Ł¢ẞ<>©‚‘’º×÷ > ",
+    ],
+    dead: [
+      "                                                 ",
+      "                                                 ",
+      "         ' \"                                     ",
+      " ~ ^   `                                         ",
+    ] },
+  "pl": { label: "Polish programmer's (QWERTY)", xkb: "pl",
+    levels: [
+      "`1234567890-=qwertyuiop[]\\asdfghjkl;'zxcvbnm,./< ",
+      "~!@#$%^&*()_+QWERTYUIOP{}|ASDFGHJKL:\"ZXCVBNM<>?> ",
+      "¬≠²³¢€½§·«»– πœę©ß←↓→óþ   ąśðæŋ’ə…ł  żźć„”ńµ≤≥ | ",
+      "∨¡¿£¼‰∧≈¾±°— ΩŒĘ®™¥↑↔ÓÞ   ĄŚÐÆŊ•Ə Ł  ŻŹĆ‘“Ń∞×÷ ¦ ",
+    ],
+    dead: [
+      "                                                 ",
+      "                                                 ",
+      "                       \"~`         '^            ",
+      "                                                 ",
+    ] },
+  "es": { label: "Spanish (QWERTY)", xkb: "es",
+    levels: [
+      "º1234567890'¡qwertyuiop +çasdfghjklñ zxcvbnm,.-< ",
+      "ª!\"·$%&/()=?¿QWERTYUIOP *ÇASDFGHJKLÑ ZXCVBNM;:_> ",
+      "\\|@#~½¬{[]}\\ @ſ€¶ŧ←↓→øþ[]}æßðđŋħ ĸł {«»¢„“”µ•· | ",
+      "\\¡⅛£$⅜⅝⅞™±°¿ Ω§¢®Ŧ¥↑ıØÞ   ÆẞÐªŊĦ &Ł  <>©‚‘’º×÷ ¦ ",
+    ],
+    dead: [
+      "                       `            '            ",
+      "                       ^            \"            ",
+      "                                   ~             ",
+      "                                                 ",
+    ] },
+  "latam": { label: "Latin American (QWERTY)", xkb: "latam",
+    levels: [
+      "|1234567890'¿qwertyuiop +}asdfghjklñ{zxcvbnm,.-< ",
+      "°!\"#$%&/()=?¡QWERTYUIOP *]ASDFGHJKLÑ[ZXCVBNM;:_> ",
+      "¬|@·~½¬{[]}\\ @ſ€¶ŧ←↓→øþ ~ æßðđŋħ ĸł~ «»¢„“”µ•· \\ ",
+      "¬¡⅛£$⅜⅝⅞™±°¿ Ω§¢®Ŧ¥↑ıØÞ  }ÆẞÐªŊĦ &Ł {<>©‚‘’º×÷ | ",
+    ],
+    dead: [
+      "                       '                         ",
+      "                       \"                         ",
+      "                       \" `          ^            ",
+      "                                                 ",
+    ] },
+  "pt": { label: "Portuguese (QWERTY)", xkb: "pt",
+    levels: [
+      "\\1234567890'«qwertyuiop+  asdfghjklçºzxcvbnm,.-< ",
+      "|!\"#$%&/()=?»QWERTYUIOP*  ASDFGHJKLÇªZXCVBNM;:_> ",
+      "¬¹@£§½¬{[]}\\ @ſ€¶ŧ←↓→øþ   æßðđŋħ ĸł  «»¢„“”µ•· \\ ",
+      "¬¡⅛£$⅜⅝⅞™±°¿ Ω§¢®Ŧ¥↑ıØÞ   ÆẞÐªŊĦ &Ł  <>©‚‘’º×÷ \\ ",
+    ],
+    dead: [
+      "                        '~                       ",
+      "                        `^                       ",
+      "                       \"~`         '^            ",
+      "                                                 ",
+    ] },
+  "br": { label: "Brazilian ABNT2 (QWERTY)", xkb: "br",
+    levels: [
+      "'1234567890-=qwertyuiop []asdfghjklç zxcvbnm,.;\\/",
+      "\"!@#$% &*()_+QWERTYUIOP {}ASDFGHJKLÇ ZXCVBNM<>:|?",
+      "¬¹²³£¢¬{[]}\\§/?°®ŧ←↓→øþ´ªºæßðđŋħ ĸł ~«»©„“”µ•·  °",
+      "¬¡½¾¼⅜¨⅞™±°¿ /?°®Ŧ¥↑ıØÞ` ºÆẞÐªŊĦ &Ł ^<>©‚‘’µ×÷  ¿",
+    ],
+    dead: [
+      "                       '            ~            ",
+      "      \"                `            ^            ",
+      "                                   '             ",
+      "                                                 ",
+    ] },
+  "it": { label: "Italian (QWERTY)", xkb: "it",
+    levels: [
+      "\\1234567890'ìqwertyuiopè+ùasdfghjklòàzxcvbnm,.-< ",
+      "|!\"£$%&/()=?^QWERTYUIOPé*§ASDFGHJKLç°ZXCVBNM;:_> ",
+      "¬¹²³¼½¬{[]}`~@ſ€¶ŧ←↓→øþ[] æßðđŋħ ĸł@#«»¢“”ñµ · « ",
+      "¦¡  ⅛⅜⅝⅞™± ¿ Ω§¢®Ŧ¥↑ıØÞ{} ÆẞÐªŊĦ &Ł  <>©‘’Ñº× ÷» ",
+    ],
+    dead: [
+      "                                                 ",
+      "                                                 ",
+      "                         `                  '    ",
+      "   ~        ^                                \"   ",
+    ] },
+  "se": { label: "Swedish (QWERTY)", xkb: "se",
+    levels: [
+      "§1234567890+ qwertyuiopå 'asdfghjklöäzxcvbnm,.-< ",
+      "½!\"#¤%&/()=? QWERTYUIOPÅ *ASDFGHJKLÖÄZXCVBNM;:_> ",
+      "¶¡@£$€¥{[]}\\±ωσ€®þ←↓→œπ  ´ªßðđŋħ ĸłøæ«»©„“”µ · | ",
+      "¾¹²³¼‰√÷«»°¿¬ΩΣ¢™Þ¥↑ıŒΠ  ×ºẞÐªŊĦ †ŁØÆ<>🄯‚‘’º … ¦ ",
+    ],
+    dead: [
+      "            '           \"                        ",
+      "            `           ^                        ",
+      "                       \"~                        ",
+      "                                                 ",
+    ] },
+  "fi": { label: "Finnish (QWERTY)", xkb: "fi",
+    levels: [
+      "§1234567890+ qwertyuiopå 'asdfghjklöäzxcvbnm,.-< ",
+      "½!\"#¤%&/()=? QWERTYUIOPÅ *ASDFGHJKLÖÄZXCVBNM;:_> ",
+      "  @£$‰‚{[]}\\ qw€rþyuıœ    əßðfghjĸ øæʒ×cvbŋµ’ –| ",
+      " ¡”»«“„ <>°¿ QW RÞYU|Œ    ƏẞÐFGHJ  ØÆƷ·CVBŊ—‘  ¦ ",
+    ],
+    dead: [
+      "            '           \"                        ",
+      "            `           ^                        ",
+      "                        ~                        ",
+      "                                                 ",
+    ] },
+  "no": { label: "Norwegian (QWERTY)", xkb: "no",
+    levels: [
+      "|1234567890+\\qwertyuiopå 'asdfghjkløæzxcvbnm,.-< ",
+      "§!\"#¤%&/()=? QWERTYUIOPÅ *ASDFGHJKLØÆZXCVBNM;:_> ",
+      "¦¡@£$½¥{[]}± @ſ€®þ←↓→œπ   ªßðđŋħ ĸł  «»©„“”µ …–½ ",
+      "¶¹²³¼‰⅝÷«»°¿¬Ω§¢™Þ¥↑ıŒΠ  ×ºẞÐªŊĦ &Ł  <>©‚‘’º ·—¾ ",
+    ],
+    dead: [
+      "                        \"                        ",
+      "            `           ^                        ",
+      "            '          \"~          '^            ",
+      "                                                 ",
+    ] },
+  "dk": { label: "Danish (QWERTY)", xkb: "dk",
+    levels: [
+      "½1234567890+ qwertyuiopå 'asdfghjklæøzxcvbnm,.-< ",
+      "§!\"#¤%&/()=? QWERTYUIOPÅ *ASDFGHJKLÆØZXCVBNM;:_> ",
+      "¾¡@£$½¥{[]}±|@ſ€®þ←↓→œþ   ªßðđŋħ ĸł  «»©„“”µ · \\ ",
+      "¶¹²³¼¢⅝÷«»°¿¦Ω§¢®Þ¥↑ıŒÞ  ×ºẞÐªŊĦ &Ł  <>©‚‘’º   ¬ ",
+    ],
+    dead: [
+      "            '           \"                        ",
+      "            `           ^                        ",
+      "                       \"~          '^            ",
+      "                                                 ",
+    ] },
 };
+// END GENERATED LAYOUTS
 
 // SPECIAL_KEYS are the keys that are the same in all layouts.
 const SPECIAL_KEYS = {
@@ -117,7 +377,7 @@ const SPECIAL_KEYS = {
   "\t": { sym: 0xff09, code: "Tab" },
 };
 const MODIFIERS = { shift: { sym: 0xffe1, code: "ShiftLeft" }, altgr: { sym: 0xfe03, code: "AltRight" } };
-const LEVEL_MODIFIERS = [[], [MODIFIERS.shift], [MODIFIERS.altgr]];
+const LEVEL_MODIFIERS = [[], [MODIFIERS.shift], [MODIFIERS.altgr], [MODIFIERS.shift, MODIFIERS.altgr]];
 
 // PASTE_LIMIT is the largest paste in characters. A long paste takes
 // minutes, and SSH is the better tool for it.
@@ -127,21 +387,33 @@ const PASTE_LIMIT = 4000;
 // Thus "stop" stops the typing soon, because QEMU holds few events.
 const KEY_EVENT_MS = 10;
 
+// ISO_KEYS are the two keys that ANSI keyboards do not have.
+const ISO_KEYS = new Set(["IntlBackslash", "IntlRo"]);
+
+// KEY_ORDER gives the order in which keyMap tries the keys. Each step
+// is [level, ISO key, dead key]. The plain and Shift levels come first,
+// because each guest keymap has them. The AltGr levels come last,
+// because the text console keymaps of some guests do not have all the
+// AltGr characters of xkeyboard-config. In each level, a normal key wins
+// over an ISO key.
+const KEY_ORDER = [
+  [0, false, false], [1, false, false], [0, true, false], [1, true, false],
+  [0, false, true], [1, false, true], [0, true, true], [1, true, true],
+  [2, false, false], [2, true, false], [3, false, false], [3, true, false],
+  [2, false, true], [2, true, true], [3, false, true], [3, true, true],
+];
+
 // keyMap makes the map from a character to its key and modifiers. The
-// first level that gives a character wins.
+// first step in KEY_ORDER that gives the character wins.
 function keyMap(layout) {
   const map = new Map();
-  layout.levels.forEach((row, level) => {
-    Array.from(row).forEach((ch, i) => {
-      if (ch === " " || map.has(ch) || i >= KEY_CODES.length) return;
-      map.set(ch, {
-        sym: keysyms.lookup(ch.codePointAt(0)),
-        code: KEY_CODES[i],
-        mods: LEVEL_MODIFIERS[level],
-        dead: layout.dead.includes(ch),
-      });
+  for (const [level, iso, dead] of KEY_ORDER) {
+    Array.from((dead ? layout.dead : layout.levels)[level]).forEach((ch, i) => {
+      const code = KEY_CODES[i];
+      if (ch === " " || map.has(ch) || !code || ISO_KEYS.has(code) !== iso) return;
+      map.set(ch, { sym: keysyms.lookup(ch.codePointAt(0)), code, mods: LEVEL_MODIFIERS[level], dead });
     });
-  });
+  }
   return map;
 }
 
