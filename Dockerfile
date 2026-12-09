@@ -1,4 +1,4 @@
-FROM --platform=$BUILDPLATFORM golang:1.26-alpine AS build
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS build
 # The image download from a URL verifies the certificate of the server.
 # The scratch image has no CA bundle, so the build stage supplies one.
 RUN apk add --no-cache ca-certificates
