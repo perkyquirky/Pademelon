@@ -955,13 +955,14 @@ dialog#edit-dialog > #edit-body { flex: 1 1 auto; min-height: 0; overflow-y: aut
   padding: 4px 8px;
 }
 #restore-dialog, #job-dialog, #settings-dialog { max-width: 480px; }
+#images-dialog { width: min(520px, 92vw); box-sizing: border-box; }
 #xml-dialog { max-width: 760px; }
 /* Form rows: the field name sits in the left column and the control in the
    right one. Every row uses the same 1fr 1fr split, so the controls share one
    left edge. A checkbox sits in the right column too, after its field name.
    These dialogs must not share the flex rule below: it comes later and would
    win, which is how the grid went missing the first time. */
-#settings-dialog .ctl, #create-dialog .ctl, #edit-dialog .ctl {
+#settings-dialog .ctl, #images-dialog .ctl, #create-dialog .ctl, #edit-dialog .ctl {
   display: grid;
   grid-template-columns: 1fr 1fr;
   column-gap: 16px;
@@ -973,6 +974,7 @@ dialog#edit-dialog > #edit-body { flex: 1 1 auto; min-height: 0; overflow-y: aut
   color: var(--text);
 }
 #settings-dialog .ctl > :is(select, input),
+#images-dialog .ctl > :is(select, input),
 #create-dialog .ctl > :is(select, input),
 #edit-dialog .ctl > :is(select, input) {
   box-sizing: border-box;
@@ -1002,11 +1004,23 @@ dialog#edit-dialog > #edit-body { flex: 1 1 auto; min-height: 0; overflow-y: aut
 }
 #auth-form input:focus { border-color: var(--accent); outline: none; }
 .auth-row, .auth-actions { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
-/* The ISO upload. The native file input is hidden, because its button
-   and its text differ in each browser. The chosen line is always there,
-   with a fixed height, so the dialog keeps its size when a file is
-   chosen. A long name is cut at the edge; its title gives the full name. */
-#settings-dialog .ctl > #iso-browse { width: 100%; }
+/* The images dialog. The native file input is hidden, because its
+   button and its text differ in each browser. The field names take a
+   narrow column, so a URL has room. The two source panes share one grid
+   cell, and the hidden pane keeps its space, so the dialog keeps its size
+   when you change the source or choose a file. A long name is cut at the
+   edge; its title gives the full name. */
+#images-dialog .ctl { grid-template-columns: 9em 1fr; }
+#images-dialog .ctl > input[type="url"], #images-dialog .ctl > input[type="text"] {
+  font: inherit; color: var(--text); background: var(--card2);
+  border: 1px solid var(--border); border-radius: 0; padding: 5px 8px;
+}
+#images-dialog .ctl > :is(select, input) { text-overflow: clip; }
+#images-dialog .ctl > #iso-browse { width: 100%; }
+.img-panes { display: grid; }
+.img-pane { grid-area: 1 / 1; }
+.img-pane.off { visibility: hidden; }
+.img-pane .auth-hint { margin: 6px 0 0; }
 .iso-chosen {
   display: flex;
   gap: 12px;
@@ -1023,9 +1037,10 @@ dialog#edit-dialog > #edit-body { flex: 1 1 auto; min-height: 0; overflow-y: aut
 .iso-chosen.unset .iso-chosen-name { color: var(--muted); }
 .iso-chosen-size { color: var(--muted); white-space: nowrap; }
 .iso-upload-row progress { flex: 1; min-width: 0; }
-.iso-upload-row .auth-hint { margin: 0; min-width: 3.5em; text-align: right; }
+.iso-upload-row .auth-hint { margin: 0; min-width: 9em; text-align: right; white-space: nowrap; }
 .iso-upload-row:not(.busy) :is(progress, .auth-hint) { visibility: hidden; }
 .auth-msg { color: var(--bad-tx); font-size: 12px; font-weight: 650; margin-right: auto; }
+.auth-msg.ok { color: var(--ok-tx); }
 #restore-dialog .ctl, #vnc-dialog .ctl {
   display: flex;
   gap: 8px;
@@ -1185,9 +1200,10 @@ dialog#edit-dialog > #edit-body { flex: 1 1 auto; min-height: 0; overflow-y: aut
     <button id="btn-clone" hidden title="copy an existing VM, its devices and its disks">clone</button>
     <button id="btn-delete" hidden title="delete a stopped VM, and its disks if you choose">delete</button>
     <button id="btn-tasks" hidden title="scheduled snapshot tasks and replication tasks for every VM">tasks</button>
+    <button id="btn-images" hidden title="upload or download ISOs and disk images">images</button>
     <button id="btn-shutdown-all" hidden title="ask every running VM with an agent to shut down, a second apart">shut down all</button>
     <button id="btn-refresh" title="ask for a fresh poll right now">refresh</button>
-    <button id="btn-settings" title="theme, image location, zvol location">settings</button>
+    <button id="btn-settings" title="theme and zvol location">settings</button>
     <button id="btn-auth" hidden title="log in to unlock private routes">log in</button>
   </div>
 </header>
@@ -1249,25 +1265,6 @@ dialog#edit-dialog > #edit-body { flex: 1 1 auto; min-height: 0; overflow-y: aut
       </optgroup>
     </select>
   </label>
-  <label class="ctl">image location
-    <select id="image-location-select" aria-label="ISO dataset location">
-      <option value="">loading</option>
-    </select>
-  </label>
-  <p class="auth-hint">uploaded ISOs land in this dataset, and the create wizard lists what is in it.</p>
-  <div class="ctl">upload an iso
-    <button type="button" id="iso-browse" title="choose an ISO file on this computer">choose a file</button>
-    <input type="file" id="iso-file" accept=".iso" aria-label="ISO file to upload" hidden>
-  </div>
-  <div class="iso-chosen" id="iso-chosen" aria-live="polite">
-    <span class="iso-chosen-name" id="iso-chosen-name">no iso selected</span>
-    <span class="iso-chosen-size" id="iso-chosen-size"></span>
-  </div>
-  <div class="auth-row iso-upload-row">
-    <progress id="iso-progress" max="100" value="0"></progress>
-    <span class="auth-hint" id="iso-progress-note"></span>
-    <button type="button" id="iso-upload" disabled title="streams the file into the image location">upload</button>
-  </div>
   <label class="ctl">zvol location
     <select id="zvol-location-select" aria-label="zvol parent dataset">
       <option value="">loading</option>
@@ -1277,6 +1274,56 @@ dialog#edit-dialog > #edit-body { flex: 1 1 auto; min-height: 0; overflow-y: aut
   <div class="auth-row">
     <span class="auth-msg" id="settings-msg" role="alert"></span>
     <button type="button" id="settings-close">close</button>
+  </div>
+</dialog>
+
+<dialog id="images-dialog">
+  <h2 class="card-title">images</h2>
+  <p class="auth-hint">ISO installers and disk images: .iso, .img, .raw, .qcow2, .vmdk, .vhdx and .vdi. The create wizard lists the ISOs.</p>
+  <label class="ctl">image location
+    <select id="image-location-select" aria-label="image dataset location">
+      <option value="">loading</option>
+    </select>
+  </label>
+  <label class="ctl">source
+    <select id="img-source" aria-label="image source">
+      <option value="file">this computer</option>
+      <option value="url">a URL</option>
+    </select>
+  </label>
+  <div class="img-panes">
+    <div class="img-pane" id="img-pane-file">
+      <div class="ctl">file
+        <button type="button" id="iso-browse" title="choose an image file on this computer">choose a file</button>
+        <input type="file" id="iso-file" accept=".iso,.img,.raw,.qcow2,.vmdk,.vhdx,.vdi" aria-label="image file to upload" hidden>
+      </div>
+      <div class="iso-chosen" id="iso-chosen" aria-live="polite">
+        <span class="iso-chosen-name" id="iso-chosen-name">no image selected</span>
+        <span class="iso-chosen-size" id="iso-chosen-size"></span>
+      </div>
+      <p class="auth-hint">The browser sends the file through Pademelon to TrueNAS. Keep this page open until the upload ends.</p>
+    </div>
+    <div class="img-pane off" id="img-pane-url" inert>
+      <label class="ctl">URL
+        <input type="url" id="img-url" spellcheck="false" autocomplete="off" placeholder="https://example.org/installer.iso">
+      </label>
+      <label class="ctl">file name
+        <input type="text" id="img-name" spellcheck="false" autocomplete="off" placeholder="from the URL">
+      </label>
+      <label class="ctl" title="the distribution publishes this hash; Pademelon compares it at the end of the download">SHA-256
+        <input type="text" id="img-sha" spellcheck="false" autocomplete="off" placeholder="optional: 64 hex characters">
+      </label>
+      <p class="auth-hint" id="img-lan-note">Downloads cannot connect to private LAN addresses. Set PADAMELON_IMAGE_URL_ALLOW_LAN=true to allow them.</p>
+    </div>
+  </div>
+  <div class="auth-row iso-upload-row">
+    <progress id="iso-progress" max="100" value="0"></progress>
+    <span class="auth-hint" id="iso-progress-note"></span>
+    <button type="button" id="iso-upload" disabled>upload</button>
+  </div>
+  <div class="auth-row">
+    <span class="auth-msg" id="images-msg" role="alert"></span>
+    <button type="button" id="images-close">close</button>
   </div>
 </dialog>
 
@@ -2091,6 +2138,7 @@ let capsFull = false;
 let capsKeyAdmin = false; // the key's FULL_ADMIN as last seen; a change re-reads the capabilities
 let capsTierNote = "";    // why the tier is lower than the key allows
 let capsSnapAutoRefresh = 0; // open-panel snapshot timer, ms; 0 = off
+let capsImageDownload = false; // the download routes exist (tier 3 also needed)
 let capsGuest = false;       // the password and SSH key routes exist (tier 3 also needed)
 let capsTrimSchedule = "";   // the global trim schedule in words; empty = off
 let truenasStatus = null; // last /api/truenas reply; null until fetched
@@ -2597,6 +2645,7 @@ async function checkCapabilities() {
     // open and on the refresh button only.
     capsSnapAutoRefresh = Math.max(0, Number(caps.snapshotAutoRefreshMs) || 0);
     capsGuest = !!caps.guest;
+    capsImageDownload = !!caps.imageDownload;
     capsTrimSchedule = caps.trimSchedule || "";
     if (capsActions) btnShutdownAll.hidden = false;
     // The wizard writes through the middleware, so it needs both
@@ -2607,6 +2656,8 @@ async function checkCapabilities() {
       btnDelete.hidden = false;
     }
     btnTasks.hidden = !capsFull;
+    btnImages.hidden = !(capsFull && capsTruenas);
+    paintImageSource();
     renderVMs(latestVMs);
     // Capabilities can arrive after the first paint. Rebuild the open
     // panel so the power menu and the snapshot button follow the flags.
@@ -2680,6 +2731,7 @@ const ZVOL_LOCATION_KEY = "pademelon.zvolLocation";
 
 const settingsDialog = document.getElementById("settings-dialog");
 const settingsMsg = document.getElementById("settings-msg");
+const imagesMsg = document.getElementById("images-msg");
 const imageLocationSelect = document.getElementById("image-location-select");
 const zvolLocationSelect = document.getElementById("zvol-location-select");
 let datasetList = null; // one /api/datasets reply per page load; null also means "not tried yet"
@@ -2723,7 +2775,7 @@ async function loadDatasets() {
     // caching a failure.
     imageLocationSelect.disabled = true;
     zvolLocationSelect.disabled = true;
-    settingsMsg.textContent = "can't list datasets: " + err.message;
+    settingsMsg.textContent = imagesMsg.textContent = "can't list datasets: " + err.message;
     return;
   }
   imageLocationSelect.disabled = false;
@@ -2732,15 +2784,15 @@ async function loadDatasets() {
   fillLocationSelect(zvolLocationSelect, "pick a dataset");
   restoreLocation(imageLocationSelect, IMAGE_LOCATION_KEY);
   restoreLocation(zvolLocationSelect, ZVOL_LOCATION_KEY);
-  settingsMsg.textContent = "";
+  settingsMsg.textContent = imagesMsg.textContent = "";
 }
 
 // rememberLocation saves the choice when it changes, and says so. Only
 // the wizard reads it, and the wizard fetches its own lists when it opens.
-function rememberLocation(sel, key) {
+function rememberLocation(sel, key, msg) {
   sel.addEventListener("change", () => {
     try { localStorage.setItem(key, sel.value); } catch (e) {}
-    settingsMsg.textContent = sel.value ? "saved." : "";
+    msg.textContent = sel.value ? "saved." : "";
   });
 }
 
@@ -2749,12 +2801,20 @@ document.getElementById("btn-settings").addEventListener("click", () => {
   settingsDialog.showModal();
   if (datasetList === null) loadDatasets();
 });
-rememberLocation(imageLocationSelect, IMAGE_LOCATION_KEY);
-rememberLocation(zvolLocationSelect, ZVOL_LOCATION_KEY);
+rememberLocation(zvolLocationSelect, ZVOL_LOCATION_KEY, settingsMsg);
 document.getElementById("settings-close").addEventListener("click", () => settingsDialog.close());
 
-// --- iso upload (settings dialog) ---------------------------------------------
+// --- images dialog: upload from this computer, or download from a URL ----------
 
+const btnImages = document.getElementById("btn-images");
+const imagesDialog = document.getElementById("images-dialog");
+const imgSource = document.getElementById("img-source");
+const imgPaneFile = document.getElementById("img-pane-file");
+const imgPaneURL = document.getElementById("img-pane-url");
+const imgURL = document.getElementById("img-url");
+const imgName = document.getElementById("img-name");
+const imgSHA = document.getElementById("img-sha");
+const imgLanNote = document.getElementById("img-lan-note");
 const isoFile = document.getElementById("iso-file");
 const isoUploadBtn = document.getElementById("iso-upload");
 const isoProgress = document.getElementById("iso-progress");
@@ -2765,72 +2825,252 @@ const isoChosenSize = document.getElementById("iso-chosen-size");
 const isoUploadRow = isoUploadBtn.parentElement;
 const isoBrowseBtn = document.getElementById("iso-browse");
 
+// imgBusy is the transfer that runs now: null, {kind: "upload", xhr}, or
+// {kind: "download", id}. One transfer at a time runs from this dialog.
+let imgBusy = null;
+// imgPoll is the timer that polls the download list.
+let imgPoll = 0;
+const IMG_POLL_MS = 1000;
+
+// imgNameFromURL gives the last part of the URL path, as the server
+// does. The name field shows it as its placeholder.
+function imgNameFromURL(raw) {
+  try {
+    const parts = new URL(raw).pathname.split("/");
+    return decodeURIComponent(parts[parts.length - 1] || "");
+  } catch (e) {
+    return "";
+  }
+}
+
+// paintImageSource shows the pane of the chosen source and sets the
+// button. The URL source needs the download routes.
+function paintImageSource() {
+  const urlOpt = imgSource.querySelector('option[value="url"]');
+  urlOpt.disabled = !capsImageDownload;
+  urlOpt.textContent = capsImageDownload ? "a URL" : "a URL (needs a login token)";
+  if (!capsImageDownload) imgSource.value = "file";
+  const url = imgSource.value === "url";
+  // The panes stay in the layout, so the dialog keeps its size. inert
+  // keeps the focus and the clicks out of the pane that is off.
+  imgPaneFile.classList.toggle("off", url);
+  imgPaneFile.inert = url;
+  imgPaneURL.classList.toggle("off", !url);
+  imgPaneURL.inert = !url;
+  paintImageButton();
+}
+
+// paintImageButton sets the text and the state of the one action button.
+function paintImageButton() {
+  const url = imgSource.value === "url";
+  imgSource.disabled = !!imgBusy;
+  isoBrowseBtn.disabled = !!imgBusy;
+  for (const el of [imgURL, imgName, imgSHA]) el.disabled = !!imgBusy;
+  if (imgBusy) {
+    isoUploadBtn.textContent = "cancel";
+    isoUploadBtn.title = "stop the " + imgBusy.kind;
+    isoUploadBtn.disabled = false;
+    return;
+  }
+  isoUploadBtn.textContent = url ? "download" : "upload";
+  isoUploadBtn.title = url
+    ? "Pademelon downloads the URL and streams it into the image location"
+    : "streams the file into the image location";
+  isoUploadBtn.disabled = url ? !imgURL.value.trim() : !isoFile.files.length;
+}
+
 // showChosenIso writes the chosen file into the chosen line, so the user
 // can make sure that it is the correct file before the upload.
 function showChosenIso() {
   const file = isoFile.files[0];
   isoChosen.classList.toggle("unset", !file);
-  isoChosenName.textContent = file ? file.name : "no iso selected";
+  isoChosenName.textContent = file ? file.name : "no image selected";
   isoChosen.title = file ? file.name : "";
   isoChosenSize.textContent = file ? fmtBytes(file.size) : "";
-  isoUploadBtn.disabled = !file;
+  paintImageButton();
 }
-showChosenIso();
 
-isoBrowseBtn.addEventListener("click", () => isoFile.click());
-isoFile.addEventListener("change", showChosenIso);
-
-isoUploadBtn.addEventListener("click", () => {
-  const file = isoFile.files[0];
-  if (!file) return;
-  const image = savedSetting("pademelon.imageLocation");
-  if (!image) {
-    settingsMsg.textContent = "pick an image location first — that is where the iso goes.";
-    return;
+// setImgProgress shows the progress row. With a known total, the bar
+// shows the percentage. With no total, the bar moves without an end.
+function setImgProgress(done, total, note) {
+  isoUploadRow.classList.add("busy");
+  if (total > 0) {
+    isoProgress.value = Math.min(100, Math.round(done * 100 / total));
+    isoProgressNote.textContent = note || (isoProgress.value + "% of " + fmtBytes(total));
+  } else {
+    isoProgress.removeAttribute("value");
+    isoProgressNote.textContent = note || fmtBytes(done);
   }
+}
+
+function clearImgProgress() {
+  isoUploadRow.classList.remove("busy");
+  isoProgress.value = 0;
+  isoProgressNote.textContent = "";
+}
+
+// imgMsg shows a message in the images dialog: green for a success,
+// red for an error.
+function imgMsg(text, ok) {
+  imagesMsg.textContent = text;
+  imagesMsg.classList.toggle("ok", !!ok);
+}
+
+// imageLocation gives the chosen dataset, or "" with a message.
+function imageLocation() {
+  const image = savedSetting(IMAGE_LOCATION_KEY);
+  if (!image) imgMsg("pick an image location first. The image goes there.");
+  return image;
+}
+
+// imageDone ends a transfer: it shows the result, and makes the
+// wizard fetch its lists again after a success.
+function imageDone(msg, ok) {
+  imgBusy = null;
+  clearImgProgress();
+  imgMsg(msg, ok);
+  if (ok) {
+    wizardList = null;
+    isoFile.value = "";
+    imgURL.value = imgName.value = imgSHA.value = "";
+    imgName.placeholder = "from the URL";
+  }
+  showChosenIso();
+}
+
+function startUpload() {
+  const file = isoFile.files[0];
+  const image = file && imageLocation();
+  if (!image) return;
   const fd = new FormData();
-  // The dataset first: the server validates it before it starts
-  // streaming the file.
+  // The dataset first: the server checks it before the file streams.
   fd.append("dataset", image);
   fd.append("file", file, file.name);
   const xhr = new XMLHttpRequest();
   xhr.open("POST", "/api/iso/upload");
-  // The action routes' proof-of-origin header; the browser sends the session cookie
-  // along on its own.
+  // The proof-of-origin header of the action routes. The browser sends
+  // the session cookie by itself.
   xhr.setRequestHeader("X-Requested-With", "pademelon");
-  isoUploadBtn.disabled = true;
-  isoBrowseBtn.disabled = true;
-  isoUploadRow.classList.add("busy");
-  isoProgress.value = 0;
-  isoProgressNote.textContent = "0%";
+  imgBusy = { kind: "upload", xhr };
+  imgMsg("");
+  paintImageButton();
+  setImgProgress(0, file.size);
   xhr.upload.onprogress = (e) => {
     if (!e.lengthComputable) return;
-    isoProgress.value = Math.round(e.loaded * 100 / e.total);
-    isoProgressNote.textContent = isoProgress.value + "%";
-  };
-  const settle = (msg, ok) => {
-    isoUploadRow.classList.remove("busy");
-    isoBrowseBtn.disabled = false;
-    settingsMsg.textContent = msg;
-    if (ok) {
-      // The wizard's lists are stale now; the next open refetches.
-      wizardList = null;
-      isoFile.value = "";
-    }
-    showChosenIso();
+    // At 100%, the browser sent all bytes, but TrueNAS still writes the
+    // file. The reply comes when the write ends.
+    setImgProgress(e.loaded, e.total, e.loaded >= e.total ? "TrueNAS writes the file" : "");
   };
   xhr.onload = () => {
     if (xhr.status === 200) {
-      settle("uploaded — it appears in the create wizard's iso list.", true);
+      imageDone("uploaded " + file.name + ".", true);
       return;
     }
     let msg = "HTTP " + xhr.status;
     try { const body = JSON.parse(xhr.responseText); if (body.error) msg = body.error; } catch (e) {}
-    settle(msg, false);
+    imageDone(msg, false);
   };
-  xhr.onerror = () => settle("the upload did not reach Pademelon.", false);
+  xhr.onerror = () => imageDone("the upload did not reach Pademelon.", false);
+  xhr.onabort = () => imageDone("upload canceled. The part that arrived can stay in the dataset. Delete it in TrueNAS if it is there.", false);
   xhr.send(fd);
+}
+
+async function startDownload() {
+  const image = imageLocation();
+  if (!image) return;
+  imgMsg("");
+  try {
+    const job = await apiSubmit("/api/image/download", {
+      body: JSON.stringify({ dataset: image, url: imgURL.value.trim(), name: imgName.value.trim(), sha256: imgSHA.value.trim() }),
+    });
+    imgBusy = { kind: "download", id: job.id };
+    paintImageButton();
+    setImgProgress(0, 0, "connecting");
+    pollDownloads();
+  } catch (err) {
+    imgMsg(err.message);
+  }
+}
+
+// pollDownloads reads the download list. It follows the job of this
+// dialog, or a job that runs from an earlier visit. It polls again while
+// a job runs and the dialog is open.
+async function pollDownloads() {
+  clearTimeout(imgPoll);
+  if (!capsImageDownload) return;
+  let body;
+  try {
+    const res = await fetch("/api/image/downloads", { cache: "no-store" });
+    if (!res.ok) return;
+    body = await res.json();
+  } catch (e) {
+    return;
+  }
+  imgLanNote.textContent = body.allowLan
+    ? "Downloads can connect to private LAN addresses (PADAMELON_IMAGE_URL_ALLOW_LAN is true)."
+    : "Downloads cannot connect to private LAN addresses. Set PADAMELON_IMAGE_URL_ALLOW_LAN=true to allow them.";
+  const jobs = body.jobs || [];
+  if (!imgBusy) {
+    const running = jobs.find(j => j.state === "running");
+    if (!running) return;
+    imgBusy = { kind: "download", id: running.id };
+    imgSource.value = "url";
+    imgURL.value = running.source || "";
+    imgName.value = running.name || "";
+    imgSHA.value = "";
+    paintImageSource();
+  }
+  if (imgBusy.kind !== "download") return;
+  const job = jobs.find(j => j.id === imgBusy.id);
+  if (!job) {
+    imageDone("the download is not in the list any more.", false);
+    return;
+  }
+  if (job.state === "running") {
+    setImgProgress(job.bytes, job.total, job.total > 0 ? "" : fmtBytes(job.bytes) + " of an unknown size");
+    if (imagesDialog.open) imgPoll = setTimeout(pollDownloads, IMG_POLL_MS);
+    return;
+  }
+  imageDone(job.detail || job.state, job.state === "ok");
+}
+
+async function cancelImageTransfer() {
+  if (!imgBusy) return;
+  if (imgBusy.kind === "upload") {
+    imgBusy.xhr.abort();
+    return;
+  }
+  try {
+    await apiSubmit(`/api/image/downloads/${encodeURIComponent(imgBusy.id)}/cancel`, {});
+  } catch (err) {
+    imgMsg(err.message);
+  }
+  pollDownloads();
+}
+
+btnImages.addEventListener("click", () => {
+  if (!imgBusy) imgMsg("");
+  imagesDialog.showModal();
+  if (datasetList === null) loadDatasets();
+  paintImageSource();
+  pollDownloads();
 });
+imagesDialog.addEventListener("close", () => clearTimeout(imgPoll));
+document.getElementById("images-close").addEventListener("click", () => imagesDialog.close());
+rememberLocation(imageLocationSelect, IMAGE_LOCATION_KEY, imagesMsg);
+imgSource.addEventListener("change", paintImageSource);
+isoBrowseBtn.addEventListener("click", () => isoFile.click());
+isoFile.addEventListener("change", showChosenIso);
+imgURL.addEventListener("input", () => {
+  imgName.placeholder = imgNameFromURL(imgURL.value.trim()) || "from the URL";
+  paintImageButton();
+});
+isoUploadBtn.addEventListener("click", () => {
+  if (imgBusy) cancelImageTransfer();
+  else if (imgSource.value === "url") startDownload();
+  else startUpload();
+});
+showChosenIso();
 
 
 // --- vnc dialog --------------------------------------------------------------

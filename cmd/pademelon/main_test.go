@@ -265,3 +265,31 @@ func TestResolveTruenasHostAndUser(t *testing.T) {
 		t.Errorf("user default = %q, want pademelon", got)
 	}
 }
+
+func TestResolveImageURLAllowLAN(t *testing.T) {
+	tests := []struct {
+		name    string
+		flag    bool
+		env     string
+		want    bool
+		wantErr bool
+	}{
+		{name: "nothing set blocks the LAN", want: false},
+		{name: "flag on", flag: true, want: true},
+		{name: "env true", env: "true", want: true},
+		{name: "env false beats a true flag", flag: true, env: "false", want: false},
+		{name: "garbage env is an error", env: "lan", wantErr: true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("PADAMELON_IMAGE_URL_ALLOW_LAN", tc.env)
+			got, err := resolveImageURLAllowLAN(tc.flag)
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("err = %v, wantErr %v", err, tc.wantErr)
+			}
+			if err == nil && got != tc.want {
+				t.Errorf("resolveImageURLAllowLAN = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}

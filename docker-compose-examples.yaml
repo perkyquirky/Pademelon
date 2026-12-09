@@ -144,6 +144,13 @@ services:
 #      # the panel opens and on the refresh button only. Pademelon
 #      # refuses values below 30s.
 #      # - PADAMELON_SNAPSHOT_AUTO_REFRESH=60s
+#      # The images dialog can download an image from a URL into the
+#      # image location. Pademelon then connects to that URL. With
+#      # false, it refuses private LAN addresses (10.x, 172.16-31.x,
+#      # 192.168.x, 100.64-127.x, fc00::/7). Loopback and link-local
+#      # addresses stay refused always. Set true only to download from
+#      # a mirror on your LAN.
+#      - PADAMELON_IMAGE_URL_ALLOW_LAN=false
 #    secrets:
 #      - truenas_api_key
 #
@@ -178,6 +185,8 @@ services:
 #       # See the block above and documentation/truenas-service-account.md
 #       - TRUENAS_HOST=192.168.1.100
 #       - TRUENAS_API_KEY=the-service-account-api-key
+#       # Image downloads from a URL refuse private LAN addresses.
+#       - PADAMELON_IMAGE_URL_ALLOW_LAN=false
 
 secrets:
   pademelon_token:

@@ -12,14 +12,14 @@ type namedFile struct {
 	body string
 }
 
-func TestUploadISOStreamsAndWaits(t *testing.T) {
+func TestUploadImageStreamsAndWaits(t *testing.T) {
 	f := newFake(t, false)
 	c, cancel := connectFake(t, f)
 	defer cancel()
 
-	err := c.UploadISO(context.Background(), "tank/isos", "a.ISO", 0, strings.NewReader("iso-bytes"))
+	err := c.UploadImage(context.Background(), "tank/isos", "a.ISO", 0, strings.NewReader("iso-bytes"))
 	if err != nil {
-		t.Fatalf("UploadISO: %v", err)
+		t.Fatalf("UploadImage: %v", err)
 	}
 	if !strings.Contains(f.uploadData, "filesystem.put") ||
 		!strings.Contains(f.uploadData, "/mnt/tank/isos/a.ISO") ||
@@ -34,7 +34,7 @@ func TestUploadISOStreamsAndWaits(t *testing.T) {
 	}
 }
 
-func TestUploadISORejectsBadTargets(t *testing.T) {
+func TestUploadImageRejectsBadTargets(t *testing.T) {
 	f := newFake(t, false)
 	c, cancel := connectFake(t, f)
 	defer cancel()
@@ -44,8 +44,8 @@ func TestUploadISORejectsBadTargets(t *testing.T) {
 		{"tank/../x", "a.iso"}, {"", "a.iso"}, {"tank/isos", "notafile"},
 		{"tank/isos", "sub/a.iso"}, {"tank/isos", ".hidden.iso"},
 	} {
-		if err := c.UploadISO(ctx, bad.ds, bad.name, 0, strings.NewReader("x")); err == nil {
-			t.Errorf("UploadISO(%q, %q) accepted a bad target", bad.ds, bad.name)
+		if err := c.UploadImage(ctx, bad.ds, bad.name, 0, strings.NewReader("x")); err == nil {
+			t.Errorf("UploadImage(%q, %q) accepted a bad target", bad.ds, bad.name)
 		}
 	}
 	// Nothing reached the endpoint for a refused target.
@@ -54,17 +54,30 @@ func TestUploadISORejectsBadTargets(t *testing.T) {
 	}
 }
 
-func TestUploadISOReportsJobFailure(t *testing.T) {
+func TestUploadImageReportsJobFailure(t *testing.T) {
 	f := newFake(t, false)
 	f.jobRows = []map[string]any{{"id": 7, "state": "FAILED", "error": "dataset is read-only"}}
 	c, cancel := connectFake(t, f)
 	defer cancel()
 
-	err := c.UploadISO(context.Background(), "tank/isos", "a.iso", 0, strings.NewReader("iso-bytes"))
+	err := c.UploadImage(context.Background(), "tank/isos", "a.iso", 0, strings.NewReader("iso-bytes"))
 	if err == nil {
-		t.Fatal("UploadISO with a failing filesystem job returned nil")
+		t.Fatal("UploadImage with a failing filesystem job returned nil")
 	}
 	if !strings.Contains(err.Error(), "dataset is read-only") {
 		t.Errorf("error %q should carry the middleware's reason", err)
+	}
+}
+
+func TestValidImageName(t *testing.T) {
+	for _, ok := range []string{"a.iso", "Debian 12.ISO", "disk.qcow2", "w.vhdx", "x.vmdk", "y.raw", "z.img", "v.vdi"} {
+		if err := ValidImageName(ok); err != nil {
+			t.Errorf("ValidImageName(%q) = %v", ok, err)
+		}
+	}
+	for _, bad := range []string{"", ".iso", ".hidden.iso", "a/b.iso", `a\b.iso`, "a.exe", "a.iso.txt", "a\x00.iso", "a\n.iso", strings.Repeat("a", 252) + ".iso"} {
+		if err := ValidImageName(bad); err == nil {
+			t.Errorf("ValidImageName(%q) accepted a bad name", bad)
+		}
 	}
 }

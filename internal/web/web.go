@@ -66,6 +66,7 @@ type Server struct {
 	wizard   WizardInventory
 	vms      VMSubmitter
 	guest    GuestSubmitter
+	images   ImageFetcher
 	trimPlan string
 	vmcfg    VMConfigSource
 	isos     ISOUploader
@@ -151,10 +152,10 @@ type VMConfigSource interface {
 	VMDevices(ctx context.Context, id int) ([]truenas.VMDevice, error)
 }
 
-// ISOUploader streams one ISO file into the settings' image
-// location. Nil keeps the upload route unregistered.
+// ISOUploader streams one image file (an ISO or a disk image) into the
+// image location. Nil keeps the upload route unregistered.
 type ISOUploader interface {
-	UploadISO(ctx context.Context, dataset, name string, size int64, body io.Reader) error
+	UploadImage(ctx context.Context, dataset, name string, size int64, body io.Reader) error
 }
 
 // Config is all that New needs. A field with its zero value has a safe
@@ -184,10 +185,13 @@ type Config struct {
 	TrimSchedule string
 	VMConfig     VMConfigSource
 	ISOs         ISOUploader
-	Tasks        TasksSource
-	TaskJobs     TaskSubmitter
-	TaskRuns     TaskScheduler
-	Zvols        ZvolSubmitter
+	// Images downloads images from a URL. Nil turns the download
+	// routes off.
+	Images   ImageFetcher
+	Tasks    TasksSource
+	TaskJobs TaskSubmitter
+	TaskRuns TaskScheduler
+	Zvols    ZvolSubmitter
 
 	// SnapshotAutoRefresh is how often an open panel fetches its
 	// snapshot list again. The capabilities route tells the page. Zero
@@ -248,6 +252,7 @@ func New(cfg Config) *Server {
 		wizard:   cfg.Wizard,
 		vms:      cfg.VMs,
 		guest:    cfg.Guest,
+		images:   cfg.Images,
 		trimPlan: cfg.TrimSchedule,
 		vmcfg:    cfg.VMConfig,
 		isos:     cfg.ISOs,
@@ -308,6 +313,7 @@ func (s *Server) Handler() http.Handler {
 		mux.Handle("DELETE /api/vm/{name}/snapshot/{snapshot}", s.requireToken(csrfGuard(http.HandlerFunc(s.handleDelete))))
 	}
 	s.registerGuestRoutes(mux)
+	s.registerImageRoutes(mux)
 	if s.taskJobs != nil {
 		mux.Handle("POST /api/tasks", s.requireToken(csrfGuard(s.fullAdmin(http.HandlerFunc(s.handleTaskCreate)))))
 		mux.Handle("POST /api/tasks/{id}/update", s.requireToken(csrfGuard(s.fullAdmin(http.HandlerFunc(s.handleTaskUpdate)))))

@@ -354,7 +354,7 @@ type fakeUploader struct {
 	err     error
 }
 
-func (f *fakeUploader) UploadISO(ctx context.Context, dataset, name string, size int64, body io.Reader) error {
+func (f *fakeUploader) UploadImage(ctx context.Context, dataset, name string, size int64, body io.Reader) error {
 	f.dataset, f.name = dataset, name
 	b, _ := io.ReadAll(body)
 	f.body = string(b)

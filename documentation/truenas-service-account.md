@@ -13,7 +13,7 @@ on TrueNAS. Pick the lowest tier that gives you the features you want.
 |---|---|---|
 | 1 — view | none | VM list, guest-agent data (hostname, CPU, memory, IP addresses, disks, OS), power state, raw XML viewer, theming. With `-allow-actions`: power actions (start, shutdown, reboot, restart guest OS, force off, pause, resume, shut down all), disk trim and clock sync. |
 | 2 — snapshots | a scoped service account with `SNAPSHOT_READ`, `SNAPSHOT_WRITE` and `SNAPSHOT_DELETE` | Everything in tier 1, plus the ZFS snapshot list per VM, manual snapshots with the guest freeze, rollback and delete. |
-| 3 — full | an API key of an account with `FULL_ADMIN`, and a Pademelon login token | Everything in tier 2, plus VM create, clone, edit and delete, device add, change and remove, the VNC dialog and browser console, ISO upload, the settings pickers, scheduled snapshot tasks, zvol moves, and the guest password reset and SSH key add. |
+| 3 — full | an API key of an account with `FULL_ADMIN`, and a Pademelon login token | Everything in tier 2, plus VM create, clone, edit and delete, device add, change and remove, the VNC dialog and browser console, image upload and download from a URL, the settings pickers, scheduled snapshot tasks, zvol moves, and the guest password reset and SSH key add. |
 
 Tier 1 needs no key: leave `TRUENAS_HOST` empty. Tier 2 setup is in
 [truenas-scoped-account-setup.md](truenas-scoped-account-setup.md). The

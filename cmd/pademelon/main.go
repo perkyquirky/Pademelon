@@ -25,6 +25,7 @@ import (
 
 	"pademelon/internal/actions"
 	"pademelon/internal/clocks"
+	"pademelon/internal/imagefetch"
 	"pademelon/internal/libvirtsrc"
 	"pademelon/internal/model"
 	"pademelon/internal/schedule"
@@ -54,6 +55,7 @@ func main() {
 		truenasKey   = flag.String("truenas-api-key", "", "middleware API key for the service account (default: $TRUENAS_API_KEY or $TRUENAS_API_KEY_FILE)")
 		truenasCA    = flag.String("truenas-ca-file", "", "CA bundle to verify the middleware certificate; empty skips verification (TrueNAS ships a self-signed cert)")
 		trimSched    = flag.String("trim-schedule", "", "cron line for the global guest trim, e.g. \"0 3 * * 0\"; empty disables (default: $PADAMELON_TRIM_SCHEDULE)")
+		imageLAN     = flag.Bool("image-url-allow-lan", false, "let image downloads from a URL connect to private LAN addresses (default: $PADAMELON_IMAGE_URL_ALLOW_LAN)")
 		snapAutoRF   = flag.Duration("snapshot-auto-refresh", 0, "how often an open VM panel refetches its snapshot list, e.g. 60s; 0s disables (default: $PADAMELON_SNAPSHOT_AUTO_REFRESH)")
 		logLevel     = flag.String("log-level", "info", "debug, info, warn or error")
 		logFormat    = flag.String("log-format", "text", "text or json")
@@ -90,6 +92,12 @@ func main() {
 	// value counts as configured-but-unset. That is a config error, not a
 	// silent disable.
 	token, tokenSource, err := resolveToken(*authToken)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "pademelon: %v\n", err)
+		os.Exit(2)
+	}
+
+	allowLAN, err := resolveImageURLAllowLAN(*imageLAN)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "pademelon: %v\n", err)
 		os.Exit(2)
@@ -414,9 +422,15 @@ func main() {
 	}
 
 	// The ISO upload uses the /_upload HTTP endpoint of the same client.
+	// The download from a URL streams into the same upload.
 	var isoUploader web.ISOUploader
+	var imageFetcher web.ImageFetcher
 	if truenasClient != nil {
 		isoUploader = truenasClient
+		imageFetcher = imagefetch.New(imagefetch.Config{Uploader: truenasClient, AllowLAN: allowLAN, Log: log})
+		if allowLAN {
+			log.Warn("image downloads can connect to private LAN addresses (PADAMELON_IMAGE_URL_ALLOW_LAN)")
+		}
 	}
 
 	srv := &http.Server{
@@ -434,6 +448,7 @@ func main() {
 			Wizard:              wizProvider,
 			VMConfig:            vmCfgProvider,
 			ISOs:                isoUploader,
+			Images:              imageFetcher,
 			VMs:                 vmSubmitter,
 			Guest:               guestJobs,
 			TrimSchedule:        trimPlan,
@@ -608,6 +623,21 @@ func resolveAllowActions(flagValue bool) (bool, error) {
 	v, err := strconv.ParseBool(raw)
 	if err != nil {
 		return false, fmt.Errorf("PADAMELON_ALLOW_ACTIONS is %q, want a boolean (true/false/1/0)", raw)
+	}
+	return v, nil
+}
+
+// resolveImageURLAllowLAN reads the flag, then
+// $PADAMELON_IMAGE_URL_ALLOW_LAN. A bad value is an error, not a silent
+// false.
+func resolveImageURLAllowLAN(flagValue bool) (bool, error) {
+	raw := strings.TrimSpace(os.Getenv("PADAMELON_IMAGE_URL_ALLOW_LAN"))
+	if raw == "" {
+		return flagValue, nil
+	}
+	v, err := strconv.ParseBool(raw)
+	if err != nil {
+		return false, fmt.Errorf("PADAMELON_IMAGE_URL_ALLOW_LAN is %q, want a boolean (true/false/1/0)", raw)
 	}
 	return v, nil
 }

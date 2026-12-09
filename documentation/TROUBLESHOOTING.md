@@ -310,3 +310,24 @@ TrueNAS has `python3` so `python3 -m json.tool` is good for pretty-printing any 
 ```shell
 virsh -c 'qemu+unix:///system?socket=/run/truenas_libvirt/libvirt-sock' qemu-agent-command 13_wintest --timeout 5 '{"execute":"guest-get-fsinfo"}' | python3 -m json.tool
 ```
+
+### Image upload and download
+
+The **images** button opens the images dialog. It needs tier 3. The dialog keeps ISO installers and disk images (`.iso`, `.img`, `.raw`, `.qcow2`, `.vmdk`, `.vhdx` and `.vdi`) in the image location. The create wizard lists only the ISOs.
+
+**From this computer.** The browser sends the file through Pademelon to the `/_upload` endpoint of TrueNAS. At 100%, the browser sent all bytes, and the bar shows "TrueNAS writes the file" until the write ends. Keep the page open until the upload ends. The time limit is one hour.
+
+**From a URL.** Pademelon downloads the URL and streams the bytes into the same upload. The container keeps no copy. The download runs in the background, so you can close the dialog. Open the dialog again to see the progress. The time limit is six hours. This source needs a login token (`PADAMELON_TOKEN`), also on a deployment that is open without one.
+
+A download makes Pademelon connect to an address that a user gives. Pademelon thus checks each address that it connects to, after the DNS lookup and after each redirect:
+
+- It refuses loopback, link-local (for example `169.254.169.254`), multicast and reserved addresses always.
+- It refuses private LAN addresses (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `100.64.0.0/10` and `fc00::/7`) unless `PADAMELON_IMAGE_URL_ALLOW_LAN=true`. The compose files set it to `false`.
+- It follows at most 5 redirects, and only to `http` or `https`.
+- It does not use a proxy (`HTTPS_PROXY`), because the check must see the address of the server.
+
+CAUTION: `PADAMELON_IMAGE_URL_ALLOW_LAN=true` lets each user with the token make Pademelon fetch a URL from any host on your LAN, the TrueNAS host included. Set it only if you download from a mirror on your LAN.
+
+If a download fails with "the address is not allowed", the message names the address and the reason. If it fails to connect at all, make sure that the container can reach the internet.
+
+With a SHA-256, Pademelon compares the hash at the end of the download. If the hash does not match, the job fails. TrueNAS can keep the file that it received. A canceled transfer can also leave a part of the file. Delete such a file in the TrueNAS UI or shell. The job message names the file.

@@ -30,6 +30,12 @@ services:
       # above. The container does not start with actions on and no token.
       # Without this, the dashboard is read-only.
       - PADAMELON_ALLOW_ACTIONS=true
+      #
+      # The images dialog (tier 3) can download an image from a URL.
+      # Pademelon then connects to the URL. With false, it refuses
+      # private LAN addresses, for example 192.168.x.x. Set true only
+      # to download from a mirror on your LAN.
+      - PADAMELON_IMAGE_URL_ALLOW_LAN=false
 
     # Everything below is optional; these are the defaults.
     # command:

@@ -47,7 +47,7 @@ Windows and Linux (tested Windows Server 2022 & Ubuntu Server 24.04.4 LTS)
 - Scheduled snapshot tasks - see, make and change TrueNAS periodic snapshot tasks, and run them with a guest freeze ([details](documentation/SNAPSHOT-TASKS.md))
 - Zvol moves - move a VM disk to another dataset or pool, with its snapshots and tasks
 - In-browser VNC integration with noVNC, through Pademelon (no TrueNAS web access needed), with paste into the guest as key presses
-- ISO upload
+- Images dialog: upload ISOs and disk images (.iso, .img, .raw, .qcow2, .vmdk, .vhdx, .vdi) from your computer, or download them from a URL into the image location, with a progress bar and an optional SHA-256 check
 - Themeing
 
 ## Integration tiers
@@ -56,7 +56,7 @@ Windows and Linux (tested Windows Server 2022 & Ubuntu Server 24.04.4 LTS)
 |---|---|---|
 | 1 — view | none | VM data from libvirt and the guest agent, power actions, trim and clock sync |
 | 2 — snapshots | scoped account with the `SNAPSHOT_*` roles | tier 1, plus manual snapshots with the guest freeze, rollback and delete |
-| 3 — full | `FULL_ADMIN` API key and a login token | tier 2, plus create, clone, edit, delete, devices, VNC console, ISO upload, scheduled snapshot tasks, zvol moves, guest password reset and SSH keys |
+| 3 — full | `FULL_ADMIN` API key and a login token | tier 2, plus create, clone, edit, delete, devices, VNC console, image upload and download, scheduled snapshot tasks, zvol moves, guest password reset and SSH keys |
 
 Details and setup: [documentation/truenas-service-account.md](documentation/truenas-service-account.md).
 

@@ -1,7 +1,7 @@
 package truenas
 
 // upload.go has the one middleware call that is not JSON-RPC: it sends
-// a file to the NAS. The file goes to the /_upload HTTP endpoint, which
+// a file (an ISO or a disk image) to the NAS. The file goes to the /_upload HTTP endpoint, which
 // feeds filesystem.put. The request uses the API key of the websocket
 // login. The official MCP reference showed this flow on 25.10. The code
 // is in the client, because the key and the TLS settings belong to the
@@ -16,22 +16,48 @@ import (
 	"net/http"
 	"strings"
 	"time"
-
-	"pademelon/internal/clocks"
 )
 
-// UploadISO streams one ISO file into a dataset. The multipart body goes
-// through without a buffer. An ISO has gigabytes, and a buffer would
-// limit the file size to the RAM of the container. The call then waits
-// for the filesystem job of the middleware. Thus the caller gets the
-// real result, not only "bytes sent". name is the plain file name.
-func (c *Client) UploadISO(ctx context.Context, dataset, name string, size int64, body io.Reader) error {
+// ImageExtensions are the file types that the image location keeps: ISO
+// installers, and disk images in the formats that qemu-img reads.
+var ImageExtensions = []string{".iso", ".img", ".raw", ".qcow2", ".vmdk", ".vhdx", ".vdi"}
+
+// ValidImageName accepts a plain file name with one of the
+// ImageExtensions. The name must have no slash, must not start with a
+// dot, must have no control characters, and must have at most 255
+// bytes.
+func ValidImageName(name string) error {
+	bad := name == "" || len(name) > 255 || strings.HasPrefix(name, ".")
+	for _, r := range name {
+		if r == '/' || r == '\\' || r < 0x20 || r == 0x7f {
+			bad = true
+		}
+	}
+	if bad {
+		return fmt.Errorf("image name %q is not a plain file name", name)
+	}
+	lower := strings.ToLower(name)
+	for _, ext := range ImageExtensions {
+		if strings.HasSuffix(lower, ext) && len(lower) > len(ext) {
+			return nil
+		}
+	}
+	return fmt.Errorf("image name %q does not end in %s", name, strings.Join(ImageExtensions, ", "))
+}
+
+// UploadImage streams one image file into a dataset. The multipart body
+// goes through without a buffer. An image has gigabytes, and a buffer
+// would limit the file size to the RAM of the container. The call then
+// waits for the filesystem job of the middleware. Thus the caller gets
+// the real result, not only "bytes sent". name is the plain file name.
+// ctx sets the time limit: the caller knows if the bytes come from a
+// browser on the LAN or from a download.
+func (c *Client) UploadImage(ctx context.Context, dataset, name string, size int64, body io.Reader) error {
 	if err := ValidDatasetName(dataset); err != nil {
 		return fmt.Errorf("upload target: %w", err)
 	}
-	if name == "" || strings.ContainsAny(name, "/") || strings.HasPrefix(name, ".") ||
-		!strings.HasSuffix(strings.ToLower(name), ".iso") {
-		return fmt.Errorf("upload name %q is not a plain .iso file name", name)
+	if err := ValidImageName(name); err != nil {
+		return err
 	}
 	_ = size // advisory; the multipart stream sets its own length
 
@@ -69,10 +95,7 @@ func (c *Client) UploadISO(ctx context.Context, dataset, name string, size int64
 		writeErr <- err
 	}()
 
-	client := &http.Client{
-		Transport: &http.Transport{TLSClientConfig: c.tls},
-		Timeout:   clocks.ISOUploadTimeout,
-	}
+	client := &http.Client{Transport: &http.Transport{TLSClientConfig: c.tls}}
 	res, err := client.Do(req)
 	if werr := <-writeErr; werr != nil && err == nil {
 		err = werr

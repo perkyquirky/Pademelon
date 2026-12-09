@@ -218,12 +218,17 @@ const (
 	// timeout of the read commands.
 	TrimTimeout = 10 * time.Minute
 
-	// ISOUploadTimeout bounds one ISO upload end to end: the
-	// multipart stream to the NAS plus the middleware's filesystem
-	// job wait. A multi-gigabyte installer over a slow LAN link sits
-	// well inside it; a value below the biggest real ISO would kill
-	// uploads mid-file.
-	ISOUploadTimeout = time.Hour
+	// ImageUploadTimeout bounds one image upload from the browser end to
+	// end: the multipart stream to the NAS, and the wait for the
+	// filesystem job of the middleware. A large installer over a slow
+	// LAN link fits in it. A value below the time of the largest real
+	// image would stop uploads in the middle of the file.
+	ImageUploadTimeout = time.Hour
+
+	// ImageDownloadTimeout bounds one image download from a URL end to
+	// end. An internet link is slower than the LAN, so the limit is
+	// longer than ImageUploadTimeout.
+	ImageDownloadTimeout = 6 * time.Hour
 
 	// FreezeHoldBound is how long a guest can stay frozen in one snapshot
 	// job before the sweep force-thaws it. A frozen guest is a hung

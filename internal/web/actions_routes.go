@@ -445,14 +445,14 @@ func (s *Server) handleVMDelete(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// handleISOUpload streams one ISO from the browser into the image
-// location of the settings. The write is a middleware call. But it does
+// handleISOUpload streams one image (an ISO or a disk image) from the
+// browser into the image location. The write is a middleware call. But it does
 // not change a VM, as the other writes here do. It is one stream that
 // lives as long as the request, so a job in the registry gives no
 // advantage. The upload progress of the browser is the progress. The
 // token and CSRF guards still apply, as for every write. The body is a
-// file, not a field, so the route sets no size limit. The upload limit of
-// the middleware client is the timeout that applies.
+// file, not a field, so the route sets no size limit.
+// clocks.ImageUploadTimeout is the time limit.
 func (s *Server) handleISOUpload(w http.ResponseWriter, r *http.Request) {
 	if s.isos == nil {
 		http.Error(w, "middleware integration is off", http.StatusServiceUnavailable)
@@ -487,13 +487,19 @@ func (s *Server) handleISOUpload(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			name := part.FileName()
-			s.log.Info("iso upload started", "dataset", dataset, "name", name)
-			if err := s.isos.UploadISO(r.Context(), dataset, name, 0, part); err != nil {
-				s.log.Error("iso upload failed", "dataset", dataset, "name", name, "err", err)
+			if err := truenas.ValidImageName(name); err != nil {
+				s.actionJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+				return
+			}
+			ctx, cancel := context.WithTimeout(r.Context(), clocks.ImageUploadTimeout)
+			defer cancel()
+			s.log.Info("image upload started", "dataset", dataset, "name", name)
+			if err := s.isos.UploadImage(ctx, dataset, name, 0, part); err != nil {
+				s.log.Error("image upload failed", "dataset", dataset, "name", name, "err", err)
 				s.actionJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
 				return
 			}
-			s.log.Info("iso upload finished", "dataset", dataset, "name", name)
+			s.log.Info("image upload finished", "dataset", dataset, "name", name)
 			s.actionJSON(w, http.StatusOK, map[string]string{"uploaded": name})
 			return
 		}
