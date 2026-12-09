@@ -955,7 +955,9 @@ dialog#edit-dialog > #edit-body { flex: 1 1 auto; min-height: 0; overflow-y: aut
   padding: 4px 8px;
 }
 #restore-dialog, #job-dialog, #settings-dialog { max-width: 480px; }
-#images-dialog { width: min(520px, 92vw); box-sizing: border-box; }
+/* The images dialog is 50% wider than a base dialog (380px), so long
+   image names fit. */
+dialog#images-dialog { max-width: 570px; }
 #xml-dialog { max-width: 760px; }
 /* Form rows: the field name sits in the left column and the control in the
    right one. Every row uses the same 1fr 1fr split, so the controls share one
@@ -1016,7 +1018,13 @@ dialog#edit-dialog > #edit-body { flex: 1 1 auto; min-height: 0; overflow-y: aut
   border: 1px solid var(--border); border-radius: 0; padding: 5px 8px;
 }
 #images-dialog .ctl > :is(select, input) { text-overflow: clip; }
+#images-dialog .ctl > input.bad { border-color: var(--bad-tx); }
 #images-dialog .ctl > #iso-browse { width: 100%; }
+/* The file name of a download is text, not a field: the name comes from
+   the URL. A long name wraps, and the pane has room for two lines. */
+.img-name { height: 2.6em; display: flex; align-items: center; overflow: hidden; overflow-wrap: anywhere; }
+.img-name.unset { color: var(--muted); }
+.img-name.bad { color: var(--bad-tx); }
 .img-panes { display: grid; }
 .img-pane { grid-area: 1 / 1; }
 .img-pane.off { visibility: hidden; }
@@ -1307,15 +1315,15 @@ dialog#edit-dialog > #edit-body { flex: 1 1 auto; min-height: 0; overflow-y: aut
       <label class="ctl">URL
         <input type="url" id="img-url" spellcheck="false" autocomplete="off" placeholder="https://example.org/installer.iso">
       </label>
-      <label class="ctl">file name
-        <input type="text" id="img-name" spellcheck="false" autocomplete="off" placeholder="from the URL">
-      </label>
-      <label class="ctl" title="the distribution publishes this hash; Pademelon compares it at the end of the download">SHA-256
-        <input type="text" id="img-sha" spellcheck="false" autocomplete="off" placeholder="optional: 64 hex characters">
-      </label>
+      <div class="ctl">file name
+        <span class="img-name unset" id="img-name">from the URL</span>
+      </div>
       <p class="auth-hint" id="img-lan-note">Downloads cannot connect to private LAN addresses. Set PADAMELON_IMAGE_URL_ALLOW_LAN=true to allow them.</p>
     </div>
   </div>
+  <label class="ctl" title="the publisher of the image gives this hash; Pademelon computes the hash while the bytes stream and compares it at the end">SHA-256
+    <input type="text" id="img-sha" spellcheck="false" autocomplete="off" placeholder="optional: 64 hex characters">
+  </label>
   <div class="auth-row iso-upload-row">
     <progress id="iso-progress" max="100" value="0"></progress>
     <span class="auth-hint" id="iso-progress-note"></span>
@@ -2832,6 +2840,10 @@ let imgBusy = null;
 let imgPoll = 0;
 const IMG_POLL_MS = 1000;
 
+// IMAGE_NAME_RE matches a file name that the image location accepts. The
+// server checks the name again.
+const IMAGE_NAME_RE = /^[^./\\][^/\\]*\.(iso|img|raw|qcow2|vmdk|vhdx|vdi)$/i;
+
 // imgNameFromURL gives the last part of the URL path, as the server
 // does. The name field shows it as its placeholder.
 function imgNameFromURL(raw) {
@@ -2860,12 +2872,30 @@ function paintImageSource() {
   paintImageButton();
 }
 
+// showURLName shows the file name that the download gets: the given
+// name of a running job, or the last part of the URL. A name that the
+// image location does not accept shows in red with the reason.
+function showURLName(given) {
+  const url = imgURL.value.trim();
+  const name = given || imgNameFromURL(url);
+  const ok = IMAGE_NAME_RE.test(name);
+  imgName.classList.toggle("unset", !url && !given);
+  imgName.classList.toggle("bad", !!url && !given && !ok);
+  if (!url && !given) imgName.textContent = "from the URL";
+  else if (ok || given) imgName.textContent = name;
+  else imgName.textContent = name ? name + " is not an image file name" : "the URL has no file name";
+}
+
 // paintImageButton sets the text and the state of the one action button.
 function paintImageButton() {
   const url = imgSource.value === "url";
   imgSource.disabled = !!imgBusy;
   isoBrowseBtn.disabled = !!imgBusy;
-  for (const el of [imgURL, imgName, imgSHA]) el.disabled = !!imgBusy;
+  for (const el of [imgURL, imgSHA]) el.disabled = !!imgBusy;
+  // A SHA-256 has 64 hex characters. A value in a different form gets a
+  // red border, and the button stays off until it is correct or empty.
+  const shaBad = !!imgSHA.value.trim() && !/^[0-9a-fA-F]{64}$/.test(imgSHA.value.trim());
+  imgSHA.classList.toggle("bad", shaBad);
   if (imgBusy) {
     isoUploadBtn.textContent = "cancel";
     isoUploadBtn.title = "stop the " + imgBusy.kind;
@@ -2876,7 +2906,7 @@ function paintImageButton() {
   isoUploadBtn.title = url
     ? "Pademelon downloads the URL and streams it into the image location"
     : "streams the file into the image location";
-  isoUploadBtn.disabled = url ? !imgURL.value.trim() : !isoFile.files.length;
+  isoUploadBtn.disabled = shaBad || (url ? !IMAGE_NAME_RE.test(imgNameFromURL(imgURL.value.trim())) : !isoFile.files.length);
 }
 
 // showChosenIso writes the chosen file into the chosen line, so the user
@@ -2932,8 +2962,8 @@ function imageDone(msg, ok) {
   if (ok) {
     wizardList = null;
     isoFile.value = "";
-    imgURL.value = imgName.value = imgSHA.value = "";
-    imgName.placeholder = "from the URL";
+    imgURL.value = imgSHA.value = "";
+    showURLName();
   }
   showChosenIso();
 }
@@ -2945,6 +2975,9 @@ function startUpload() {
   const fd = new FormData();
   // The dataset first: the server checks it before the file streams.
   fd.append("dataset", image);
+  // The hash also comes before the file: the server checks it while the
+  // file streams, and refuses a bad value before any bytes move.
+  fd.append("sha256", imgSHA.value.trim());
   fd.append("file", file, file.name);
   const xhr = new XMLHttpRequest();
   xhr.open("POST", "/api/iso/upload");
@@ -2963,7 +2996,9 @@ function startUpload() {
   };
   xhr.onload = () => {
     if (xhr.status === 200) {
-      imageDone("uploaded " + file.name + ".", true);
+      let checked = false;
+      try { checked = JSON.parse(xhr.responseText).sha256 === "matches"; } catch (e) {}
+      imageDone("uploaded " + file.name + (checked ? "; the SHA-256 matches." : "; no SHA-256 given, so the file is not checked."), true);
       return;
     }
     let msg = "HTTP " + xhr.status;
@@ -2981,7 +3016,7 @@ async function startDownload() {
   imgMsg("");
   try {
     const job = await apiSubmit("/api/image/download", {
-      body: JSON.stringify({ dataset: image, url: imgURL.value.trim(), name: imgName.value.trim(), sha256: imgSHA.value.trim() }),
+      body: JSON.stringify({ dataset: image, url: imgURL.value.trim(), name: "", sha256: imgSHA.value.trim() }),
     });
     imgBusy = { kind: "download", id: job.id };
     paintImageButton();
@@ -3016,7 +3051,7 @@ async function pollDownloads() {
     imgBusy = { kind: "download", id: running.id };
     imgSource.value = "url";
     imgURL.value = running.source || "";
-    imgName.value = running.name || "";
+    showURLName(running.name);
     imgSHA.value = "";
     paintImageSource();
   }
@@ -3061,8 +3096,9 @@ rememberLocation(imageLocationSelect, IMAGE_LOCATION_KEY, imagesMsg);
 imgSource.addEventListener("change", paintImageSource);
 isoBrowseBtn.addEventListener("click", () => isoFile.click());
 isoFile.addEventListener("change", showChosenIso);
+imgSHA.addEventListener("input", paintImageButton);
 imgURL.addEventListener("input", () => {
-  imgName.placeholder = imgNameFromURL(imgURL.value.trim()) || "from the URL";
+  showURLName();
   paintImageButton();
 });
 isoUploadBtn.addEventListener("click", () => {

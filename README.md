@@ -47,7 +47,7 @@ Windows and Linux (tested Windows Server 2022 & Ubuntu Server 24.04.4 LTS)
 - Scheduled snapshot tasks - see, make and change TrueNAS periodic snapshot tasks, and run them with a guest freeze ([details](documentation/SNAPSHOT-TASKS.md))
 - Zvol moves - move a VM disk to another dataset or pool, with its snapshots and tasks
 - In-browser VNC integration with noVNC, through Pademelon (no TrueNAS web access needed), with paste into the guest as key presses
-- Images dialog: upload ISOs and disk images (.iso, .img, .raw, .qcow2, .vmdk, .vhdx, .vdi) from your computer, or download them from a URL into the image location, with a progress bar and an optional SHA-256 check
+- Images dialog: upload ISOs and disk images (.iso, .img, .raw, .qcow2, .vmdk, .vhdx, .vdi) from your computer, or download them from a URL into the image location, with a progress bar and an optional SHA-256 check for both
 - Themeing
 
 ## Integration tiers

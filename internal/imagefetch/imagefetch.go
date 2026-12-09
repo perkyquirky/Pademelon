@@ -14,8 +14,6 @@ package imagefetch
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -276,11 +274,9 @@ func check(req Request) (*url.URL, string, string, error) {
 	if err := truenas.ValidImageName(name); err != nil {
 		return nil, "", "", fmt.Errorf("%w: %v", ErrBadRequest, err)
 	}
-	sum := strings.ToLower(strings.TrimSpace(req.SHA256))
-	if sum != "" {
-		if b, err := hex.DecodeString(sum); err != nil || len(b) != sha256.Size {
-			return nil, "", "", fmt.Errorf("%w: the SHA-256 must have 64 hex characters", ErrBadRequest)
-		}
+	sum, err := truenas.NormalizeSHA256(req.SHA256)
+	if err != nil {
+		return nil, "", "", fmt.Errorf("%w: %v", ErrBadRequest, err)
 	}
 	return u, name, sum, nil
 }
@@ -360,8 +356,8 @@ func (f *Fetcher) run(ctx context.Context, e *entry, u *url.URL, sum string) {
 }
 
 // download fetches the URL and streams the body into the upload. With a
-// hash, the reader fails at the end of the body when the hash does not
-// match. The upload then fails, and the middleware does not finish the
+// hash, truenas.SHA256Reader fails at the end of the body when the hash
+// does not match. The upload then fails, and the middleware does not finish the
 // write.
 func (f *Fetcher) download(ctx context.Context, e *entry, u *url.URL, sum string) (string, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
@@ -381,19 +377,12 @@ func (f *Fetcher) download(ctx context.Context, e *entry, u *url.URL, sum string
 	e.job.Total = res.ContentLength
 	f.mu.Unlock()
 
-	hash := sha256.New()
-	body := &countingReader{r: io.TeeReader(res.Body, hash), n: &e.bytes, total: res.ContentLength}
-	if sum != "" {
-		body.atEOF = func() error {
-			if got := hex.EncodeToString(hash.Sum(nil)); got != sum {
-				return fmt.Errorf("the SHA-256 of the download is %s, not %s", got, sum)
-			}
-			return nil
-		}
-	}
+	// The length check comes first, so a short body fails as short
+	// and not as a hash mismatch.
+	body := truenas.NewSHA256Reader(&countingReader{r: res.Body, n: &e.bytes, total: res.ContentLength}, sum)
 	if err := f.cfg.Uploader.UploadImage(ctx, e.job.Dataset, e.job.Name, res.ContentLength, body); err != nil {
-		if body.hashErr != nil {
-			return "", fmt.Errorf("%v. The file can stay in the dataset as %s. Delete it in TrueNAS", body.hashErr, e.job.Name)
+		if herr := body.Mismatch(); herr != nil {
+			return "", fmt.Errorf("%v. The file can stay in the dataset as %s. Delete it in TrueNAS", herr, e.job.Name)
 		}
 		return "", err
 	}
@@ -404,30 +393,19 @@ func (f *Fetcher) download(ctx context.Context, e *entry, u *url.URL, sum string
 }
 
 // countingReader counts the bytes for the progress. It checks the length
-// and the hash at the end of the body. A short body or a bad hash is an
-// error in place of io.EOF, so the upload stops before the middleware
-// finishes the write.
+// at the end of the body. A short body is an error in place of io.EOF,
+// so the upload stops before the middleware finishes the write.
 type countingReader struct {
-	r       io.Reader
-	n       *atomic.Int64
-	total   int64
-	atEOF   func() error
-	hashErr error
+	r     io.Reader
+	n     *atomic.Int64
+	total int64
 }
 
 func (c *countingReader) Read(p []byte) (int, error) {
 	n, err := c.r.Read(p)
 	got := c.n.Add(int64(n))
-	if err == io.EOF {
-		if c.total >= 0 && got != c.total {
-			return n, fmt.Errorf("the server sent %d bytes of %d", got, c.total)
-		}
-		if c.atEOF != nil {
-			if herr := c.atEOF(); herr != nil {
-				c.hashErr = herr
-				return n, herr
-			}
-		}
+	if err == io.EOF && c.total >= 0 && got != c.total {
+		return n, fmt.Errorf("the server sent %d bytes of %d", got, c.total)
 	}
 	return n, err
 }

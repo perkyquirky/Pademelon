@@ -317,7 +317,7 @@ The **images** button opens the images dialog. It needs tier 3. The dialog keeps
 
 **From this computer.** The browser sends the file through Pademelon to the `/_upload` endpoint of TrueNAS. At 100%, the browser sent all bytes, and the bar shows "TrueNAS writes the file" until the write ends. Keep the page open until the upload ends. The time limit is one hour.
 
-**From a URL.** Pademelon downloads the URL and streams the bytes into the same upload. The container keeps no copy. The download runs in the background, so you can close the dialog. Open the dialog again to see the progress. The time limit is six hours. This source needs a login token (`PADAMELON_TOKEN`), also on a deployment that is open without one.
+**From a URL.** Pademelon downloads the URL and streams the bytes into the same upload. The file name comes from the last part of the URL path. The **download** button stays off until that name ends in one of the image types. The container keeps no copy. The download runs in the background, so you can close the dialog. Open the dialog again to see the progress. The time limit is six hours. This source needs a login token (`PADAMELON_TOKEN`), also on a deployment that is open without one.
 
 A download makes Pademelon connect to an address that a user gives. Pademelon thus checks each address that it connects to, after the DNS lookup and after each redirect:
 
@@ -332,4 +332,4 @@ If a download fails with "the address is not allowed", the message names the add
 
 The image trusts the public certificate authorities of the Alpine `ca-certificates` package of its build. If a download fails with `x509: certificate signed by unknown authority`, the server uses a private CA, or the image is older than the CA bundle. Use a current image.
 
-With a SHA-256, Pademelon compares the hash at the end of the download. If the hash does not match, the job fails. TrueNAS can keep the file that it received. A canceled transfer can also leave a part of the file. Delete such a file in the TrueNAS UI or shell. The job message names the file.
+The **SHA-256** field applies to both sources. It is optional. Pademelon computes the hash while the bytes stream to TrueNAS, and compares it at the end. The browser does not compute the hash, because a browser can hash only a file that is fully in memory. If the hash does not match, the upload or the download fails. TrueNAS can keep the file that it received. A canceled transfer can also leave a part of the file. Delete such a file in the TrueNAS UI or shell. The job message names the file.

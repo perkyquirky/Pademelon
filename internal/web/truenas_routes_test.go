@@ -2,6 +2,8 @@ package web
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"io"
 	"net/http"
@@ -356,9 +358,50 @@ type fakeUploader struct {
 
 func (f *fakeUploader) UploadImage(ctx context.Context, dataset, name string, size int64, body io.Reader) error {
 	f.dataset, f.name = dataset, name
-	b, _ := io.ReadAll(body)
+	b, err := io.ReadAll(body)
 	f.body = string(b)
+	if err != nil {
+		// The real uploader fails when the body fails, for example on a
+		// hash mismatch at the end of the stream.
+		return err
+	}
 	return f.err
+}
+
+// TestISORouteChecksSHA256 checks the optional hash field: a match gives
+// 200, a mismatch gives 422 and names the file, and a bad value is
+// refused before the file streams.
+func TestISORouteChecksSHA256(t *testing.T) {
+	// The SHA-256 of "iso-bytes".
+	sum := sha256.Sum256([]byte("iso-bytes"))
+	good := hex.EncodeToString(sum[:])
+	upload := func(hash string) (*httptest.ResponseRecorder, *fakeUploader) {
+		body := "--BOUND\r\n" +
+			"Content-Disposition: form-data; name=\"dataset\"\r\n\r\ntank/isos\r\n" +
+			"--BOUND\r\n" +
+			"Content-Disposition: form-data; name=\"sha256\"\r\n\r\n" + hash + "\r\n" +
+			"--BOUND\r\n" +
+			"Content-Disposition: form-data; name=\"file\"; filename=\"install.iso\"\r\n\r\n" +
+			"iso-bytes\r\n" +
+			"--BOUND--\r\n"
+		up := &fakeUploader{}
+		s := New(Config{Cache: model.NewCache(), Log: discardLogger(), Theme: DefaultTheme, ISOs: up})
+		req := httptest.NewRequest("POST", "/api/iso/upload", strings.NewReader(body))
+		req.Header.Set("Content-Type", `multipart/form-data; boundary="BOUND"`)
+		req.Header.Set("X-Requested-With", "pademelon")
+		rec := httptest.NewRecorder()
+		s.Handler().ServeHTTP(rec, req)
+		return rec, up
+	}
+	if rec, _ := upload(strings.ToUpper(good)); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "matches") {
+		t.Errorf("matching hash = %d %s", rec.Code, rec.Body.String())
+	}
+	if rec, _ := upload(strings.Repeat("0", 64)); rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "install.iso") {
+		t.Errorf("wrong hash = %d %s, want 422 that names the file", rec.Code, rec.Body.String())
+	}
+	if rec, up := upload("abc"); rec.Code != http.StatusBadRequest || up.name != "" {
+		t.Errorf("bad hash = %d, uploader got %q; want 400 before the upload", rec.Code, up.name)
+	}
 }
 
 func TestISORouteStreamsThrough(t *testing.T) {

@@ -10,6 +10,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -446,7 +447,9 @@ func (s *Server) handleVMDelete(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleISOUpload streams one image (an ISO or a disk image) from the
-// browser into the image location. The write is a middleware call. But it does
+// browser into the image location. An optional sha256 field before the
+// file sets the expected hash. The server checks it while the file
+// streams. The write is a middleware call. But it does
 // not change a VM, as the other writes here do. It is one stream that
 // lives as long as the request, so a job in the registry gives no
 // advantage. The upload progress of the browser is the progress. The
@@ -463,7 +466,7 @@ func (s *Server) handleISOUpload(w http.ResponseWriter, r *http.Request) {
 		s.actionJSON(w, http.StatusBadRequest, map[string]string{"error": "upload needs a multipart body: {dataset, file}"})
 		return
 	}
-	dataset := ""
+	dataset, sum := "", ""
 	for {
 		part, err := mr.NextPart()
 		if err == io.EOF {
@@ -476,6 +479,14 @@ func (s *Server) handleISOUpload(w http.ResponseWriter, r *http.Request) {
 		if part.FormName() == "dataset" {
 			b, _ := io.ReadAll(io.LimitReader(part, 256))
 			dataset = strings.TrimSpace(string(b))
+			continue
+		}
+		if part.FormName() == "sha256" {
+			b, _ := io.ReadAll(io.LimitReader(part, 256))
+			if sum, err = truenas.NormalizeSHA256(string(b)); err != nil {
+				s.actionJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+				return
+			}
 			continue
 		}
 		if part.FormName() == "file" {
@@ -493,14 +504,25 @@ func (s *Server) handleISOUpload(w http.ResponseWriter, r *http.Request) {
 			}
 			ctx, cancel := context.WithTimeout(r.Context(), clocks.ImageUploadTimeout)
 			defer cancel()
-			s.log.Info("image upload started", "dataset", dataset, "name", name)
-			if err := s.isos.UploadImage(ctx, dataset, name, 0, part); err != nil {
+			s.log.Info("image upload started", "dataset", dataset, "name", name, "sha256", sum != "")
+			body := truenas.NewSHA256Reader(part, sum)
+			if err := s.isos.UploadImage(ctx, dataset, name, 0, body); err != nil {
+				if herr := body.Mismatch(); herr != nil {
+					err = fmt.Errorf("%v. The file can stay in the dataset as %s. Delete it in TrueNAS", herr, name)
+					s.log.Warn("image upload hash mismatch", "dataset", dataset, "name", name, "err", err)
+					s.actionJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": err.Error()})
+					return
+				}
 				s.log.Error("image upload failed", "dataset", dataset, "name", name, "err", err)
 				s.actionJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
 				return
 			}
 			s.log.Info("image upload finished", "dataset", dataset, "name", name)
-			s.actionJSON(w, http.StatusOK, map[string]string{"uploaded": name})
+			reply := map[string]string{"uploaded": name}
+			if sum != "" {
+				reply["sha256"] = "matches"
+			}
+			s.actionJSON(w, http.StatusOK, reply)
 			return
 		}
 		_, _ = io.Copy(io.Discard, part)
