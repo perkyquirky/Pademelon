@@ -12,10 +12,11 @@ import (
 	"pademelon/internal/truenas"
 )
 
-// fakeLister is the Lister surface, canned: a status, per-dataset lists,
-// an optional universal error, and an optional per-call delay for the
-// budget and serialization tests. It also counts concurrent Snapshots
-// calls, which is how the one-VM-at-a-time rule is proven.
+// fakeLister is the Lister interface, with set answers. It has a status,
+// lists for each dataset, an optional error for all calls, and an optional
+// delay for each call. The budget and serialization tests use the delay.
+// It also counts the Snapshots calls at the same time. That count proves
+// the rule of one VM at a time.
 type fakeLister struct {
 	st    truenas.Status
 	lists map[string][]truenas.Snapshot
@@ -172,7 +173,7 @@ func TestFailureCarriesOverAndMarksStale(t *testing.T) {
 	s.cfg.Lister = down
 	s.cfg.Waker = &fakeWaker{}
 
-	// Wait out the refetch floor so the force really starts a fetch.
+	// Wait for the end of the refetch floor, so the force starts a fetch.
 	time.Sleep(60 * time.Millisecond)
 	s.Request("14_alpine_test", true)
 	st := waitSettled(t, s, "14_alpine_test")
@@ -245,8 +246,8 @@ func TestForceRespectsRefetchFloor(t *testing.T) {
 	s.Request("14_alpine_test", true)
 	waitSettled(t, s, "14_alpine_test")
 
-	// A clean fetch just finished: a force inside the floor serves the
-	// held copy instead of hitting the middleware again.
+	// A good fetch finished. A force inside the floor gets the copy in
+	// memory, and does not call the middleware again.
 	if st := s.Request("14_alpine_test", true); st.Fetching {
 		t.Error("force inside the refetch floor should serve the held copy")
 	}
@@ -262,8 +263,8 @@ func TestForceAfterErrorRefetchesInsideFloor(t *testing.T) {
 	s.Request("14_alpine_test", true)
 	waitSettled(t, s, "14_alpine_test")
 
-	// The last attempt failed; a force must try again regardless of the
-	// floor, or a recovery could never be seen.
+	// The last attempt failed. A force must try again, also inside the
+	// floor. If not, the page could never see the recovery.
 	if st := s.Request("14_alpine_test", true); !st.Fetching {
 		t.Error("force after a failed fetch should start a new one")
 	}
@@ -294,7 +295,7 @@ func TestRefreshAllSweepsOneVMAtATime(t *testing.T) {
 	if got := fl.maxConcurrent(); got != 1 {
 		t.Errorf("middleware saw %d concurrent queries, want at most 1", got)
 	}
-	// Every VM state settled clean, including the one with no lists.
+	// Every VM state is clean, also the state of the VM with no lists.
 	for _, vm := range vms {
 		if st := s.Request(vm.Domain, false); st.Fetching || st.Error != "" {
 			t.Errorf("state for %s = %+v", vm.Domain, st)
@@ -327,13 +328,13 @@ func TestRefreshAllDropsVanishedVMsAndSkipsInFlight(t *testing.T) {
 		t.Error("state for a VM the poller no longer reports must be dropped")
 	}
 
-	// A sweep during a sweep queues nothing new — and a VM fetched
-	// cleanly within the refetch floor is skipped too.
+	// A sweep during a sweep queues nothing new. The sweep also skips a
+	// VM with a good fetch within the refetch floor.
 	if n := s.RefreshAll(); n != 0 {
 		t.Errorf("second immediate sweep queued %d (fetched within the floor), want 0", n)
 	}
 
-	// Once the floor has passed, the sweep picks the VM up again.
+	// After the floor, the sweep includes the VM again.
 	time.Sleep(60 * time.Millisecond)
 	if n := s.RefreshAll(); n != 1 {
 		t.Errorf("sweep after the floor queued %d, want 1", n)
@@ -372,10 +373,10 @@ func TestValidateKnown(t *testing.T) {
 		t.Errorf("ValidateKnown ghost id = %v, %v, want false with no error", ok, err)
 	}
 
-	// A failed fetch is an error, never a silent "unknown" — the caller
-	// refuses either way, but the difference matters in the message.
-	// A fresh domain forces the check down the fetch path (a clean held
-	// list answers instantly, by design).
+	// A failed fetch is an error, never a silent "unknown". The caller
+	// refuses in both cases, but the message is different. A new domain
+	// makes the check fetch. A current list in memory answers at once,
+	// by design.
 	broken := &fakeLister{st: truenas.Status{Connected: true}, err: errors.New("middleware exploded")}
 	s.cfg.Lister = broken
 	if _, err := s.ValidateKnown(ctx, "8_broken", "nvme/vms/x@keep"); err == nil {

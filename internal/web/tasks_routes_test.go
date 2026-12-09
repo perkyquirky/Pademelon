@@ -62,9 +62,9 @@ func (f *fakeTaskJobs) SubmitTaskRun(_ context.Context, id int) (*actions.Job, e
 	return &actions.Job{ID: "t4"}, nil
 }
 
-// TestTaskWriteRoutes checks the wiring of the task writes: the login
-// gate, the body reaching the store, and "run now" going to the
-// scheduler for a freeze task and to TrueNAS for any other.
+// TestTaskWriteRoutes checks the task write routes. The login guards
+// them, and the body reaches the store. "Run now" goes to the scheduler
+// for a freeze task, and to TrueNAS for all other tasks.
 func TestTaskWriteRoutes(t *testing.T) {
 	runs := fakeRuns{}
 	jobs := &fakeTaskJobs{}

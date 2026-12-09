@@ -20,9 +20,9 @@ func TestInfoReturnsVersionAndCommands(t *testing.T) {
 		t.Errorf("commands = %v, want the three guest-* names", commands)
 	}
 
-	// An agent too old for the command answers with an error envelope,
-	// not an empty everything — the caller needs to see that as an error
-	// so the UI can show a dash instead of a blank.
+	// An agent that is too old for the command answers with an error,
+	// not with empty values. The caller must see an error, so that the
+	// UI can show a dash and not an empty field.
 	tooOld := `{"error":{"class":"CommandNotFound","desc":"The command guest-info has not been found"}}`
 	if _, _, err := Info(staticCaller(tooOld)); err == nil {
 		t.Error("Info should error on an error envelope")
@@ -30,9 +30,9 @@ func TestInfoReturnsVersionAndCommands(t *testing.T) {
 }
 
 func TestTimeReturnsGuestClock(t *testing.T) {
-	// 2026-09-01 00:00:00.123456789 UTC. The reply is the bare number —
-	// the first guess wrapped it in an object and a real QGA 11 agent
-	// refused to decode it, which is what the live test is for.
+	// 2026-09-01 00:00:00.123456789 UTC. The reply is only the number.
+	// The first version put it in an object, and the decode failed on a
+	// real QGA 11 agent. The live test is for this type of error.
 	reply := `{"return":1788220800123456789}`
 	got, err := Time(staticCaller(reply))
 	if err != nil {

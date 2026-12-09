@@ -50,9 +50,9 @@ func (t SnapshotTask) Runner() string {
 	}
 }
 
-// Covers tells if the task snapshots the dataset: the task's own
-// dataset, or a child of it when the task is recursive and the child is
-// not excluded.
+// Covers tells if the task snapshots the dataset. That is true for the
+// dataset of the task. It is also true for a child of it, if the task is
+// recursive and does not exclude the child.
 func (t SnapshotTask) Covers(dataset string) bool {
 	if dataset == t.Dataset {
 		return true

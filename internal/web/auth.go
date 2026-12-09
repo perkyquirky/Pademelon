@@ -1,18 +1,17 @@
 package web
 
-// auth.go is the static-token layer from IDEAS-EXPLORED.md §5. One shared
-// secret, compared on every request with crypto/subtle; no sessions, no
-// accounts, no database. The browser-side flow: the login form sends the
-// token once as an Authorization: Bearer header, the server responds by
-// issuing a session cookie, and from then on the cookie rides along
-// automatically on every fetch.
+// auth.go is the static-token layer from IDEAS-EXPLORED.md §5. There is
+// one shared secret, and crypto/subtle compares it on every request. There
+// are no sessions, no accounts and no database. In the browser, the login
+// form sends the token one time as an Authorization: Bearer header. The
+// server answers with a session cookie. After that, the browser sends the
+// cookie with every fetch.
 //
-// The cookie's value is the token itself. That is deliberate: it makes
-// the design stateless (restarts never log anyone out) and makes token
-// rotation the revoke switch. Change the token, and every cookie
-// everywhere stops working instantly. HttpOnly keeps the value away from
-// page JavaScript; SameSite Lax keeps it off cross-site requests, which
-// makes cookies safe here, where they were the classic CSRF hole.
+// The value of the cookie is the token. That is on purpose. The design
+// keeps no state, so a restart never logs anybody out. To revoke all
+// sessions, change the token: every cookie stops working at once.
+// HttpOnly keeps the value away from page JavaScript. SameSite Lax keeps
+// it off cross-site requests, so the cookie does not open a CSRF hole.
 
 import (
 	"crypto/subtle"
@@ -26,9 +25,9 @@ import (
 	"pademelon/internal/clocks"
 )
 
-// sessionCookieName is the cookie the browser keeps the token in. It is
-// issued on the first successful Bearer-authenticated request and refreshed
-// nowhere — its MaxAge runs from login.
+// sessionCookieName is the cookie that holds the token in the browser. The
+// server sets it on the first good request with a Bearer header, and
+// never refreshes it. Its MaxAge starts at login.
 const sessionCookieName = "pademelon_session"
 
 // authState holds the private-tier gate. token == "" means auth is off and
@@ -50,9 +49,9 @@ type authFailure struct {
 	blockedDown time.Time // failed attempts wait until this before the 401 goes out
 }
 
-// backoffFor is the delay after count consecutive failures: base, 2×, 4× …
-// capped at AuthBackoffMax. Pure so the sequence is testable without
-// sleeping.
+// backoffFor is the delay after count consecutive failures: base, 2×, 4×
+// and so on capped at AuthBackoffMax. Pure so the sequence is testable
+// without sleeping.
 func backoffFor(count int) time.Duration {
 	d := clocks.AuthBackoffBase << min(count-1, 10)
 	if d > clocks.AuthBackoffMax {
@@ -61,11 +60,11 @@ func backoffFor(count int) time.Duration {
 	return d
 }
 
-// throttleFailed records a failed attempt from ip and makes the caller wait
-// out an escalating delay before the 401 is sent: base, 2×, 4× … capped at
+// throttleFailed records a failed attempt from ip. The caller then waits
+// before it sends the 401. The delay increases: base, 2×, 4× and so on, to
 // AuthBackoffMax. A success clears the counter (clearFailures), so one
-// mistyped attempt never leaves a human on minutes-long delays. Stale
-// entries are pruned during the pass so the map cannot grow without bound.
+// wrong attempt never makes a person wait for minutes. The pass removes
+// old entries, so the map cannot grow without a limit.
 func (a *authState) throttleFailed(ip string, now time.Time) time.Duration {
 	a.mu.Lock()
 	for key, f := range a.failures {
@@ -130,9 +129,9 @@ func (s *Server) validCookie(r *http.Request) bool {
 	return c.Value != "" && s.auth.tokenEqual(c.Value)
 }
 
-// sessionCookie builds the Set-Cookie for a successful Bearer login.
-// Secure is only set when the request itself arrived over TLS — on plain
-// HTTP it would stop the browser from ever storing the cookie.
+// sessionCookie makes the Set-Cookie for a good Bearer login. It sets
+// Secure only when the request came over TLS. On plain HTTP, Secure would
+// stop the browser from keeping the cookie.
 func (s *Server) sessionCookie(r *http.Request) *http.Cookie {
 	c := &http.Cookie{
 		Name:     sessionCookieName,
@@ -148,11 +147,10 @@ func (s *Server) sessionCookie(r *http.Request) *http.Cookie {
 	return c
 }
 
-// requireToken is the private-tier gate. Requests that already prove
-// themselves (cookie or Bearer header) pass through; a Bearer request also
-// gets the cookie issued, which is how the login form turns a one-off
-// header into a persistent browser session. Anything else is throttled and
-// rejected.
+// requireToken is the guard of the private tier. A request with a good
+// cookie or Bearer header passes. A Bearer request also gets the cookie.
+// Thus the login form turns one header into a browser session that stays.
+// The guard delays and refuses all other requests.
 func (s *Server) requireToken(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		cookieOK := s.validCookie(r)
@@ -161,9 +159,9 @@ func (s *Server) requireToken(next http.Handler) http.Handler {
 		if bearerOK {
 			if !cookieOK {
 				http.SetCookie(w, s.sessionCookie(r))
-				// A fresh login, not just a request riding an existing
-				// cookie. Cookie-authenticated requests stay silent — the
-				// page fetches every 1.5s and would fill the logs.
+				// A new login, not a request with a cookie. Requests
+				// with a cookie are not logged, because the page fetches
+				// every 1.5s and would fill the logs.
 				s.log.Info("auth: login succeeded, session cookie issued", "remote", remoteIP(r))
 			}
 			s.auth.clearFailures(remoteIP(r))
@@ -185,7 +183,7 @@ func (s *Server) requireToken(next http.Handler) http.Handler {
 
 // handleCapabilities tells the page what this instance offers, so the UI
 // and the server can never disagree (IDEAS-EXPLORED.md §6.2). It is
-// deliberately public: the page needs it before it can know whether to
+// public on purpose: the page needs it before it can know whether to
 // show the login button at all.
 func (s *Server) handleCapabilities(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
@@ -207,21 +205,21 @@ func (s *Server) handleCapabilities(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// handleAuthCheck is the simple endpoint the login form fetches. It exists
-// because the read tier is public: without a route that always requires the
-// token, the form would have nothing to validate against. The middleware
-// has already authenticated the request by the time this runs.
+// handleAuthCheck is the route that the login form fetches. The read tier
+// is public, so the form needs a route that always needs the token. Without
+// it, the form could not check the token. requireToken checks the request
+// before this handler runs.
 func (s *Server) handleAuthCheck(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	_, _ = w.Write([]byte("{\"authenticated\":true}\n"))
 }
 
-// clearSessionCookie builds the Set-Cookie that deletes the session cookie
-// in the browser: same attributes as issued, Max-Age 0, value emptied. The
-// server keeps no session state, so logout is purely a browser-side
-// clearance — the token itself is unchanged and a stolen token would still
-// work; token rotation remains the real revoke switch.
+// clearSessionCookie makes the Set-Cookie that deletes the session cookie
+// in the browser: the same attributes, Max-Age 0 and an empty value. The
+// server keeps no session state, so a logout only clears the browser. The
+// token does not change, and a stolen token still works. To revoke it,
+// change the token.
 func (s *Server) clearSessionCookie(r *http.Request) *http.Cookie {
 	c := s.sessionCookie(r)
 	c.Value = ""
@@ -229,11 +227,10 @@ func (s *Server) clearSessionCookie(r *http.Request) *http.Cookie {
 	return c
 }
 
-// handleAuthLogout clears the session cookie, logging the browser out. It
-// is a GET to keep the house GET-only rule intact; the worst a cross-site
-// top-level navigation can do is log the browser out, which SameSite=Lax
-// already requires a real navigation for. It is an annoyance, not a
-// security risk.
+// handleAuthLogout clears the session cookie and so logs the browser out.
+// It is a GET, to keep the GET-only rule of the read tier. A cross-site
+// navigation can at worst log the browser out, and SameSite=Lax needs a
+// real navigation for that. That is a nuisance, not a security risk.
 func (s *Server) handleAuthLogout(w http.ResponseWriter, r *http.Request) {
 	http.SetCookie(w, s.clearSessionCookie(r))
 	s.log.Info("auth: logged out", "remote", remoteIP(r))
@@ -242,9 +239,9 @@ func (s *Server) handleAuthLogout(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write([]byte("{\"loggedOut\":true}\n"))
 }
 
-// remoteIP is the backoff key. Behind a reverse proxy every request shares
-// the proxy's address, so the throttle there covers all clients at once —
-// coarse, but the right granularity for a homelab.
+// remoteIP is the key for the backoff. Behind a reverse proxy, every
+// request has the address of the proxy. The throttle then covers all
+// clients together. That is coarse, but correct for a home lab.
 func remoteIP(r *http.Request) string {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {

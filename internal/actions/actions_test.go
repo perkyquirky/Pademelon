@@ -16,11 +16,11 @@ import (
 	"pademelon/internal/model"
 )
 
-// fakeDomains records which verbs were called and answers agent commands
-// from a canned reply/error, so the shutdown ladder can be walked without
-// a hypervisor. getInfo feeds DomainGetInfo a staged
-// sequence (repeating the last entry), so the reboot wait loop can be
-// walked through "still running" → "shut off".
+// fakeDomains records the verbs that a test calls, and answers agent
+// commands with a set reply or error. Thus a test can try the shutdown
+// order without a hypervisor. getInfo gives DomainGetInfo a sequence of
+// states, and repeats the last entry. Thus a test can take the reboot
+// wait loop from "still running" to "shut off".
 type fakeDomains struct {
 	calls       []string
 	agentReply  string
@@ -118,7 +118,7 @@ func newTestStore(snap func() model.Snapshot, conn *fakeConn, timeout time.Durat
 	return s, nudge
 }
 
-// waitForJob polls the registry until the job lands in the wanted state.
+// waitForJob polls the registry until the job is in the wanted state.
 func waitForJob(t *testing.T, s *Store, id, want string) Job {
 	t.Helper()
 	deadline := time.Now().Add(2 * time.Second)
@@ -243,10 +243,10 @@ func TestStartGoesThroughTrueNAS(t *testing.T) {
 }
 
 func TestRebootOrchestration(t *testing.T) {
-	// Reboot = graceful shutdown → wait for the guest to actually be off →
-	// start again. The fake walks the wait loop through "still running"
-	// then "shut off", so the sequence must be: agent shutdown, one or two
-	// GetInfo polls, then create.
+	// Reboot = graceful shutdown → wait until the guest is off → start
+	// again. The fake takes the wait loop from "still running" to "shut
+	// off". Thus the sequence must be: agent shutdown, one or two GetInfo
+	// polls, then create.
 	fds := &fakeDomains{
 		agentErr: errors.New("guest agent command timed out: Guest agent disappeared while executing command"),
 		getInfo:  []uint8{runningState, shutoffState},
@@ -288,7 +288,7 @@ func TestRebootTimeoutLeavesTheVMTouchedButUntied(t *testing.T) {
 		t.Errorf("timeout detail = %q", done.Detail)
 	}
 	if fds.has("create") || len(fds.calls) == 0 && true {
-		// create must not have run; the only calls should be the agent one
+		// create must not run; the only call must be the agent call
 		for _, c := range fds.calls {
 			if c == "create" {
 				t.Error("reboot timeout must not reach the start phase")
@@ -427,7 +427,7 @@ func TestShutdownAllPlansAndSkips(t *testing.T) {
 	}
 }
 
-// fakeMiddleware is the MiddlewareClient surface the snapshot, restore
+// fakeMiddleware is the set of MiddlewareClient calls the snapshot, restore
 // and delete jobs need, canned: it records every call and fails on demand.
 type fakeMiddleware struct {
 	creates     [][2]string // {dataset, name}
@@ -464,8 +464,8 @@ func (f *fakeMiddleware) DeleteSnapshot(_ context.Context, dataset, name string)
 	return !f.deleteGone, nil
 }
 
-// snapshotTestVM is a VM with one zvol and one file-backed disk — the
-// gather-and-skip shape the snapshot job must respect.
+// snapshotTestVM is a VM with one zvol and one file disk. The snapshot
+// job must use the zvol and skip the file disk.
 func snapshotTestVM(agent model.AgentState, state string) model.VM {
 	return model.VM{
 		Domain: "14_alpine_test", Name: "alpine_test", State: state,
@@ -503,9 +503,9 @@ func submitSnapshot(t *testing.T, s *Store) Job {
 	return *job
 }
 
-// TestSnapshotHappyPathFrozen: agent answers freeze, one create on the
-// zvol dataset (the file-backed disk is skipped), thaw, and the job
-// reports the whole sequence. Suspend/resume must never fire.
+// TestSnapshotHappyPathFrozen: the agent answers the freeze, the job makes
+// one create on the zvol dataset and skips the file disk, then thaws. The
+// job reports the whole sequence. Suspend and resume must never run.
 func TestSnapshotHappyPathFrozen(t *testing.T) {
 	doms := &fakeDomains{agentReply: `{"return":1}`}
 	mw := &fakeMiddleware{}
@@ -529,8 +529,8 @@ func TestSnapshotHappyPathFrozen(t *testing.T) {
 	}
 }
 
-// TestSnapshotFallsBackToSuspend: no agent, so the guest is paused
-// before the creates and un-paused after — the symmetric fallback.
+// TestSnapshotFallsBackToSuspend: with no agent, the job pauses the
+// guest before the creates and resumes it after them.
 func TestSnapshotFallsBackToSuspend(t *testing.T) {
 	s := New(Config{
 		Log:      slog.New(slog.NewTextHandler(io.Discard, nil)),
@@ -549,8 +549,8 @@ func TestSnapshotFallsBackToSuspend(t *testing.T) {
 }
 
 // TestSnapshotCreateFailureStillThaws: the middleware create fails after
-// the guest was frozen — the thaw must run anyway, and the job must fail
-// with the middleware's complaint. This is the guarantee.
+// the freeze. The thaw must still run, and the job must fail with the
+// middleware's error. This is the guarantee.
 func TestSnapshotCreateFailureStillThaws(t *testing.T) {
 	doms := &fakeDomains{agentReply: `{"return":1}`}
 	mw := &fakeMiddleware{failFrom: 1, err: errors.New("dataset busy")}
@@ -574,8 +574,8 @@ func TestSnapshotCreateFailureStillThaws(t *testing.T) {
 	}
 }
 
-// TestSnapshotPausedGuestNeedsNoHold: a paused guest is already still —
-// no freeze, no pause, no un-pause, just creates.
+// TestSnapshotPausedGuestNeedsNoHold: a paused guest is already still.
+// There is no freeze, no pause and no resume, only the creates.
 func TestSnapshotPausedGuestNeedsNoHold(t *testing.T) {
 	s := New(Config{
 		Log:      slog.New(slog.NewTextHandler(io.Discard, nil)),
@@ -593,8 +593,8 @@ func TestSnapshotPausedGuestNeedsNoHold(t *testing.T) {
 	}
 }
 
-// TestSnapshotWithoutMiddlewareRefused: no middleware configured, no
-// snapshot job — refused at submit time, before any guest is touched.
+// TestSnapshotWithoutMiddlewareRefused: without a middleware, there is no
+// snapshot job. The store refuses at submit time, before it touches a guest.
 func TestSnapshotWithoutMiddlewareRefused(t *testing.T) {
 	s, _ := newTestStore(snapWith(runningVM(model.AgentOK)), &fakeConn{doms: &fakeDomains{}}, time.Second)
 	if _, err := s.Submit("14_alpine_test", ActionSnapshot); !errors.Is(err, ErrMiddlewareOff) {
@@ -623,9 +623,9 @@ func restoreTestVM(state string) model.VM {
 	}
 }
 
-// fakeGuard is the SnapshotGuard fake: it knows exactly the "domain|id"
-// pairs in known, and can be told to fail the check (the middleware-down
-// case, which must refuse the submission).
+// fakeGuard is the SnapshotGuard fake. It knows only the "domain|id" pairs
+// in known. A test can make the check fail, as when the middleware is down;
+// the store must then refuse the submission.
 type fakeGuard struct {
 	known map[string]bool
 	err   error
@@ -665,7 +665,7 @@ func newRestoreStoreGuarded(doms *fakeDomains, mw *fakeMiddleware, state string,
 const testSnapID = "nvme/vms/alpine_test-bxuwle@pademelon-alpine_test-2026-09-07_15-00"
 
 // TestRestoreStagedRunningFullCycle: shut down, wait for off, roll back,
-// start again — with the ack carrying the newer-snapshots destruction.
+// and start again. The ack accepts that the newer snapshots go away.
 func TestRestoreStagedRunningFullCycle(t *testing.T) {
 	doms := &fakeDomains{getInfo: []uint8{runningState, shutoffState}}
 	mw := &fakeMiddleware{}
@@ -731,8 +731,8 @@ func TestRestoreStagedStoppedNoShutdown(t *testing.T) {
 }
 
 // TestRestoreRollbackFailureLeavesGuestStopped: when the rollback fails
-// after the shutdown, the job fails with the middleware's words and the
-// guest is NOT started — an honest stop beats a surprise boot.
+// after the shutdown, the job fails with the middleware's words. The job
+// does NOT start the guest: a clear stop is better than a surprise boot.
 func TestRestoreRollbackFailureLeavesGuestStopped(t *testing.T) {
 	doms := &fakeDomains{getInfo: []uint8{runningState, shutoffState}}
 	mw := &fakeMiddleware{rollbackErr: errors.New("dataset busy")}
@@ -756,8 +756,8 @@ func TestRestoreRollbackFailureLeavesGuestStopped(t *testing.T) {
 	}
 }
 
-// TestRestoreDirectRunningNeedsAck: the backend's own refusal for a
-// direct restore of a running VM — the dialog's warning has a twin here.
+// TestRestoreDirectRunningNeedsAck: the backend refuses a direct restore
+// of a running VM. This matches the warning of the dialog.
 func TestRestoreDirectRunningNeedsAck(t *testing.T) {
 	s := newRestoreStore(&fakeDomains{}, &fakeMiddleware{}, "running")
 
@@ -777,7 +777,7 @@ func TestRestoreDirectRunningNeedsAck(t *testing.T) {
 	}
 }
 
-// TestDeleteJobRecordsTheVerb: the delete job rides the registry like
+// TestDeleteJobRecordsTheVerb: the delete job uses the registry like
 // every other write, and already-gone is a fine answer.
 func TestDeleteJobRecordsTheVerb(t *testing.T) {
 	mw := &fakeMiddleware{}
@@ -805,8 +805,8 @@ func TestDeleteJobRecordsTheVerb(t *testing.T) {
 	}
 }
 
-// TestSnapshotIdGuard: a snapshot id the middleware does not know for
-// this VM is unreachable — restore and delete both refuse it.
+// TestSnapshotIdGuard: a request cannot reach a snapshot id that the
+// middleware does not know for this VM. Restore and delete refuse it.
 func TestSnapshotIdGuard(t *testing.T) {
 	s := newRestoreStore(&fakeDomains{}, &fakeMiddleware{}, "running")
 
@@ -816,16 +816,16 @@ func TestSnapshotIdGuard(t *testing.T) {
 	if _, err := s.SubmitDelete(context.Background(), "14_alpine_test", "nvme/vms/x@ghost"); !errors.Is(err, ErrUnknownSnapshot) {
 		t.Errorf("delete unknown snapshot = %v", err)
 	}
-	// An unknown domain reads as unknown snapshot too — same 404 either way.
+	// An unknown domain also gives an unknown snapshot, and the same 404.
 	if _, err := s.SubmitDelete(context.Background(), "99_ghost", testSnapID); err == nil {
 		t.Error("delete on unknown domain should refuse")
 	}
 }
 
 // TestSnapshotGuardFailureRefuses: when the guard cannot get a live
-// middleware answer, the submission is refused — fail closed, and with a
-// distinct error the web layer maps to 503, not to "no such snapshot". A
-// stale id must never reach a rollback because the check could not run.
+// middleware answer, the store refuses the submission. It fails closed,
+// with an error that the web layer maps to 503, not to "no such snapshot".
+// An old id must never reach a rollback because the check could not run.
 func TestSnapshotGuardFailureRefuses(t *testing.T) {
 	g := &fakeGuard{err: errors.New("middleware not connected")}
 	s := newRestoreStoreGuarded(&fakeDomains{}, &fakeMiddleware{}, "running", g)
@@ -843,9 +843,8 @@ func TestSnapshotGuardFailureRefuses(t *testing.T) {
 	}
 }
 
-// TestSnapshotGuardWithoutGuardConfigured: a store built without a guard
-// cannot verify ids, so restore and delete refuse rather than skip the
-// check.
+// TestSnapshotGuardWithoutGuardConfigured: a store without a guard cannot
+// check ids. Thus restore and delete refuse, and do not skip the check.
 func TestSnapshotGuardWithoutGuardConfigured(t *testing.T) {
 	s := New(Config{
 		Log:      slog.New(slog.NewTextHandler(io.Discard, nil)),
@@ -884,9 +883,10 @@ func mustStep(t *testing.T, j Job, name, wantState, wantDetailPart string) {
 	}
 }
 
-// TestRestoreStagedSteps: the stepper's core promise — stop, then
-// libvirt's own confirmation that the guest is off, then the rollback,
-// then the start. The verify step must go done before the rollback runs.
+// TestRestoreStagedSteps: the main promise of the steps. First the stop,
+// then libvirt's own confirmation that the guest is off, then the
+// rollback, then the start. The `verify` step must be done before the
+// rollback runs.
 func TestRestoreStagedSteps(t *testing.T) {
 	doms := &fakeDomains{getInfo: []uint8{runningState, shutoffState}}
 	mw := &fakeMiddleware{}
@@ -898,7 +898,7 @@ func TestRestoreStagedSteps(t *testing.T) {
 	if err != nil {
 		t.Fatalf("submit restore: %v", err)
 	}
-	// The checklist exists the moment the job is queued.
+	// The step list exists when the store queues the job.
 	mustStep(t, *submitted, StepStop, StepPending, "")
 	mustStep(t, *submitted, StepStart, StepPending, "")
 
@@ -907,15 +907,15 @@ func TestRestoreStagedSteps(t *testing.T) {
 	mustStep(t, done, StepVerify, StepDone, "libvirt confirms the guest is off")
 	mustStep(t, done, StepRollback, StepDone, "rolled back")
 	mustStep(t, done, StepStart, StepDone, "guest started")
-	// The rollback must run after the guest was confirmed off.
+	// The rollback must run after libvirt confirms that the guest is off.
 	if !strings.Contains(mw.rollbacks[0], "recursive=true") {
 		t.Errorf("rollbacks = %v", mw.rollbacks)
 	}
 }
 
-// TestRestoreStagedAlreadyStopped: a guest that is off at execution time
-// skips the stop phase and confirms off instantly — visible as
-// skipped + done, not hidden.
+// TestRestoreStagedAlreadyStopped: a guest that is off when the job runs
+// skips the stop phase, and confirms off at once. The pills show
+// "skipped" and "done"; they do not hide the phases.
 func TestRestoreStagedAlreadyStopped(t *testing.T) {
 	doms := &fakeDomains{getInfo: []uint8{shutoffState}}
 	s := newRestoreStore(doms, &fakeMiddleware{}, "stopped")
@@ -935,9 +935,9 @@ func TestRestoreStagedAlreadyStopped(t *testing.T) {
 	}
 }
 
-// TestRestoreStagedGuestRefusesToStop: the verify phase runs out and the
-// job ends as timeout — the verify step carries the force-off hint, and
-// the rollback must never have run.
+// TestRestoreStagedGuestRefusesToStop: the `verify` phase runs out of time,
+// and the job ends as a timeout. The `verify` step shows the force-off hint,
+// and the rollback must not run.
 func TestRestoreStagedGuestRefusesToStop(t *testing.T) {
 	doms := &fakeDomains{
 		agentErr: errors.New("guest agent command timed out: Guest agent disappeared while executing command"),
@@ -965,8 +965,8 @@ func TestRestoreStagedGuestRefusesToStop(t *testing.T) {
 }
 
 // TestRestoreStagedRetriesShutdown: the guest ignores the first shutdown
-// request — the wait loop re-sends it, and the stop step's detail says so.
-// The visible answer to the Alpine guest that needs two commands.
+// request. The wait loop sends it again, and the detail of the stop step
+// says so. This is for the Alpine guest that needs two commands.
 func TestRestoreStagedRetriesShutdown(t *testing.T) {
 	doms := &fakeDomains{
 		agentErr: errors.New("guest agent command timed out: Guest agent disappeared while executing command"),
@@ -997,7 +997,7 @@ func TestRestoreStagedRetriesShutdown(t *testing.T) {
 }
 
 // TestRestoreDirectSingleStep: a direct restore has no shutdown to wait
-// for — one rollback pill, and it goes done.
+// for. It has one rollback pill, which goes to done.
 func TestRestoreDirectSingleStep(t *testing.T) {
 	s := newRestoreStore(&fakeDomains{}, &fakeMiddleware{}, "running")
 
@@ -1014,9 +1014,9 @@ func TestRestoreDirectSingleStep(t *testing.T) {
 	mustStep(t, done, StepRollback, StepDone, "")
 }
 
-// TestStagedRestoreBoundCoversTheWait: the outer job bound must outlive
-// the wait-for-stopped phase, or the job is marked timeout while its
-// steps keep advancing — the regression the stepper work exposed.
+// TestStagedRestoreBoundCoversTheWait: the outer job limit must be longer
+// than the wait for the stop. If not, the store marks the job as a timeout
+// while its steps continue. The work on the steps found this bug.
 func TestStagedRestoreBoundCoversTheWait(t *testing.T) {
 	doms := &fakeDomains{getInfo: []uint8{runningState, shutoffState}}
 	s := newRestoreStore(doms, &fakeMiddleware{}, "running")
@@ -1036,9 +1036,9 @@ func TestStagedRestoreBoundCoversTheWait(t *testing.T) {
 	}
 }
 
-// TestCloneDeepCopiesSteps: mutating a returned job's steps must not
-// touch the registry's copy — the runner updates steps in place, and a
-// shared backing array would let those writes leak into clones mid-read.
+// TestCloneDeepCopiesSteps: a change to the steps of a returned job must
+// not change the copy in the registry. The runner updates the steps in
+// place. A shared array would send those writes into a clone during a read.
 func TestCloneDeepCopiesSteps(t *testing.T) {
 	s := newRestoreStore(&fakeDomains{getInfo: []uint8{shutoffState}}, &fakeMiddleware{}, "stopped")
 	job, err := s.SubmitRestore(context.Background(), "14_alpine_test", RestoreOpts{
@@ -1082,8 +1082,8 @@ func TestSnapshotStepsFrozen(t *testing.T) {
 	mustStep(t, got, StepResume, StepDone, "thawed")
 }
 
-// TestSnapshotStepsSuspendFallback: the agent has no fsfreeze — the
-// prepare step says so, and the pause/un-pause pair still lands.
+// TestSnapshotStepsSuspendFallback: the agent has no fsfreeze. The
+// prepare step says so, and the pause and the resume still occur.
 func TestSnapshotStepsSuspendFallback(t *testing.T) {
 	s := New(Config{
 		Log:      slog.New(slog.NewTextHandler(io.Discard, nil)),
@@ -1101,8 +1101,8 @@ func TestSnapshotStepsSuspendFallback(t *testing.T) {
 }
 
 // TestSnapshotStepsPartialFailureKeepsThawing: a create fails after the
-// freeze — the snapshot step goes failed, but the resume step still
-// lands done. A frozen guest is a hung guest, whatever the job's verdict.
+// freeze. The snapshot step fails, but the resume step still goes to
+// done. A frozen guest is a hung guest, with any result of the job.
 func TestSnapshotStepsPartialFailureKeepsThawing(t *testing.T) {
 	doms := &fakeDomains{agentReply: `{"return":1}`}
 	mw := &fakeMiddleware{failFrom: 1, err: errors.New("dataset busy")}
@@ -1135,9 +1135,9 @@ func TestSnapshotStepsAlreadyHeld(t *testing.T) {
 	mustStep(t, got, StepResume, StepSkipped, "nothing to resume")
 }
 
-// TestRebootSteps: the reboot's pills mirror the restore's stop/verify
-// and add the start — the same visible confirmation the stepper gives
-// restore.
+// TestRebootSteps: the reboot pills copy the `stop` and `verify` pills of the
+// restore, and add the start. Thus the reboot shows the same confirmation
+// as the restore.
 func TestRebootSteps(t *testing.T) {
 	fds := &fakeDomains{
 		agentErr: errors.New("guest agent command timed out: Guest agent disappeared while executing command"),
@@ -1174,9 +1174,9 @@ func TestRebootRetriesShutdown(t *testing.T) {
 	mustStep(t, done, StepStop, StepDone, "re-sent")
 }
 
-// TestScheduledSnapshotUsesTaskNameAndZvols: a scheduled run freezes
-// and thaws like a manual one, uses the task's snapshot name, and only
-// touches the task's zvols that belong to the VM.
+// TestScheduledSnapshotUsesTaskNameAndZvols: a scheduled run freezes and
+// thaws like a manual one. It uses the snapshot name of the task. It
+// touches only the zvols of the task that belong to the VM.
 func TestScheduledSnapshotUsesTaskNameAndZvols(t *testing.T) {
 	doms := &fakeDomains{agentReply: `{"return":1}`}
 	mw := &fakeMiddleware{}

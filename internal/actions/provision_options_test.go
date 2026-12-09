@@ -72,10 +72,10 @@ func TestSubmitCreateVMAcceptsGoodOptions(t *testing.T) {
 	}
 }
 
-// TestCreateOptionDefaults pins the defaults the form leaves empty: the
-// nic is virtio and the console listens on every interface. The
-// console default matters most — the middleware's own default of
-// 127.0.0.1 would hide the console from the LAN.
+// TestCreateOptionDefaults checks the defaults of the fields that the
+// form leaves empty. The NIC is virtio, and the console listens on every
+// interface. The console default is the most important. The middleware
+// default of 127.0.0.1 would hide the console from the LAN.
 func TestCreateOptionDefaults(t *testing.T) {
 	opts := fullCreateOpts()
 	if err := normalizeCreate(&opts); err != nil {

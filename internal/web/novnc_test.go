@@ -13,9 +13,9 @@ import (
 	"pademelon/internal/model"
 )
 
-// TestVendoredNovncIsComplete pins the vendor copy: rfb.js and the pako
-// inflate library must both ship, or the console tab loads a client that
-// cannot connect to anything.
+// TestVendoredNovncIsComplete checks the vendor copy. rfb.js and the pako
+// inflate library must both be there. If not, the console tab loads a
+// client that cannot connect.
 func TestVendoredNovncIsComplete(t *testing.T) {
 	for _, want := range []string{
 		"core/rfb.js", "vendor/pako/lib/zlib/inflate.js",
@@ -27,7 +27,7 @@ func TestVendoredNovncIsComplete(t *testing.T) {
 	}
 }
 
-// TestConsolePagePins keeps the console tab's wiring tied to the routes
+// TestConsolePagePins keeps the console tab connected to the routes
 // that exist: the noVNC import, the display fetch, and the websocket
 // composition.
 func TestConsolePagePins(t *testing.T) {
@@ -66,13 +66,13 @@ func TestConsoleAndNovncRoutes(t *testing.T) {
 	}
 }
 
-// TestVendoredNovncMatchesProvenance recomputes the vendored tree's
-// hash and compares it with the one PROVENANCE records. The tree is
-// upstream code kept verbatim — an edited or lost file must fail
-// the build, or "verbatim" would be a hope, not a property. The
-// recipe matches scripts/update-novnc.sh exactly: every file but
-// PROVENANCE, sorted by path, one sha256sum line per file, the
-// whole list hashed again.
+// TestVendoredNovncMatchesProvenance calculates the hash of the vendored
+// tree again, and compares it with the hash in PROVENANCE. The tree is
+// upstream code with no changes. An edited or lost file must fail the
+// build; if not, "no changes" is only a hope. The method is the same as
+// in scripts/update-novnc.sh. Take every file except PROVENANCE, sorted
+// by path. Make one sha256sum line for each file. Then hash the whole
+// list again.
 func TestVendoredNovncMatchesProvenance(t *testing.T) {
 	provenance, err := fs.ReadFile(novncSub, "PROVENANCE")
 	if err != nil {

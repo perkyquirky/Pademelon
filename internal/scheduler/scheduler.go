@@ -1,10 +1,9 @@
 // Package scheduler runs the TrueNAS periodic snapshot tasks that need
-// a guest freeze. TrueNAS cannot freeze a guest before a snapshot, so
-// such a task is stored disabled in TrueNAS with a pademelon- naming
-// schema, and this scheduler runs it on the task's own schedule:
-// freeze, snapshot and thaw through the actions store, then prune the
-// task's old snapshots by its lifetime. TrueNAS stays the only place
-// where the task is stored.
+// a guest freeze. TrueNAS cannot freeze a guest before a snapshot. Thus
+// TrueNAS keeps such a task disabled, with a pademelon- naming schema.
+// This scheduler runs it on the schedule of the task. It freezes,
+// snapshots and thaws through the actions store. Then it prunes the old
+// snapshots of the task by its lifetime. Only TrueNAS stores the task.
 package scheduler
 
 import (
@@ -115,8 +114,8 @@ func (s *Scheduler) record(ids []int, run schedule.Run) {
 	}
 }
 
-// Run ticks once a minute until ctx ends. Runs missed while Pademelon
-// was down are not replayed.
+// Run ticks one time each minute until ctx ends. It does not repeat the
+// runs that it missed while Pademelon was down.
 func (s *Scheduler) Run(ctx context.Context) {
 	for {
 		now := s.cfg.Now()
@@ -337,9 +336,9 @@ func cutoff(now time.Time, value int, unit string) (time.Time, error) {
 	return time.Time{}, fmt.Errorf("unknown lifetime unit %q", unit)
 }
 
-// prune deletes the task's snapshots that are older than its lifetime.
-// Only names that the task's naming schema made are candidates; any
-// other snapshot on the dataset is never touched.
+// prune deletes the snapshots of the task that are older than its
+// lifetime. It looks only at the names that the naming schema of the
+// task made. It never touches other snapshots on the dataset.
 func (s *Scheduler) prune(ctx context.Context, t truenas.SnapshotTask, now time.Time) (int, error) {
 	if t.LifetimeValue < 1 {
 		return 0, nil

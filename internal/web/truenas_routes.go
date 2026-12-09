@@ -15,10 +15,10 @@ import (
 	"pademelon/internal/truenas"
 )
 
-// handleTruenasStatus answers "is the middleware integration on, and is
-// its connection up?". It exists even when the integration is off — the
-// page needs "off" and "down" to look different, and capabilities alone
-// cannot say which one is currently true.
+// handleTruenasStatus tells if the middleware integration is on, and if
+// its connection is up. The route exists also when the integration is
+// off. The page must show "off" and "down" differently, and the
+// capabilities route cannot tell which one is true now.
 func (s *Server) handleTruenasStatus(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
@@ -39,13 +39,14 @@ func (s *Server) handleTruenasStatus(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// handleVMSnapshots serves one VM's zvol snapshot list. This is the one
-// read route that can trigger work: the middleware list is too expensive
-// to gather on a timer (a dataset with years of auto-* snapshots), so a
-// force request starts an on-demand fetch in internal/snapshots and the
-// reply says "fetching" until it lands. A non-force request answers from
-// what is held. An unknown name gets a 404, same guard as the XML route:
-// only what the poller reported is served.
+// handleVMSnapshots serves the zvol snapshot list of one VM. This is the
+// one read route that can start work. The middleware list is too slow to
+// collect on a timer, for example for a dataset with years of auto-
+// snapshots. Thus a force request starts a fetch in internal/snapshots,
+// and the reply says "fetching" until the fetch is done. A request
+// without force answers from the list in memory. An unknown name gets a
+// 404, as on the XML route: the route serves only what the poller
+// reported.
 func (s *Server) handleVMSnapshots(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
 	known := false
@@ -100,8 +101,9 @@ func truenasView(st truenas.Status) map[string]any {
 }
 
 // handleRefreshSnapshots queues a middleware fetch for every VM, one at a
-// time. Like POST /api/refresh it is fire-and-forget: the reply counts
-// what was queued, and open panels pick the results up on their ticks.
+// time. Like POST /api/refresh, it does not wait. The reply gives the
+// number of queued fetches, and open panels get the results at their
+// ticks.
 func (s *Server) handleRefreshSnapshots(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
@@ -112,13 +114,13 @@ func (s *Server) handleRefreshSnapshots(w http.ResponseWriter, r *http.Request) 
 	fmt.Fprintf(w, "requested %d\n", s.snaps.RefreshAll())
 }
 
-// handleWizard gathers the create dialog's three pick lists in one
-// round trip: the clone sources, the bridge choices, and the ISO
-// files in the settings' image location (the ?image= parameter —
-// empty or absent means no location chosen yet, and the ISO list is
-// simply empty rather than an error). Three middleware reads, each
-// bounded by the middleware timeout; a middleware failure answers
-// 502 with its reason rather than a half-empty dialog.
+// handleWizard collects the three lists of the create dialog in one
+// request. They are the clone sources, the bridge choices, and the ISO
+// files in the image location of the settings. The ?image= parameter
+// gives the location. If it is empty or missing, the ISO list is empty,
+// and that is not an error. The route makes three middleware reads, and
+// the middleware timeout limits each one. A middleware failure gives 502
+// with its reason, not a dialog with missing lists.
 func (s *Server) handleWizard(w http.ResponseWriter, r *http.Request) {
 	if s.wizard == nil {
 		http.Error(w, "middleware integration is off", http.StatusServiceUnavailable)
@@ -156,13 +158,13 @@ func (s *Server) handleWizard(w http.ResponseWriter, r *http.Request) {
 	s.writeJSON(w, map[string]any{"vms": vms, "bridges": bridges, "isos": isos})
 }
 
-// handleVMConfig gathers the edit dialog's whole opening view: the
-// VM's editable config, its device rows, and the wizard's bridge
-// and ISO lists (a device edit needs them). The middleware VM id
-// comes from the poller's cache — the domain name's TrueNAS
-// prefix — never from the request. A VM whose name carries no
-// middleware id is answered honestly: it was not created by
-// TrueNAS and has nothing to edit here.
+// handleVMConfig collects all that the edit dialog shows when it opens.
+// That is the configuration of the VM and its device rows. It is also
+// the bridge and ISO lists of the wizard, which a device edit needs. The
+// middleware VM id comes from the poller's cache, from the TrueNAS
+// prefix of the domain name. It never comes from the request. A VM name
+// without a middleware id gets a clear answer: TrueNAS did not make that
+// VM, and there is nothing to edit here.
 func (s *Server) handleVMConfig(w http.ResponseWriter, r *http.Request) {
 	if s.vmcfg == nil || s.wizard == nil {
 		http.Error(w, "middleware integration is off", http.StatusServiceUnavailable)
@@ -217,7 +219,7 @@ func (s *Server) handleVMConfig(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	// Spelled out rather than marshalled from VMInstance: its tags
-	// speak the middleware's snake_case, and the page should not have
+	// use the snake_case of the middleware, and the page should not have
 	// to.
 	s.writeJSON(w, map[string]any{
 		"vm": map[string]any{
@@ -257,13 +259,12 @@ func (s *Server) handleVMConfig(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// handleDatasets serves the settings dialog's two location pickers. It
-// is the one read route that waits on the middleware for its answer —
-// pool.dataset.query is a single cheap call, nothing like the
-// per-dataset snapshot sweeps, so no fetch queue stands between it and
-// the reply. A failure answers with the middleware's own refusal text:
-// the client surfaces it verbatim, and rewording it would only hide the
-// privilege or version problem it names.
+// handleDatasets serves the two location lists of the settings dialog.
+// It is the one read route that waits for the middleware. The route
+// makes one quick pool.dataset.query call, not a slow query for each
+// dataset. Thus there is no fetch queue. A failure gives the
+// middleware's own refusal text, unchanged. Other words would hide the
+// privilege or version problem that the text names.
 func (s *Server) handleDatasets(w http.ResponseWriter, r *http.Request) {
 	if s.datasets == nil {
 		http.Error(w, "middleware integration is off", http.StatusServiceUnavailable)

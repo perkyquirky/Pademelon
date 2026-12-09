@@ -134,7 +134,7 @@ Open `http://<your-nas-ip>:8088` and go down the list:
 |---|---|
 | VM list | Every VM appears, including stopped ones. A stopped VM stays listed. |
 | Agent details | VMs from Step 1 show IP addresses and OS version. Others say "agent not installed". |
-| CPU column | Says "measuring…" for the first ~30 seconds, then shows usage. |
+| CPU column | Says "measuring" for the first ~30 seconds, then shows usage. |
 | Snapshot section | Present only if you did Step 2 and 4. Open a VM panel to see the list. |
 | Action buttons | Present only with `PADAMELON_ALLOW_ACTIONS=true` and a token. |
 | Logs | Roughly two lines a minute at the `info` level. |

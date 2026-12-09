@@ -14,7 +14,7 @@ import (
 	"pademelon/internal/truenas"
 )
 
-// TasksSource is the middleware read surface for the tasks dialog.
+// TasksSource is the set of middleware reads for the tasks dialog.
 type TasksSource interface {
 	SnapshotTasks(ctx context.Context) ([]truenas.SnapshotTask, error)
 	ReplicationTasks(ctx context.Context) ([]truenas.ReplicationTask, error)

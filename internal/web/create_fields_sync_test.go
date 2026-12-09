@@ -56,10 +56,10 @@ func contains(list []string, want string) bool {
 	return false
 }
 
-// TestPageCreateFieldsMatchServer pins the create form to the Go option
-// structs. A field the server accepts but the page never sends is a
-// feature that silently does nothing. A page key the server does not
-// know is dropped without a word. Both fail here.
+// TestPageCreateFieldsMatchServer checks the create form against the Go
+// option structs. A field that the server accepts but that the page never
+// sends is a feature that silently does nothing. The server silently
+// drops a page key that it does not know. This test finds both.
 func TestPageCreateFieldsMatchServer(t *testing.T) {
 	cases := []struct {
 		table string
@@ -108,7 +108,7 @@ func TestPageDisplayResolutionsMatchServer(t *testing.T) {
 	}
 }
 
-// TestPageEditFieldsMatchServer pins the edit form's save body to
+// TestPageEditFieldsMatchServer checks the save body of the edit form to
 // UpdateVMOpts, as TestPageCreateFieldsMatchServer does for create.
 func TestPageEditFieldsMatchServer(t *testing.T) {
 	block := regexp.MustCompile(`(?s)if \(e\.target\.id === "edit-save"\) \{.*?const opts = \{(.*?)\n    \};`).FindSubmatch(indexHTML)

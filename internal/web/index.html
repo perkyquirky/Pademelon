@@ -53,8 +53,8 @@
   --fill-warn: #d97706;
   --fill-bad: #dc2626;
 }
-/* indigo night — bento's dark half, split into its own theme: the BentoPDF
-   look, near-black neutral with indigo. */
+/* indigo night: the dark half of bento, as its own theme. It has the
+   BentoPDF look, a near-black neutral with indigo. */
 :root[data-theme=indigo-night] {
   --bg: #222222;
   --card: #2a2a2a;
@@ -106,8 +106,8 @@
   --fill-warn: #d97706;
   --fill-bad: #dc2626;
 }
-/* violet dusk — melon's dark half, split into its own theme: dusk navy
-   with a light violet accent. */
+/* violet dusk: the dark half of melon, as its own theme. It has a dusk
+   navy with a light violet accent. */
 :root[data-theme=violet-dusk] {
   --bg: #18161f;
   --card: #201d2b;
@@ -212,8 +212,8 @@
   --fill-bad: #ff5555;
 }
 
-/* lotus garden — botanical pastels: mint-tinted surfaces, coral accent,
-   blush stopped states, cocoa ink. */
+/* lotus garden: botanical pastels. Mint surfaces, a coral accent, blush
+   stopped states and cocoa ink. */
 :root[data-theme=lotus-garden] {
   --bg: #f4faf5;
   --card: #ffffff;
@@ -240,7 +240,7 @@
   --fill-bad: #d9482b;
 }
 
-/* ink wash — paper cream, silver hairlines, charcoal ink, one slate accent. */
+/* ink wash: paper cream, silver lines, charcoal ink and one slate accent. */
 :root[data-theme=ink-wash] {
   --bg: #ffffe3;
   --card: #ffffff;
@@ -267,7 +267,7 @@
   --fill-bad: #a85656;
 }
 
-/* cotton candy skies — lavender accent, aqua stopped states, plum ink. */
+/* cotton candy skies: a lavender accent, aqua stopped states and plum ink. */
 :root[data-theme=cotton-candy-skies] {
   --bg: #fbf7fc;
   --card: #ffffff;
@@ -294,8 +294,8 @@
   --fill-bad: #dc6aa0;
 }
 
-/* sharp edge — white on white with silver hairlines, coral-red accent,
-   mint running states, grey meters. */
+/* sharp edge: white on white with silver lines, a coral-red accent, mint
+   running states and grey meters. */
 :root[data-theme=sharp-edge] {
   --bg: #ffffff;
   --card: #ffffff;
@@ -322,8 +322,8 @@
   --fill-bad: #ff4d4d;
 }
 
-/* tropical punch — warm paper, teal accent, orange meters, pink insets,
-   yellow warnings. */
+/* tropical punch: warm paper, a teal accent, orange meters, pink insets
+   and yellow warnings. */
 :root[data-theme=tropical-punch] {
   --bg: #fff8f0;
   --card: #ffffff;
@@ -350,7 +350,7 @@
   --fill-bad: #d9482b;
 }
 
-/* cinder rose — dark plum: rose accent, pale rose text, blush meters. */
+/* cinder rose: dark plum, a rose accent, pale rose text and blush meters. */
 :root[data-theme=cinder-rose] {
   --bg: #120b0e;
   --card: #2a141e;
@@ -377,7 +377,7 @@
   --fill-bad: #f0566e;
 }
 
-/* deep forest night — near-black green: forest accent, pale mint text. */
+/* deep forest night: near-black green, a forest accent and pale mint text. */
 :root[data-theme=deep-forest-night] {
   --bg: #060b07;
   --card: #132016;
@@ -404,9 +404,9 @@
   --fill-bad: #e05c5c;
 }
 
-/* shadowed copper — dark ember: copper accent (deepened one step so white
-   button text passes AA; the palette copper still drives the meters),
-   pale copper text. */
+/* shadowed copper: dark ember, a copper accent and pale copper text. The
+   accent is one step darker, so that white button text passes AA. The
+   meters use the copper of the palette. */
 :root[data-theme=shadowed-copper] {
   --bg: #0d0b0a;
   --card: #241a16;
@@ -580,9 +580,9 @@ select:disabled { opacity: 0.55; cursor: not-allowed; }
 }
 .vms-count { letter-spacing: 0; font-variant-numeric: tabular-nums; }
 
-/* The box list is a one-column bento grid: hairline separators on a
-   line-coloured background, the boxes themselves flat surfaces, flush
-   with the panel edges — no outer chrome, square corners. */
+/* The box list is a grid with one column. Thin separators show the line
+   colour behind the boxes. The boxes are flat and touch the panel edges.
+   There is no outer frame, and the corners are square. */
 .vmgrid {
   flex: 1;
   /* Flex items refuse to shrink below their content by default; without
@@ -821,17 +821,18 @@ select:disabled { opacity: 0.55; cursor: not-allowed; }
 .task-runner.off { color: var(--muted); }
 dialog#tasks-dialog { max-width: 720px; max-height: calc(100vh - 60px); overflow-y: auto; }
 dialog#move-dialog { max-width: 570px; }
-/* The delete dialog: one row per field, label on the left. */
-dialog#delete-dialog { max-width: 540px; }
-#delete-dialog .del-row { display: flex; align-items: center; gap: 10px; margin: 10px 0; font-size: 12px; }
-#delete-dialog .del-row > span:first-child { flex: 0 0 200px; color: var(--muted); font-weight: 650; }
-#delete-dialog .del-row select, #delete-dialog .del-row input[type="text"] { flex: 1; min-width: 0; }
-#delete-dialog .del-check { display: flex; align-items: center; gap: 8px; margin: 10px 0; font-size: 12px; }
-#delete-disks { margin: 0 0 0 210px; overflow-wrap: anywhere; }
+/* The delete and clone dialogs: one row per field, the label on the
+   left, the field fills the rest. */
+dialog#delete-dialog, dialog#clone-dialog { max-width: 540px; }
+.form-row { display: flex; align-items: center; gap: 10px; margin: 10px 0; font-size: 12px; }
+.form-row > span:first-child { flex: 0 0 200px; color: var(--muted); font-weight: 650; }
+.form-row select, .form-row input[type="text"] { flex: 1; min-width: 0; }
+.form-check { display: flex; align-items: center; gap: 8px; margin: 10px 0; font-size: 12px; }
+p.auth-hint.form-note { margin: 0 0 0 210px; overflow-wrap: anywhere; }
 @media (max-width: 560px) {
-  #delete-dialog .del-row { flex-wrap: wrap; gap: 4px; }
-  #delete-dialog .del-row > span:first-child { flex-basis: 100%; }
-  #delete-disks { margin-left: 0; }
+  .form-row { flex-wrap: wrap; gap: 4px; }
+  .form-row > span:first-child { flex-basis: 100%; }
+  p.auth-hint.form-note { margin-left: 0; }
 }
 /* The job dialog: the item on the left, its status on the right. */
 dialog#job-dialog { max-width: 520px; }
@@ -907,8 +908,10 @@ dialog#create-dialog { max-width: 560px; height: 80vh; max-height: 80vh; overflo
 dialog#create-dialog[open] { display: flex; flex-direction: column; }
 dialog#create-dialog > * { flex: none; }
 dialog#create-dialog > #create-fresh-fields { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; margin-top: 8px; padding-right: 6px; }
-/* The name row lines up with the fields under it, left of the scroll bar. */
-dialog#create-dialog > label.ctl { margin-right: 22px; }
+/* The name row keeps the same space for the scroll bar and the same
+   padding as the sections below it. Thus its columns align with theirs
+   in every browser. */
+dialog#create-dialog > #create-head { overflow-y: hidden; scrollbar-gutter: stable; padding-right: 6px; }
 /* The edit dialog is 50% wider than the default 380px dialog. */
 dialog#edit-dialog { max-width: 570px; height: 80vh; max-height: 80vh; overflow: hidden; }
 /* Like the create dialog: one height, 4/5 of the window. The title and
@@ -1000,8 +1003,8 @@ dialog#edit-dialog > #edit-body { flex: 1 1 auto; min-height: 0; overflow-y: aut
   font-size: 12.5px;
   color: var(--text);
 }
-/* The VNC dialog's connect link is the page's only anchor — style it
-   from the palette, not the browser default. */
+/* The connect link of the VNC dialog is the only link on the page. Give
+   it the colours of the palette, not the browser default. */
 #vnc-dialog a {
   color: var(--accent);
   font-weight: 650;
@@ -1143,13 +1146,13 @@ dialog#edit-dialog > #edit-body { flex: 1 1 auto; min-height: 0; overflow-y: aut
     <span class="logo-pdm" id="logo-pdm" aria-hidden="true"></span>
     <h1>pademelon</h1>
   </div>
-  <span class="status" id="status">loading…</span>
+  <span class="status" id="status">loading</span>
   <div class="controls" role="group" aria-label="Controls">
-    <button id="btn-create" hidden title="build a new VM with the wizard">create…</button>
-    <button id="btn-clone" hidden title="copy an existing VM, its devices and its disks">clone…</button>
-    <button id="btn-delete" hidden title="delete a stopped VM, and its disks if you choose">delete…</button>
-    <button id="btn-tasks" hidden title="scheduled snapshot tasks and replication tasks for every VM">tasks…</button>
-    <button id="btn-shutdown-all" hidden title="ask every running VM with an agent to shut down, a second apart">shut down all…</button>
+    <button id="btn-create" hidden title="build a new VM with the wizard">create</button>
+    <button id="btn-clone" hidden title="copy an existing VM, its devices and its disks">clone</button>
+    <button id="btn-delete" hidden title="delete a stopped VM, and its disks if you choose">delete</button>
+    <button id="btn-tasks" hidden title="scheduled snapshot tasks and replication tasks for every VM">tasks</button>
+    <button id="btn-shutdown-all" hidden title="ask every running VM with an agent to shut down, a second apart">shut down all</button>
     <button id="btn-refresh" title="ask for a fresh poll right now">refresh</button>
     <button id="btn-settings" title="theme, image location, zvol location">settings</button>
     <button id="btn-auth" hidden title="log in to unlock private routes">log in</button>
@@ -1215,7 +1218,7 @@ dialog#edit-dialog > #edit-body { flex: 1 1 auto; min-height: 0; overflow-y: aut
   </label>
   <label class="ctl">image location
     <select id="image-location-select" aria-label="ISO dataset location">
-      <option value="">loading…</option>
+      <option value="">loading</option>
     </select>
   </label>
   <p class="auth-hint">uploaded ISOs land in this dataset, and the create wizard lists what is in it.</p>
@@ -1223,13 +1226,13 @@ dialog#edit-dialog > #edit-body { flex: 1 1 auto; min-height: 0; overflow-y: aut
     <input type="file" id="iso-file" accept=".iso" aria-label="ISO file to upload">
   </label>
   <div class="auth-row">
-    <button type="button" id="iso-upload" disabled title="streams the file into the image location">upload…</button>
+    <button type="button" id="iso-upload" disabled title="streams the file into the image location">upload</button>
     <progress id="iso-progress" hidden max="100" value="0"></progress>
     <span class="auth-hint" id="iso-progress-note" hidden></span>
   </div>
   <label class="ctl">zvol location
     <select id="zvol-location-select" aria-label="zvol parent dataset">
-      <option value="">loading…</option>
+      <option value="">loading</option>
     </select>
   </label>
   <p class="auth-hint">new VM disks are created under this dataset.</p>
@@ -1242,7 +1245,7 @@ dialog#edit-dialog > #edit-body { flex: 1 1 auto; min-height: 0; overflow-y: aut
 <dialog id="vnc-dialog">
   <h2 class="card-title">console — <span id="vnc-vm"></span></h2>
   <p class="auth-hint">the port listens while the VM runs.</p>
-  <div id="vnc-body"><p class="auth-hint">loading…</p></div>
+  <div id="vnc-body"><p class="auth-hint">loading</p></div>
   <div class="auth-row">
     <span class="auth-msg" id="vnc-msg" role="alert"></span>
     <button type="button" id="vnc-close">close</button>
@@ -1252,10 +1255,10 @@ dialog#edit-dialog > #edit-body { flex: 1 1 auto; min-height: 0; overflow-y: aut
 <dialog id="tasks-dialog">
   <h2 class="card-title">scheduled tasks</h2>
   <p class="auth-hint">the periodic snapshot tasks and replication tasks in TrueNAS. a <b>pademelon</b> task freezes the guest for each snapshot; TrueNAS shows it as disabled, because Pademelon runs it.</p>
-  <div id="tasks-body"><p class="auth-hint">loading…</p></div>
+  <div id="tasks-body"><p class="auth-hint">loading</p></div>
   <div class="auth-row">
     <span class="auth-msg" id="tasks-msg" role="alert"></span>
-    <button type="button" id="tasks-add" title="make a new periodic snapshot task">add task…</button>
+    <button type="button" id="tasks-add" title="make a new periodic snapshot task">add task</button>
     <button type="button" id="tasks-close">close</button>
   </div>
 </dialog>
@@ -1327,7 +1330,7 @@ dialog#edit-dialog > #edit-body { flex: 1 1 auto; min-height: 0; overflow-y: aut
       <option value="MONTH">months</option><option value="YEAR">years</option>
     </select>
   </label>
-  <label class="ctl" title="the snapshot name pattern; empty uses the default (pademelon-auto-… with freeze, auto-… without)">naming schema
+  <label class="ctl" title="the snapshot name pattern; empty uses the default: pademelon-auto-%Y-%m-%d_%H-%M with freeze, auto-%Y-%m-%d_%H-%M without">naming schema
     <input type="text" id="tf-schema" placeholder="the default" spellcheck="false">
   </label>
   <div class="auth-row">
@@ -1350,7 +1353,7 @@ dialog#edit-dialog > #edit-body { flex: 1 1 auto; min-height: 0; overflow-y: aut
   <p class="auth-hint" id="mv-plan"></p>
   <div class="auth-row">
     <span class="auth-msg" id="mv-msg" role="alert"></span>
-    <button type="button" id="mv-destroy" class="btn-danger" hidden title="destroy the old zvol and its snapshots; do this after the VM boots from the new disk">destroy old zvol…</button>
+    <button type="button" id="mv-destroy" class="btn-danger" hidden title="destroy the old zvol and its snapshots; do this after the VM boots from the new disk">destroy old zvol</button>
     <button type="button" id="mv-close">close</button>
     <button type="button" id="mv-go">move</button>
   </div>
@@ -1359,14 +1362,14 @@ dialog#edit-dialog > #edit-body { flex: 1 1 auto; min-height: 0; overflow-y: aut
 <dialog id="delete-dialog">
   <h2 class="card-title">delete a virtual machine</h2>
   <p class="auth-hint">removes the VM from TrueNAS. You cannot undo this. The list shows stopped VMs only: shut a VM down before you delete it.</p>
-  <label class="del-row" title="only stopped VMs can be deleted"><span>VM</span>
+  <label class="form-row" title="only stopped VMs can be deleted"><span>VM</span>
     <select id="delete-vm" aria-label="VM to delete"></select>
   </label>
-  <p class="auth-hint" id="delete-disks"></p>
-  <label class="del-check" title="also destroy the VM's disk zvols and all their snapshots; without this, the zvols stay on the pool">
+  <p class="auth-hint form-note" id="delete-disks"></p>
+  <label class="form-check" title="also destroy the VM's disk zvols and all their snapshots; without this, the zvols stay on the pool">
     <input type="checkbox" id="delete-zvols"> <span>also destroy the disks and their snapshots</span>
   </label>
-  <label class="del-row"><span>type the VM name to confirm</span>
+  <label class="form-row"><span>type the VM name to confirm</span>
     <input type="text" id="delete-confirm" spellcheck="false" autocomplete="off">
   </label>
   <div class="auth-row">
@@ -1379,10 +1382,10 @@ dialog#edit-dialog > #edit-body { flex: 1 1 auto; min-height: 0; overflow-y: aut
 <dialog id="clone-dialog">
   <h2 class="card-title">clone a virtual machine</h2>
   <p class="auth-hint">copies the source VM's config, devices and disks under a new name.</p>
-  <label class="ctl">clone of
+  <label class="form-row" title="the VM to copy"><span>clone of</span>
     <select id="clone-source" aria-label="VM to clone"></select>
   </label>
-  <label class="ctl">new name
+  <label class="form-row" title="name of the new VM in TrueNAS"><span>new name</span>
     <input type="text" id="clone-name" placeholder="new_vm" spellcheck="false" autocomplete="off">
   </label>
   <div class="auth-row">
@@ -1395,9 +1398,11 @@ dialog#edit-dialog > #edit-body { flex: 1 1 auto; min-height: 0; overflow-y: aut
 <dialog id="create-dialog">
   <h2 class="card-title">create a virtual machine</h2>
   <p class="auth-hint">built through the TrueNAS middleware — the server's API key needs VM write privileges.</p>
-  <label class="ctl" title="name of the VM in TrueNAS; it also becomes the libvirt domain name">name
-    <input type="text" id="create-name" placeholder="new_vm" spellcheck="false" autocomplete="off">
-  </label>
+  <div id="create-head">
+    <label class="ctl" title="name of the VM in TrueNAS; it also becomes the libvirt domain name">name
+      <input type="text" id="create-name" placeholder="new_vm" spellcheck="false" autocomplete="off">
+    </label>
+  </div>
   <div id="create-fresh-fields">
     <label class="ctl" title="notes about the VM; optional">description
       <input type="text" id="create-description" placeholder="optional" spellcheck="false" autocomplete="off">
@@ -1637,7 +1642,7 @@ dialog#edit-dialog > #edit-body { flex: 1 1 auto; min-height: 0; overflow-y: aut
 <dialog id="edit-dialog">
   <h2 class="card-title">edit — <span id="edit-vm"></span></h2>
   <p class="auth-hint">the TrueNAS UI's edit and devices in one place. device changes to a running VM apply after a stop and start.</p>
-  <div id="edit-body"><p class="auth-hint">loading…</p></div>
+  <div id="edit-body"><p class="auth-hint">loading</p></div>
   <div class="auth-row">
     <span class="auth-msg" id="edit-msg" role="alert"></span>
     <button type="button" id="edit-close">close</button>
@@ -1647,7 +1652,7 @@ dialog#edit-dialog > #edit-body { flex: 1 1 auto; min-height: 0; overflow-y: aut
 <dialog id="xml-dialog">
   <h2 class="card-title">raw xml — <span id="xml-vm"></span></h2>
   <p class="auth-hint">the poller's cached copy of the domain definition — read-only.</p>
-  <pre class="xmlpre" id="xml-pre">loading…</pre>
+  <pre class="xmlpre" id="xml-pre">loading</pre>
   <div class="auth-row">
     <button type="button" id="xml-copy">copy</button>
     <span style="flex:1"></span>
@@ -1728,8 +1733,8 @@ function pdmSVG(px, pal) {
       if (P[c]) r += `<rect x="${x}" y="${y}" width="1.03" height="1.03" fill="${P[c]}"/>`;
     });
   });
-  // xmlns is optional inline but required when the same markup is loaded
-  // as a standalone image (the favicon) — one builder serves both.
+  // xmlns is optional inline, but necessary when the browser loads the same
+  // markup as an image (the favicon). One builder makes both.
   return `<svg xmlns="http://www.w3.org/2000/svg" class="pdm" width="${w * px}" height="${h * px}" viewBox="0 0 ${w} ${h}" shape-rendering="crispEdges" role="img" aria-label="Pademelon mascot">${r}</svg>`;
 }
 
@@ -1822,9 +1827,9 @@ function guestInner(vm) {
   if (vm.agentVersion) bits.push("agent " + esc(vm.agentVersion));
   if (vm.clockDriftKnown) {
     const d = vm.clockDriftSeconds, abs = Math.abs(d);
-    // Under a couple of seconds is clock noise between the two reads, not
-    // drift — showing it adds noise, not information. A big positive gap
-    // is the classic paused-or-restored VM waiting for NTP to catch up.
+    // Less than two seconds is clock noise between the two reads, not
+    // drift. To show it adds noise, not information. A large positive gap
+    // is typical of a paused or restored VM before NTP corrects it.
     if (abs < 2) {
       bits.push("clock in sync");
     } else {
@@ -1843,7 +1848,7 @@ function drivesInner(vm) {
     if (!vm.running) {
       lines = `<div class="note">rates show once the VM is running</div>`;
     } else if (!d.ratesKnown) {
-      lines = `<div class="note">measuring…</div>`;
+      lines = `<div class="note">measuring</div>`;
     } else {
       lines =
         `<div class="statline"><span>↓ read</span><span class="num">${fmtBytes(d.rdBytesPs)}/s</span></div>` +
@@ -1870,7 +1875,7 @@ function networkInner(vm) {
       const rates = n.ratesKnown
         ? `<div class="statline"><span>↓ receive</span><span class="num">${fmtBytes(n.rxBytesPs)}/s</span></div>` +
           `<div class="statline"><span>↑ send</span><span class="num">${fmtBytes(n.txBytesPs)}/s</span></div>`
-        : `<div class="note">measuring…</div>`;
+        : `<div class="note">measuring</div>`;
       return `<div class="dev">
         <div class="dev-name">${esc(name)}${sub ? ` <span class="sub">· ${sub}</span>` : ""}</div>
         ${rates}
@@ -1880,19 +1885,19 @@ function networkInner(vm) {
   return items;
 }
 
-// --- snapshots (zvol, via the TrueNAS middleware) ---------------------------
+// --- snapshots (zvol, through the TrueNAS middleware) -----------------------
 
-// The list is fetched on demand — /api/vms deliberately doesn't carry it
-// (a dataset with years of auto-* snapshots would bloat the main fetch),
-// and the server only asks the middleware when the panel opens, when the
-// refresh button is pressed, or when the auto-refresh timer is on. While
-// the server is fetching, the reply says fetching:true and the tick keeps
-// polling until the data lands.
+// The page fetches the list only when it needs it. /api/vms does not carry
+// it on purpose: a dataset with years of auto- snapshots would make the
+// main fetch too large. The server asks the middleware only when the panel
+// opens, when you click the refresh button, or when the auto-refresh timer
+// is on. During a fetch, the reply says fetching:true, and the tick polls
+// until the data comes.
 const snapStore = new Map(); // domain -> { fetchedAt, data }
 
 function snapshotsInner(domain, data) {
   if (!capsTruenas) return `<div class="note">middleware integration not configured</div>`;
-  if (!data) return `<div class="note">loading…</div>`;
+  if (!data) return `<div class="note">loading</div>`;
   const bits = [];
   const list = data.snapshots || [];
   if (data.error) {
@@ -1901,7 +1906,7 @@ function snapshotsInner(domain, data) {
     bits.push(`<div class="note">middleware offline — list may be stale</div>`);
   }
   if (!list.length) {
-    if (data.fetching) bits.push(`<div class="note">asking the middleware…</div>`);
+    if (data.fetching) bits.push(`<div class="note">asking the middleware</div>`);
     else if (!data.error && data.truenas && data.truenas.connected) bits.push(`<div class="note">no snapshots on this VM's disks</div>`);
     return bits.join("");
   }
@@ -1918,7 +1923,7 @@ function snapshotsInner(domain, data) {
     const size = s.used ? " · " + fmtBytes(s.used) : "";
     const rowActions = capsActions
       ? `<span class="snap-act">` +
-        `<button class="snap-btn" data-snaprestore="${esc(s.id)}" data-domain="${esc(domain)}" title="restore this snapshot (rewinds the disk)">restore…</button>` +
+        `<button class="snap-btn" data-snaprestore="${esc(s.id)}" data-domain="${esc(domain)}" title="restore this snapshot (rewinds the disk)">restore</button>` +
         `<button class="snap-btn danger" data-snapdelete="${esc(s.id)}" data-domain="${esc(domain)}" title="delete this snapshot permanently">delete</button>` +
         `</span>`
       : "";
@@ -1926,8 +1931,8 @@ function snapshotsInner(domain, data) {
       `<span class="snap-name">${esc(s.name || s.id)}</span>` +
       `<span class="sub">${age} ago${size}</span>${rowActions}</div>`);
   }
-  if (list.length > MAX) bits.push(`<div class="note">and ${list.length - MAX} more…</div>`);
-  if (data.fetching) bits.push(`<div class="note">refreshing…</div>`);
+  if (list.length > MAX) bits.push(`<div class="note">and ${list.length - MAX} more</div>`);
+  if (data.fetching) bits.push(`<div class="note">refreshing</div>`);
   return bits.join("");
 }
 
@@ -1954,10 +1959,9 @@ async function refreshSnapshots(domain, force) {
 
 // --- power actions ----------------------------------------------------------
 
-// The menu does not police states — the user is the orchestrator.
-// Invalid combinations get a clear refusal from the server (and the
-// toast says why), and force off is always available as the recovery
-// button.
+// The menu does not check states: the user is in control. The server
+// refuses a combination that is not valid, and the toast tells
+// why. Force off is always available to recover.
 let capsActions = false;
 let capsTruenas = false;
 // Tier 3 (a FULL_ADMIN key): edit, create, clone, VNC, tasks, moves.
@@ -1976,9 +1980,9 @@ function powerMenuHtml(vm) {
       ${item("start", "start")}
       ${item("pause", "pause")}
       ${item("resume", "resume")}
-      ${item("reboot", "restart…")}
-      ${item("shutdown", "shut down…")}
-      ${item("force-off", "force off…", true)}
+      ${item("reboot", "restart")}
+      ${item("shutdown", "shut down")}
+      ${item("force-off", "force off", true)}
     </div>
   </div>`;
 }
@@ -2006,7 +2010,7 @@ function firstAddress(vm) {
 function boxHtml(vm) {
   const cpu = vm.running
     ? (vm.cpuKnown ? meter(vm.cpuPercent, "cpu " + vm.cpuPercent.toFixed(1) + "%")
-                   : `<span class="dash">cpu measuring…</span>`)
+                   : `<span class="dash">cpu measuring</span>`)
     : `<span class="dash">cpu —</span>`;
   const mem = vm.running && vm.memKnown
     ? meter(vm.memUsedKiB / vm.memTotalKiB * 100,
@@ -2039,10 +2043,9 @@ function sig(vm) {
     vm.agent, vm.agentError || "", vm.cpuKnown, vm.memKnown,
     ips, vm.os || "", vm.kernel || "",
     (vm.filesystems || []).map(f => f.mountpoint),
-    // Structural bits for the detail panel: which devices exist and
-    // what the agent calls itself. Rates update in place, so they do
-    // not belong here — rebuilding the box on every poll would work
-    // against the meters.
+    // The structure of the detail panel: which devices exist and the
+    // name of the agent. Rates update in place, so they are not here.
+    // A new box at every poll would work against the meters.
     (vm.disks || []).map(d => d.dev),
     (vm.nics || []).map(n => n.device),
     vm.agentVersion || ""
@@ -2061,9 +2064,9 @@ function setBadge(el, vm) {
   el.textContent = vm.state;
 }
 
-// setMeter pours a rate into an existing meter. A missing meter means the
-// box was built before this value was known; the sig covers that flip, so
-// this guard is belt and braces, not a normal path.
+// setMeter puts a rate into an existing meter. A missing meter means that
+// the page made the box before it knew this value. The sig covers that
+// change, so this guard is only a second guard, not a normal path.
 function setMeter(meterEl, pct, label) {
   if (!meterEl) return;
   const p = Math.max(0, Math.min(100, pct));
@@ -2106,9 +2109,9 @@ function updateBox(refs, vm) {
 function panelHtml(vm) {
   const power = capsActions ? powerMenuHtml(vm) : "";
   // The snapshot button needs both switches: actions (it queues a job)
-  // and the middleware (the snapshots actually land somewhere).
+  // and the middleware (the snapshots go to a real place).
   const snapBtn = capsActions && capsTruenas
-    ? `<button data-act="snapshot" data-domain="${esc(vm.domain)}" title="freeze the guest, snapshot its disks, thaw">snapshot…</button>`
+    ? `<button data-act="snapshot" data-domain="${esc(vm.domain)}" title="freeze the guest, snapshot its disks, thaw">snapshot</button>`
     : "";
   // The VNC dialog composes its link from the middleware host, so the
   // button shares the snapshot button's gate: no integration, no link.
@@ -2116,10 +2119,10 @@ function panelHtml(vm) {
   // needs both switches: actions for the write routes, truenas for
   // the calls.
   const editBtn = capsActions && capsFull
-    ? `<button data-edit="${esc(vm.domain)}" title="settings and devices in one dialog">edit…</button>`
+    ? `<button data-edit="${esc(vm.domain)}" title="settings and devices in one dialog">edit</button>`
     : "";
   const vncBtn = capsFull
-    ? `<button data-vnc="${esc(vm.domain)}" title="console connection details">vnc…</button>`
+    ? `<button data-vnc="${esc(vm.domain)}" title="console connection details">vnc</button>`
     : "";
   return `<div class="detail-inner">
     <div class="panel-head">
@@ -2141,17 +2144,17 @@ function panelHtml(vm) {
       <div class="mini drives"><h3>drives</h3><div class="devs">${drivesInner(vm)}</div></div>
       <div class="mini network"><h3>network</h3><div class="devs">${networkInner(vm)}</div></div>
       <div class="mini storage wide"><h3>storage</h3>${storage(vm)}</div>
-      <div class="mini snapshots wide"><h3>snapshots</h3><div class="snaplist"><div class="note">loading…</div></div></div>
-      ${capsFull ? `<div class="mini schedtasks wide"><h3>scheduled snapshots</h3><div class="tasklist"><div class="note">loading…</div></div>
-        <div class="auth-actions"><button type="button" data-task-add="${esc(vm.domain)}" title="make a snapshot task for this VM's disks">add schedule…</button></div></div>` : ""}
+      <div class="mini snapshots wide"><h3>snapshots</h3><div class="snaplist"><div class="note">loading</div></div></div>
+      ${capsFull ? `<div class="mini schedtasks wide"><h3>scheduled snapshots</h3><div class="tasklist"><div class="note">loading</div></div>
+        <div class="auth-actions"><button type="button" data-task-add="${esc(vm.domain)}" title="make a snapshot task for this VM's disks">add schedule</button></div></div>` : ""}
     </div>
   </div>`;
 }
 
 // The panel refs point at the inner .devs wrappers, never at the whole
-// mini. An update pass that wrote to the whole mini would erase the
-// heading — the panel lost its "drives" and "network" labels that way
-// once the second tick arrived.
+// mini. An update that writes to the whole mini erases the heading. The
+// panel lost its "drives" and "network" labels that way at the second
+// tick.
 function buildPanel(vm) {
   const host = document.getElementById("detail");
   host.innerHTML = panelHtml(vm);
@@ -2181,8 +2184,8 @@ function updatePanelValues(vm) {
       f.totalBytes ? f.usedBytes / f.totalBytes * 100 : 0,
       f.mountpoint + " · " + fmtBytes(f.usedBytes) + " / " + fmtBytes(f.totalBytes));
   });
-  // The panel's numbers move every poll too — re-pour them in place so an
-  // open pouch stays open and its text stays selectable.
+  // The numbers of the panel also change at every poll. Write them in
+  // place, so that an open pouch stays open and you can select its text.
   panelRefs.drivesEl.innerHTML = drivesInner(vm);
   panelRefs.netEl.innerHTML = networkInner(vm);
   panelRefs.guestEl.innerHTML = guestInner(vm);
@@ -2260,10 +2263,10 @@ function renderVMs(vms) {
       entry.el.replaceWith(fresh.el);
       store.set(vm.domain, fresh);
       entry = fresh;
-      // A selected VM whose structure changed needs its panel rebuilt,
-      // and the held snapshot list repainted so the pouch keeps its
-      // snapshots without a refetch. Mid-selection rebuilds stay out:
-      // the text the user is copying must not move under the cursor.
+      // If the structure of the selected VM changed, make its panel
+      // again, and paint the snapshot list in memory again. Thus the
+      // pouch keeps its snapshots without a new fetch. Do not make the
+      // panel again while the user selects text: the text must not move.
       if (vm.domain === selectedDomain && !selectionTouches(document.getElementById("detail"))) {
         buildPanel(vm);
         paintSnapshots(vm.domain);
@@ -2316,10 +2319,10 @@ async function tick() {
     renderVMs(vms);
     document.getElementById("vms-count").textContent = String(vms.length);
 
-    // The open panel keeps polling while the server is mid-fetch, and
-    // when the auto-refresh timer is on, a panel whose copy has aged
-    // past it refetches. With the timer off, the panel fetches on open
-    // and on the refresh button — no background load.
+    // The open panel polls while the server fetches. When the
+    // auto-refresh timer is on, a panel with an older copy fetches
+    // again. With the timer off, the panel fetches when it opens and
+    // when you click the refresh button, with no load in between.
     if (selectedDomain) {
       const held = snapStore.get(selectedDomain);
       const data = held && held.data;
@@ -2330,9 +2333,9 @@ async function tick() {
       }
     }
 
-    // Job progress: poll only while something is in flight (and only
-    // while logged in — the route is token-tier); the dialog and the
-    // panel strip repaint from the store every tick.
+    // Job progress: poll only while a job runs, and only while logged
+    // in, because the route is in the token tier. The dialog and the
+    // panel strip paint from the store at each tick.
     if (authOK && [...jobStore.values()].some(j => !TERMINAL_STATES.has(j.state))) {
       await pollJobs();
     }
@@ -2348,9 +2351,9 @@ async function tick() {
         statusEl.textContent = `libvirt disconnected — showing last known data. ${snap.error || ""}`;
       }
     }
-    // The middleware status is server-side bookkeeping (the client's own
-    // background loop owns the connection), so reading it costs nothing —
-    // worth piggybacking on the refresh loop.
+    // The middleware status is a value on the server; the background loop
+    // of the client owns the connection. A read costs nothing, so the
+    // refresh loop also reads it.
     if (capsTruenas) {
       try {
         const tnRes = await fetch("/api/truenas", { cache: "no-store" });
@@ -2383,7 +2386,7 @@ document.getElementById("logo-pdm").innerHTML = pdmSVG(3);
 document.getElementById("empty-pdm").innerHTML = pdmSVG(9);
 
 // The tab icon is the mascot's face cut from the same map, so the two
-// cannot drift apart. The palette is pinned to the light variant: a tab
+// cannot become different. The palette stays on the light variant: a tab
 // icon is brand, not theme.
 const FAVICON_PAL = {
   o: "#4a3b5c",
@@ -2417,9 +2420,9 @@ themeSelect.addEventListener("change", () => {
 paintAppearance();
 
 // --- auth -----------------------------------------------------------------
-// The server tells us (once, publicly) whether auth is on; the login form
-// sends the token once as a Bearer header and the server replies with a
-// session cookie that rides along on every later fetch automatically.
+// The server tells the page one time, in public, if auth is on. The login
+// form sends the token one time as a Bearer header. The server answers with
+// a session cookie, and the browser sends it with every later fetch.
 const btnAuth = document.getElementById("btn-auth");
 const authDialog = document.getElementById("auth-dialog");
 const authForm = document.getElementById("auth-form");
@@ -2454,7 +2457,7 @@ async function checkCapabilities() {
     }
     btnTasks.hidden = !capsFull;
     renderVMs(latestVMs);
-    // Capabilities can land after the first paint. Rebuild the open
+    // Capabilities can arrive after the first paint. Rebuild the open
     // panel so the power menu and the snapshot button follow the flags.
     if (selectedDomain) {
       const vm = latestVMs.find(v => v.domain === selectedDomain);
@@ -2463,7 +2466,7 @@ async function checkCapabilities() {
         paintSnapshots(selectedDomain);
       }
     }
-    // A previous login may still be valid via the session cookie.
+    // The session cookie of an earlier login can still be valid.
     if (!caps.authRequired) return;
     const chk = await fetch("/api/auth/check", { cache: "no-store" });
     authOK = chk.ok;
@@ -2481,7 +2484,7 @@ btnAuth.addEventListener("click", async () => {
     try {
       await fetch("/api/auth/logout", { cache: "no-store" });
     } catch (e) {
-      // server unreachable — clear locally anyway so the UI reflects intent
+      // The page cannot reach the server. Clear the state in the page, so that the UI shows the logout.
     }
     authOK = false;
     paintAuth();
@@ -2530,9 +2533,10 @@ const imageLocationSelect = document.getElementById("image-location-select");
 const zvolLocationSelect = document.getElementById("zvol-location-select");
 let datasetList = null; // one /api/datasets reply per page load; null also means "not tried yet"
 
-// fillLocationSelect rebuilds one picker: the placeholder first, then one
-// row per dataset. Options are made with createElement and textContent —
-// dataset names come from the NAS and never pass through innerHTML.
+// fillLocationSelect makes one picker again: the placeholder first, then
+// one row for each dataset. It makes the options with createElement and
+// textContent. The dataset names come from the NAS and never go through
+// innerHTML.
 function fillLocationSelect(sel, placeholder) {
   sel.textContent = "";
   const lead = document.createElement("option");
@@ -2547,10 +2551,10 @@ function fillLocationSelect(sel, placeholder) {
   }
 }
 
-// restoreLocation reselects the saved choice. A name the list no longer
-// carries (a dataset renamed or removed on the NAS) keeps the placeholder —
-// the wizard revalidates whatever it reads, so a stale name fails there
-// with the middleware's own reason, not here.
+// restoreLocation selects the saved choice again. If the list does not
+// have the name, the placeholder stays; for example, the NAS renamed or
+// removed the dataset. The wizard checks all that it reads again. Thus an
+// old name fails there, with the middleware's own reason.
 function restoreLocation(sel, key) {
   let saved = "";
   try { saved = localStorage.getItem(key) || ""; } catch (e) {}
@@ -2573,15 +2577,15 @@ async function loadDatasets() {
   }
   imageLocationSelect.disabled = false;
   zvolLocationSelect.disabled = false;
-  fillLocationSelect(imageLocationSelect, "pick a dataset…");
-  fillLocationSelect(zvolLocationSelect, "pick a dataset…");
+  fillLocationSelect(imageLocationSelect, "pick a dataset");
+  fillLocationSelect(zvolLocationSelect, "pick a dataset");
   restoreLocation(imageLocationSelect, IMAGE_LOCATION_KEY);
   restoreLocation(zvolLocationSelect, ZVOL_LOCATION_KEY);
   settingsMsg.textContent = "";
 }
 
-// rememberLocation persists on change and says so — the wizard is the
-// only reader, and it refetches its own lists when it opens.
+// rememberLocation saves the choice when it changes, and says so. Only
+// the wizard reads it, and the wizard fetches its own lists when it opens.
 function rememberLocation(sel, key) {
   sel.addEventListener("change", () => {
     try { localStorage.setItem(key, sel.value); } catch (e) {}
@@ -2624,13 +2628,13 @@ isoUploadBtn.addEventListener("click", () => {
   fd.append("file", file, file.name);
   const xhr = new XMLHttpRequest();
   xhr.open("POST", "/api/iso/upload");
-  // The action routes' proof-of-origin header; the session cookie rides
+  // The action routes' proof-of-origin header; the browser sends the session cookie
   // along on its own.
   xhr.setRequestHeader("X-Requested-With", "pademelon");
   isoUploadBtn.disabled = true;
   isoProgress.hidden = false;
   isoProgressNote.hidden = false;
-  isoProgressNote.textContent = "uploading " + file.name + "…";
+  isoProgressNote.textContent = "uploading " + file.name + "";
   isoProgress.value = 0;
   xhr.upload.onprogress = (e) => {
     if (e.lengthComputable) isoProgress.value = Math.round(e.loaded * 100 / e.total);
@@ -2706,7 +2710,7 @@ function renderVNC(display, browser, browserWhy, displays, pending) {
       `<div class="auth-row"><code id="vnc-password">${esc(display.password)}</code>` +
       `<button type="button" id="vnc-copy">copy</button></div>`;
   } else {
-    html += `<p class="auth-hint">no password in the domain xml — stop the VM, then set one under edit… → console.</p>`;
+    html += `<p class="auth-hint">no password in the domain xml — stop the VM, then set one under edit → console.</p>`;
   }
   // The in-browser console is noVNC in a new tab. Pademelon proxies its
   // websocket to the VNC port, because TrueNAS 25.10 has no web access
@@ -2743,7 +2747,7 @@ function renderVNC(display, browser, browserWhy, displays, pending) {
 async function openVNC(domain) {
   const vm = latestVMs.find(v => v.domain === domain);
   document.getElementById("vnc-vm").textContent = vm ? (vm.hostname || vm.name) : domain;
-  vncBody.innerHTML = `<p class="auth-hint">loading…</p>`;
+  vncBody.innerHTML = `<p class="auth-hint">loading</p>`;
   vncMsg.textContent = "";
   vncPasswordText = "";
   vncDomain = domain;
@@ -2936,9 +2940,9 @@ function deviceRowHtml(d, isos, bridges) {
       <span class="edit-dev-sum">${esc(summary)}</span>
       ${editable ? `<button type="button" data-dev-edit="${d.id}" title="show this device's settings">edit</button>`
         : (String(attrs.path || "").startsWith("/dev/zvol/")
-          ? `<button type="button" data-dev-move="${d.id}" data-dev-path="${esc(attrs.path)}" title="move this disk's zvol to another dataset; the VM must be stopped">move…</button>`
+          ? `<button type="button" data-dev-move="${d.id}" data-dev-path="${esc(attrs.path)}" title="move this disk's zvol to another dataset; the VM must be stopped">move</button>`
           : "<span></span>")}
-      <button type="button" data-dev-del="${d.id}" data-dev-dtype="${esc(d.dtype)}" title="remove this device from the VM; you confirm first">remove…</button>
+      <button type="button" data-dev-del="${d.id}" data-dev-dtype="${esc(d.dtype)}" title="remove this device from the VM; you confirm first">remove</button>
     </div>
     ${editable ? `<div class="edit-dev-form" data-dev-form="${d.id}" hidden>${deviceFormHtml(d, isos, bridges)}</div>` : ""}`;
 }
@@ -2952,7 +2956,7 @@ function paintEdit() {
   html += `<div class="edit-dev">
       <span class="edit-dev-sum">add a device</span>
       <select id="add-dev-type" aria-label="Device type to add" title="pick a device type to show its settings">
-        <option value="">pick a type…</option>
+        <option value="">pick a type</option>
         <option value="iso">cd-rom</option>
         <option value="disk">disk (new zvol)</option>
         <option value="nic">nic</option>
@@ -3068,7 +3072,7 @@ function addDeviceBody(type) {
     resolution: v("add-display-resolution"), bind: v("add-display-bind"), wait: c("add-display-wait"),
     webPort: spice && c("add-display-web") ? n("add-display-web-port") : 0,
   });
-  // web is always sent: false for VNC, as 25.10 refuses web access there.
+  // Always send web. It is false for VNC, because 25.10 refuses web access there.
   display.web = spice && c("add-display-web");
   return { display };
 }
@@ -3094,7 +3098,7 @@ async function openEdit(domain) {
   editMsg.textContent = "";
   editMsg.style.color = "";
   editCfg = null;
-  editBody.innerHTML = `<p class="auth-hint">loading…</p>`;
+  editBody.innerHTML = `<p class="auth-hint">loading</p>`;
   editDialog.showModal();
   refreshEdit();
 }
@@ -3130,7 +3134,7 @@ async function waitForJob(job, limitMs = 60000) {
 // editSubmit sends one edit, waits for its job and shows the result in
 // the dialog. Returns true when the job finished ok.
 async function editSubmit(path, body, what) {
-  editMsg.textContent = what + "…";
+  editMsg.textContent = what + " — running";
   editMsg.style.color = "var(--muted)";
   try {
     const job = await apiSubmit(`/api/vm/${encodeURIComponent(editDomain)}/` + path, { body: JSON.stringify(body) });
@@ -3293,10 +3297,12 @@ const cpuModelRow = document.getElementById("create-cpu-model-row");
 const createSubmit = document.getElementById("create-submit");
 
 // Each row maps one form control to one key of the create request. The
-// keys are the JSON tags of the Go option structs, and a sync test in
-// internal/web fails when the two sides drift. Kinds: "str" and "int"
-// are skipped when empty or zero, so the middleware default applies;
-// "bool" is sent only when ticked; "bool-always" is sent either way.
+// keys are the JSON tags of the Go option structs. A sync test in
+// internal/web fails when the two sides are different. The kinds:
+//   - "str" and "int": the page skips an empty or zero value, so the
+//     middleware default applies.
+//   - "bool": the page sends it only when it is ticked.
+//   - "bool-always": the page always sends it.
 const CREATE_VM_FIELDS = [
   { key: "description", id: "create-description", kind: "str" },
   { key: "autostart", id: "create-autostart", kind: "bool" },
@@ -3351,8 +3357,8 @@ const CREATE_DISPLAY_FIELDS = [
   { key: "wait", id: "create-display-wait", kind: "bool" },
 ];
 
-// readCreateFields turns one table into a request object. A disabled or
-// hidden control is skipped: it is switched off on purpose, and its stale
+// readCreateFields turns one table into a request object. It skips a
+// disabled or hidden control. That control is off on purpose, and its old
 // value must not reach the middleware.
 function readCreateFields(table) {
   const out = {};
@@ -3372,9 +3378,9 @@ function readCreateFields(table) {
   return out;
 }
 
-// refreshCreateDependents keeps linked controls honest: a control that
-// cannot apply is greyed out and unticked, so the form never offers a
-// combination the middleware would refuse.
+// refreshCreateDependents keeps linked controls correct. It greys out and
+// unticks a control that cannot apply. Thus the form never offers a
+// combination that the middleware would refuse.
 function refreshCreateDependents() {
   const num = (id) => Number(document.getElementById(id).value) || 1;
   const total = num("create-vcpus") * num("create-cores") * num("create-threads");
@@ -3437,11 +3443,11 @@ function paintWizard() {
   createISONote.textContent = image
     ? "isos in " + image + ((wizardList.isos || []).length ? "" : " — none found there yet")
     : "no image location chosen — pick one in settings";
-  fillSelect(createZvolLoc, datasetList || [], "pick a dataset…");
+  fillSelect(createZvolLoc, datasetList || [], "pick a dataset");
   const savedZvol = savedSetting("pademelon.zvolLocation");
   if (savedZvol) createZvolLoc.value = savedZvol;
-  // Bridges default to the first one; no bridge at all is a note, not a
-  // blocker — the VM can still be created without a nic.
+  // The default is the first bridge. No bridge gives a note, not an error,
+  // because you can make a VM without a NIC.
   fillSelect(createNic, wizardList.bridges || [], "no nic");
   if (wizardList.bridges && wizardList.bridges.length) {
     createNic.value = wizardList.bridges[0];
@@ -3532,7 +3538,7 @@ async function openClone() {
     return;
   }
   // Option values are "id:name"; the submit splits the id off.
-  fillSelect(cloneSource, (wizardList.vms || []).map(v => v.id + ":" + v.name), "pick a VM…");
+  fillSelect(cloneSource, (wizardList.vms || []).map(v => v.id + ":" + v.name), "pick a VM");
   cloneSubmit.disabled = false;
 }
 
@@ -3589,7 +3595,7 @@ function openDelete() {
   deleteZvols.checked = false;
   // Only VMs that TrueNAS knows (an id) and that are stopped.
   const stopped = latestVMs.filter(v => v.id && v.state === "stopped").map(v => v.domain).sort();
-  fillSelect(deleteVM, stopped, stopped.length ? "pick a VM…" : "no stopped VMs");
+  fillSelect(deleteVM, stopped, stopped.length ? "pick a VM" : "no stopped VMs");
   paintDeleteDisks();
   deleteReady();
   deleteDialog.showModal();
@@ -3659,15 +3665,15 @@ async function openMove(device, path) {
     } catch (e) { /* the picker stays empty */ }
   }
   const parent = mvFrom.slice(0, mvFrom.lastIndexOf("/"));
-  fillSelect(mvTarget, (datasetList || []).filter(d => d !== parent), "pick a dataset…");
+  fillSelect(mvTarget, (datasetList || []).filter(d => d !== parent), "pick a dataset");
   mvName.value = mvFrom.slice(mvFrom.lastIndexOf("/") + 1);
   mvPlan();
   moveDialog.showModal();
 }
 
 // followJob polls one job and shows its active step until it ends. A
-// copy can run for hours, so there is no time limit: closing the dialog
-// stops the display, not the job.
+// copy can run for hours, so there is no time limit. When you close the
+// dialog, the display stops, not the job.
 async function followJob(job, msgEl) {
   for (;;) {
     await new Promise(r => setTimeout(r, 2000));
@@ -3680,7 +3686,7 @@ async function followJob(job, msgEl) {
       if (TERMINAL_STATES.has(j.state)) return j;
       const step = (j.steps || []).find(st => st.state === "active");
       msgEl.style.color = "var(--muted)";
-      msgEl.textContent = step ? (STEP_LABELS[step.name] || step.name) + (step.detail ? ": " + step.detail : "") + "…" : "running…";
+      msgEl.textContent = step ? (STEP_LABELS[step.name] || step.name) + (step.detail ? ": " + step.detail : "") : "running";
     } catch (e) { /* the next round retries */ }
   }
 }
@@ -3692,7 +3698,7 @@ mvGo.addEventListener("click", async () => {
   if (!ok) return;
   mvGo.disabled = true;
   mvMsg.style.color = "var(--muted)";
-  mvMsg.textContent = "starting the move…";
+  mvMsg.textContent = "starting the move";
   try {
     const job = await apiSubmit(`/api/vm/${encodeURIComponent(editDomain)}/zvol-move`,
       { body: JSON.stringify({ device: mvDevice, target: mvTarget.value, name }) });
@@ -3784,7 +3790,7 @@ function taskRowHtml(t, showVMs) {
       <span class="sub">last run: ${esc(lastRunText(t.state))}</span></span>
     <button type="button" class="snap-btn" data-task-edit="${t.id}" title="change this task">edit</button>
     <button type="button" class="snap-btn" data-task-run="${t.id}" title="${t.runner === "pademelon" ? "take a snapshot now, with a guest freeze" : "ask TrueNAS to run this task now"}">run now</button>
-    <button type="button" class="snap-btn danger" data-task-del="${t.id}" title="delete this task; you confirm first">delete…</button>
+    <button type="button" class="snap-btn danger" data-task-del="${t.id}" title="delete this task; you confirm first">delete</button>
   </div>`;
 }
 
@@ -3799,7 +3805,7 @@ function repRowHtml(r) {
 
 function paintTasksDialog() {
   if (!tasksDialog.open) return;
-  if (!tasksData) { tasksBody.innerHTML = `<p class="auth-hint">loading…</p>`; return; }
+  if (!tasksData) { tasksBody.innerHTML = `<p class="auth-hint">loading</p>`; return; }
   if (tasksData.error) { tasksBody.innerHTML = `<p class="auth-hint">couldn't load the tasks: ${esc(tasksData.error)}</p>`; return; }
   const tasks = tasksData.tasks || [];
   const reps = tasksData.replications || [];
@@ -3813,7 +3819,7 @@ function paintTasksDialog() {
 function paintPanelTasks() {
   const host = document.querySelector("#detail .tasklist");
   if (!host || !selectedDomain) return;
-  if (!tasksData) { host.innerHTML = `<div class="note">loading…</div>`; return; }
+  if (!tasksData) { host.innerHTML = `<div class="note">loading</div>`; return; }
   if (tasksData.error) { host.innerHTML = `<div class="note warn">couldn't load the tasks: ${esc(tasksData.error)}</div>`; return; }
   const mine = (tasksData.tasks || []).filter(t => (t.vms || []).includes(selectedDomain));
   const reps = (tasksData.replications || []).filter(r => (r.vms || []).includes(selectedDomain));
@@ -3922,7 +3928,8 @@ function readTaskForm() {
 // goes to the given element.
 async function taskSubmit(path, body, what, msgEl) {
   msgEl.style.color = "var(--muted)";
-  msgEl.textContent = what + "…";
+  // The toast sink shows results only, not this progress line.
+  if (msgEl !== toastSink) msgEl.textContent = what + " — running";
   try {
     const reply = await apiSubmit(path, { body: JSON.stringify(body) });
     if (reply && reply.scheduler) {
@@ -3957,7 +3964,7 @@ document.getElementById("tf-save").addEventListener("click", async () => {
 
 // toastSink stands in for a message element where there is none (the VM
 // panel): what taskSubmit writes goes to the toast.
-const toastSink = { style: {}, set textContent(v) { if (v && !v.endsWith("…")) toast(v); } };
+const toastSink = { style: {}, set textContent(v) { if (v) toast(v); } };
 
 // One listener serves the tasks dialog and the VM panel: both render the
 // same rows.
@@ -4010,7 +4017,7 @@ document.getElementById("detail").addEventListener("click", async (e) => {
   const domain = btn.dataset.xml;
   const vm = latestVMs.find(v => v.domain === domain);
   document.getElementById("xml-vm").textContent = vm ? (vm.hostname || vm.name) : domain;
-  xmlPre.textContent = "loading…";
+  xmlPre.textContent = "loading";
   btnXmlCopy.textContent = "copy";
   xmlDialog.showModal();
   try {
@@ -4040,9 +4047,9 @@ btnRefresh.addEventListener("click", async () => {
   btnRefresh.disabled = true;
   try {
     await fetch("/api/refresh", { method: "POST", cache: "no-store" });
-    // The refresh button also pulls the middleware snapshot lists — the
-    // server sweeps every VM, one at a time. The open panel discovers the
-    // sweep and follows it via its ticks.
+    // The refresh button also gets the middleware snapshot lists. The
+    // server fetches for every VM, one at a time. The open panel sees
+    // the fetch and follows it at each tick.
     fetch("/api/refresh-snapshots", { method: "POST", cache: "no-store" }).catch(() => {});
     if (selectedDomain) refreshSnapshots(selectedDomain, false);
     const statusEl = document.getElementById("status");
@@ -4057,9 +4064,9 @@ btnRefresh.addEventListener("click", async () => {
 
 // --- restore and delete (per snapshot) --------------------------------------
 
-// findSnap looks a snapshot up in the panel's fetched list — the same list
-// the server's id guard checks, so what the dialog offers is what the
-// backend will accept.
+// findSnap finds a snapshot in the list that the panel fetched. The id
+// guard of the server checks the same list. Thus the backend accepts
+// what the dialog offers.
 function findSnap(domain, id) {
   const held = snapStore.get(domain);
   if (!held) return null;
@@ -4148,10 +4155,10 @@ async function confirmDelete(domain, snap) {
 
 // --- job progress (the step tracker) ----------------------------------------
 
-// Multi-phase jobs (restore, snapshot, reboot) report a step list from the
-// server; this section turns it into the pill tracker — in the job dialog
-// and as a compact strip in the VM panel. Single-phase verbs (start,
-// pause, delete, ...) have no steps and keep the plain toast.
+// A job with more than one phase (restore, snapshot, reboot) gets a step
+// list from the server. This section shows the list as pills, in the job
+// dialog and as a small strip in the VM panel. A verb with one phase, for
+// example start, pause or delete, has no steps and shows a toast.
 
 // Pill labels per step name. The names come from the server; the wording
 // lives here and only here.
@@ -4205,7 +4212,7 @@ function jobStateLine(job) {
   if (job.state === "ok") return "done.";
   if (job.state === "failed") return "failed — " + (job.detail || "see the steps");
   if (job.state === "timeout") return "timed out — " + (job.detail || "see the steps");
-  return "running…";
+  return "running";
 }
 
 function trackJob(job) {
@@ -4220,9 +4227,9 @@ function openJobDialog(job) {
   // does not repeat it.
   document.getElementById("jb-title").textContent = (job.steps && job.steps.length)
     ? `${STEP_LABELS[job.action] || job.action} → ${job.domain}` : "job status";
-  // Show the dialog first, then paint: paintJobDialog refuses to run
-  // while the dialog is closed, so painting first left the dialog blank
-  // until the next tick.
+  // Show the dialog first, then paint it. paintJobDialog does not run
+  // while the dialog is closed. A paint before the show left the dialog
+  // empty until the next tick.
   jobDialog.showModal();
   paintJobDialog();
 }
@@ -4237,13 +4244,14 @@ function paintJobDialog() {
   }
   const steps = job.steps || [];
   document.getElementById("jb-steps").innerHTML = steps.map(stepPillHtml).join("");
-  // A job without steps (a VM delete, a device change) gets one row:
-  // what the job works on at the left, its status at the right.
+  // A job without steps, for example a VM delete or a device change,
+  // gets one row. The row shows the item at the left and the status
+  // at the right.
   const row = document.getElementById("jb-row");
   row.hidden = steps.length > 0;
   if (!steps.length) {
     const pill = { ok: "done", failed: "failed", timeout: "failed" }[job.state] || "active";
-    const word = { ok: "done", failed: "failed", timeout: "timed out" }[job.state] || "running…";
+    const word = { ok: "done", failed: "failed", timeout: "timed out" }[job.state] || "running";
     row.innerHTML = `<span>${esc((STEP_LABELS[job.action] || job.action) + " — " + job.domain)}</span>` +
       `<span class="step ${pill}">${esc(word)}</span>`;
   }
@@ -4321,7 +4329,7 @@ async function pollJobs() {
         }
       }
     }
-  } catch (e) { /* an unreachable server is reported by the next tick */ }
+  } catch (e) { /* the next tick reports a server that it cannot reach */ }
 }
 
 // seedJobs picks up jobs that were already in flight when this page
@@ -4340,7 +4348,7 @@ async function seedJobs() {
 // --- power actions ----------------------------------------------------------
 
 // The toast writes to the status pill and holds it for a few seconds, so
-// the next tick doesn't talk over it.
+// that the next tick does not write over it.
 let statusHoldUntil = 0;
 let toastTimer = null;
 
@@ -4351,8 +4359,9 @@ function toast(msg) {
   clearTimeout(toastTimer);
 }
 
-// CONFIRMS keys are the wire verbs the buttons send, never the menu
-// labels: a key no data-act matches is a dialog no click can open.
+// The CONFIRMS keys are the verbs that the buttons send to the server, not
+// the menu labels. A key that matches no data-act is a dialog that no
+// click can open.
 const CONFIRMS = {
   reboot:   vm => ({ title: `restart "${vm}"?`, desc: "the VM will shut down cleanly, then start again. unsaved work may be lost.", label: "restart", danger: false }),
   shutdown: vm => ({ title: `shut down "${vm}"?`, desc: "the VM gets a graceful shutdown request. unsaved work may be lost.", label: "shut down", danger: false }),
@@ -4422,10 +4431,10 @@ async function apiSubmit(path, opts) {
 function submitAction(domain, act) {
   apiSubmit(`/api/vm/${encodeURIComponent(domain)}/${act}`)
     .then(job => {
-      // Multi-phase verbs (snapshot, reboot) carry a step list: open the
-      // tracker instead of a fire-and-forget toast — the poll below
-      // keeps both the dialog and the panel strip honest, including the
-      // failure cases the old 3s peek guessed at.
+      // A verb with more than one phase (snapshot, reboot) has a step
+      // list. Open the tracker, not a toast. The poll below keeps the
+      // dialog and the panel strip correct, also for the failures that
+      // the old 3s check had to guess.
       if (job && job.steps && job.steps.length) {
         if (act === "snapshot" || act === "reboot") openJobDialog(job);
         else trackJob(job);
@@ -4434,7 +4443,7 @@ function submitAction(domain, act) {
       }
       toast(`${act} requested — poller will confirm`);
       // A job can still fail after its 202 (stale snapshot, dead agent).
-      // Without this peek, a failed action looks like "nothing happened",
+      // Without this check, a failed action looks like "nothing happened",
       // which is exactly what a dashboard should never say.
       setTimeout(async () => {
         try {
@@ -4454,8 +4463,7 @@ function submitAction(domain, act) {
     .catch(err => toast(`${act}: ${err.message}`));
 }
 
-// Immediate verbs run on the click, no dialog. The menu label carries
-// the contract — no ellipsis means no confirmation. Every other verb
+// Immediate verbs run on the click, no dialog. Every other verb
 // must have a CONFIRMS entry; a verb in neither list is a silent no-op,
 // and TestPageActionVerbsHaveHandlerPaths fails the build on one.
 const IMMEDIATE = new Set(["start", "pause", "resume"]);

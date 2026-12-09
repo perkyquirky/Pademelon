@@ -169,7 +169,8 @@ func TestMoveRefusesAndFailsSafely(t *testing.T) {
 		t.Errorf("a move without space made calls %v", mover.calls)
 	}
 
-	// The repoint fails after a same-pool rename: the zvol is renamed back.
+	// The repoint fails after a rename in one pool: the job renames the zvol
+	// back.
 	mover = &fakeMover{datasets: baseDatasets()}
 	s = moveStore(failingUpdates{&fakeProvisioner{devicesByID: disk()}}, mover, &fakeTaskManager{}, "stopped")
 	same := opts

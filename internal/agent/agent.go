@@ -122,9 +122,9 @@ func Hostname(c Caller) (string, error) {
 	return r.HostName, nil
 }
 
-// OSInfo returns the guest's pretty OS name and kernel release, e.g.
-// "Ubuntu 24.04.2 LTS" and "6.8.0-51-generic". Windows has no kernel; qemu-ga
-// puts the build number in kernel-release, so it comes back as "OS Build: N".
+// OSInfo returns the guest's pretty OS name and kernel release, for example
+// "Ubuntu 24.04.2 LTS" and "6.8.0-51-generic". Windows has no kernel. qemu-ga
+// puts the build number in kernel-release, so it returns "OS Build: N".
 func OSInfo(c Caller) (osName, kernel string, err error) {
 	var r struct {
 		PrettyName    string `json:"pretty-name"`

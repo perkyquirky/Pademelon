@@ -45,8 +45,8 @@ func TestXMLRouteServesSnapshotCopy(t *testing.T) {
 		t.Errorf("xml body doesn't match the cached copy, got: %q", body)
 	}
 
-	// A domain in the snapshot whose XML never landed (poll died mid-way)
-	// is a 404, not an empty 200 — a blank file is useless.
+	// A domain in the snapshot without XML, because the poll stopped,
+	// gives a 404, not an empty 200. An empty file is useless.
 	if code, _, _ := doGetBody(s, "/api/vm/9_no_xml/xml", nil); code != http.StatusNotFound {
 		t.Errorf("xml for snapshot domain with no stored XML = %d, want 404", code)
 	}
@@ -57,9 +57,9 @@ func TestXMLRouteServesSnapshotCopy(t *testing.T) {
 	}
 }
 
-// TestVMsPayloadOmitsXML keeps /api/vms lean: the XML viewer has its own
-// route, so shipping every VM's full domain XML on every 1.5s poll would
-// waste bytes. The snapshot must still carry it server-side — the XML
+// TestVMsPayloadOmitsXML keeps /api/vms small. The XML viewer has its own
+// route. The full domain XML of every VM in every 1.5s poll would waste
+// bytes. The snapshot on the server must still have it, because the XML
 // route reads the same cache.
 func TestVMsPayloadOmitsXML(t *testing.T) {
 	cache := model.NewCache()
@@ -89,9 +89,9 @@ func TestVMsPayloadOmitsXML(t *testing.T) {
 	}
 }
 
-// TestRefreshRoutePokesNudge checks the refresh route pokes the channel
-// exactly once when there is room, drops pokes when the buffer is full,
-// and does not panic when no channel was wired (tests pass nil).
+// TestRefreshRoutePokesNudge checks three things. The refresh route sends
+// one nudge when the channel has space. It drops a nudge when the buffer
+// is full. It does not panic without a channel; tests give nil.
 func TestRefreshRoutePokesNudge(t *testing.T) {
 	nudge := make(chan struct{}, 1)
 	s := New(Config{Cache: model.NewCache(), Log: discardLogger(), Theme: DefaultTheme, Nudge: nudge})
@@ -108,9 +108,9 @@ func TestRefreshRoutePokesNudge(t *testing.T) {
 		t.Fatal("first refresh should have poked the nudge channel")
 	}
 
-	// Buffer full: the second poke is dropped, not queued, and still 200.
-	// The channel still holds the first poke — that is the debounce
-	// working.
+	// Buffer full: the route drops the second nudge and still answers 200.
+	// The channel still holds the first nudge. That is the minimum interval
+	// at work.
 	rec = httptest.NewRecorder()
 	s.Handler().ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
@@ -132,7 +132,7 @@ func TestRefreshRoutePokesNudge(t *testing.T) {
 		t.Fatalf("nudge channel holds %d pokes after GET, want 1", len(nudge))
 	}
 
-	// No channel wired: still 200, no panic, no poke anywhere.
+	// No channel: still 200, no panic, no poke anywhere.
 	sNoNudge := New(Config{Cache: model.NewCache(), Log: discardLogger(), Theme: DefaultTheme})
 	rec = httptest.NewRecorder()
 	sNoNudge.Handler().ServeHTTP(rec, req)
@@ -141,10 +141,10 @@ func TestRefreshRoutePokesNudge(t *testing.T) {
 	}
 }
 
-// TestPageMarkupSyncWithRoutes keeps the page's fetches pointing at the
-// routes that exist, in the spirit of TestAuthMarkupSyncWithPage: the
-// expansion panel's XML viewer, the refresh button, the CSRF header and
-// the action affordances must never drift away from the server.
+// TestPageMarkupSyncWithRoutes keeps the fetches of the page on routes
+// that exist, as TestAuthMarkupSyncWithPage does. The XML viewer of the
+// panel, the refresh button, the CSRF header and the action controls must
+// always match the server.
 func TestPageMarkupSyncWithRoutes(t *testing.T) {
 	page := string(indexHTML)
 
@@ -152,7 +152,7 @@ func TestPageMarkupSyncWithRoutes(t *testing.T) {
 		`fetch("/api/refresh"`,
 		"/api/vm/",
 		// Built from the Go constants: if either the header name or the
-		// value ever changes, this pin fails until the page matches.
+		// value ever changes, this check fails until the page matches.
 		fmt.Sprintf(`"%s": "%s"`, CSRFHeaderName, CSRFHeaderValue),
 		`/api/vm/${encodeURIComponent(domain)}/`,
 		`/api/actions/shutdown-all`,
@@ -220,9 +220,8 @@ func TestPageMarkupSyncWithRoutes(t *testing.T) {
 	}
 }
 
-// TestVMDisplayRoute pins the console route: the password is served
-// here and nowhere else, and the route joins the token tier the moment
-// a token is configured.
+// TestVMDisplayRoute checks the console route. Only this route serves the
+// password. The route is in the token tier when you set a token.
 func TestVMDisplayRoute(t *testing.T) {
 	cache := model.NewCache()
 	cache.Set(model.Snapshot{
@@ -252,7 +251,7 @@ func TestVMDisplayRoute(t *testing.T) {
 		t.Errorf("display for VM without a console = %d %s, want 200 with display null", code, body)
 	}
 
-	// The password never rides the VM list, but the non-secret display
+	// The VM list never carries the password, but the non-secret display
 	// fields do.
 	_, _, body = doGetBody(open, "/api/vms", nil)
 	if strings.Contains(body, "s3cret-console") {
@@ -264,8 +263,9 @@ func TestVMDisplayRoute(t *testing.T) {
 
 	// With the middleware on, the route lists every display device.
 	// The browser flag follows the XML display: VNC with a fixed port.
-	// 3_win's listen address is 0.0.0.0 and no middleware host is set,
-	// so there is no host to dial and the flag is false with a reason.
+	// The listen address of 3_win is 0.0.0.0, and the test sets no
+	// middleware host. Thus there is no host to dial, and the flag is
+	// false with a reason.
 	mixed := New(Config{Cache: cache, Log: discardLogger(), Theme: DefaultTheme,
 		VMConfig: &fakeVMConfig{devices: []truenas.VMDevice{
 			{ID: 9, Dtype: "DISPLAY", Attributes: map[string]any{"type": "VNC", "port": float64(5900), "web": false}},

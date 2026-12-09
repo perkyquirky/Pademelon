@@ -129,8 +129,8 @@ func newProvisionStore(p VMProvisioner) *Store {
 	})
 }
 
-// waitForState polls until the job lands in the wanted state —
-// including failed, which waitForJob treats as a fatality.
+// waitForState polls until the job is in the wanted state. That
+// includes failed, which waitForJob treats as a fatal error.
 func waitForState(t *testing.T, s *Store, id, want string) Job {
 	t.Helper()
 	deadline := time.Now().Add(2 * time.Second)
@@ -166,7 +166,7 @@ func TestCreateVMDefaultsAndSequence(t *testing.T) {
 	}
 	done := waitForJob(t, s, job.ID, StateOK)
 
-	// The defaults land on the middleware call, not just in the job.
+	// The defaults must reach the middleware call, not only the job.
 	if len(fp.creates) != 1 {
 		t.Fatalf("captured %d creates, want 1", len(fp.creates))
 	}
@@ -233,7 +233,7 @@ func TestCreateVMSkipsUnrequestedDevices(t *testing.T) {
 	if strings.Join(fp.calls, " ") != "create display" {
 		t.Errorf("calls = %v, want only create and display", fp.calls)
 	}
-	// A nic that was never asked for does not default into existence.
+	// A default must not add a NIC that nobody asked for.
 	if len(fp.calls) == 2 && opts.NIC != nil {
 		t.Error("unrequested nic attached")
 	}
@@ -367,9 +367,10 @@ func TestVMUpdateAppliesFields(t *testing.T) {
 	}
 }
 
-// TestVMUpdateFieldsMatchSchema pins the vm.update body to the 25.10
-// schema: empty nullable fields go as null, the cpu model applies only
-// in CUSTOM mode, and a zero cores, threads or timeout is left out.
+// TestVMUpdateFieldsMatchSchema checks the vm.update body against the
+// 25.10 schema. An empty field that can be null goes as null. The CPU
+// model applies only in CUSTOM mode. A zero cores, threads or timeout
+// stays out.
 func TestVMUpdateFieldsMatchSchema(t *testing.T) {
 	cleared := updateFields(UpdateVMOpts{CPUMode: "HOST-MODEL", CPUModel: "Haswell"})
 	for _, key := range []string{"cpu_model", "cpuset", "nodeset", "min_memory", "machine_type", "arch_type"} {
@@ -476,9 +477,9 @@ func TestDeviceRoutesGuardAndRun(t *testing.T) {
 	}
 }
 
-// TestSubmitDeviceAdd adds each device type to a VM that already has
-// devices: the attach runs once, with order = highest + 1, and the
-// disk path joins the location and the zvol name.
+// TestSubmitDeviceAdd adds each device type to a VM that has devices. The
+// attach runs one time, with order = highest + 1. The disk path is the
+// location and the zvol name together.
 func TestSubmitDeviceAdd(t *testing.T) {
 	existing := []truenas.VMDevice{{ID: 1, Order: 1001, Dtype: "NIC"}, {ID: 2, Order: 1004, Dtype: "DISK"}}
 	cases := []struct {

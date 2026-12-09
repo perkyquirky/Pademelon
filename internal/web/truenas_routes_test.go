@@ -15,7 +15,7 @@ import (
 	"pademelon/internal/truenas"
 )
 
-// fakeTruenas is the whole TruenasStatusProvider surface, canned.
+// fakeTruenas is the whole TruenasStatusProvider interface, with set answers.
 type fakeTruenas struct {
 	st truenas.Status
 }
@@ -41,8 +41,8 @@ func TestCapabilitiesAdvertiseTruenas(t *testing.T) {
 }
 
 func TestTruenasStatusRoute(t *testing.T) {
-	// Off: the route exists but says so honestly — the page needs "off"
-	// and "down" to look different.
+	// Off: the route exists and says "off". The page must show "off"
+	// and "down" differently.
 	off := newTruenasTestServer(nil)
 	code, _, body := doGetBody(off, "/api/truenas", nil)
 	if code != http.StatusOK || !strings.Contains(body, `"enabled": false`) {
@@ -64,7 +64,7 @@ func TestTruenasStatusRoute(t *testing.T) {
 		}
 	}
 
-	// On and down: connected false, error surfaced, version may linger.
+	// On and down: connected false, the error shows, and the version can stay.
 	down := newTruenasTestServer(&fakeTruenas{st: truenas.Status{
 		Connected: false, Version: "TrueNAS-25.10.5", Error: "dial refused",
 	}})
@@ -122,7 +122,7 @@ func TestVMSnapshotsRoute(t *testing.T) {
 	}
 
 	// Integration off: the route still answers, with truenas null and an
-	// empty list — honest "off", not a 404.
+	// empty list. That is a clear "off", not a 404.
 	off := New(Config{Cache: cache, Log: discardLogger(), Theme: DefaultTheme})
 	code, _, body = doGetBody(off, "/api/vm/14_alpine_test/snapshots", nil)
 	if code != http.StatusOK || !strings.Contains(body, `"truenas": null`) {
@@ -155,7 +155,7 @@ func TestRefreshSnapshotsRoute(t *testing.T) {
 	}
 }
 
-// fakeSnaps is the SnapshotProvider surface, canned.
+// fakeSnaps is the SnapshotProvider interface, with set answers.
 type fakeSnaps struct {
 	out      snapshots.State
 	domain   string
@@ -175,7 +175,7 @@ func (f *fakeSnaps) RefreshAll() int {
 	return 3
 }
 
-// fakeWizard is the WizardInventory surface, canned.
+// fakeWizard is the WizardInventory interface, with set answers.
 type fakeWizard struct {
 	vms     []truenas.VMRow
 	bridges []string
@@ -237,7 +237,7 @@ func TestWizardRoute(t *testing.T) {
 	}
 }
 
-// fakeDatasets is the DatasetLister surface, canned.
+// fakeDatasets is the DatasetLister interface, with set answers.
 type fakeDatasets struct {
 	out []string
 	err error
@@ -248,8 +248,8 @@ func (f *fakeDatasets) Datasets(context.Context) ([]string, error) {
 }
 
 func TestDatasetsRoute(t *testing.T) {
-	// Off: the route answers 503 with the same honesty as the snapshot
-	// sweep — the settings dialog shows the reason instead of a list.
+	// Off: the route answers 503 with a reason, as the snapshot sweep
+	// does. The settings dialog shows the reason, not a list.
 	off := New(Config{Cache: model.NewCache(), Log: discardLogger(), Theme: DefaultTheme})
 	code, _, body := doGetBody(off, "/api/datasets", nil)
 	if code != http.StatusServiceUnavailable {
@@ -281,7 +281,7 @@ func TestDatasetsRoute(t *testing.T) {
 	}
 }
 
-// fakeVMConfig is the VMConfigSource surface, canned.
+// fakeVMConfig is the VMConfigSource interface, with set answers.
 type fakeVMConfig struct {
 	inst    truenas.VMInstance
 	devices []truenas.VMDevice
@@ -320,7 +320,7 @@ func TestVMConfigRoute(t *testing.T) {
 		}
 	}
 
-	// A domain with no middleware id: honest refusal, not a guess.
+	// A domain with no middleware id: a clear refusal, not a guess.
 	code, _, body = doGetBody(on, "/api/vm/weird-name/config", nil)
 	if code != http.StatusNotFound {
 		t.Errorf("config for a non-TrueNAS domain = %d %s, want 404", code, body)
@@ -337,7 +337,7 @@ func TestVMConfigRoute(t *testing.T) {
 		t.Errorf("config with integration off = %d, want 503", code)
 	}
 
-	// Token configured: the route joins the token tier — the device
+	// Token set: the route is in the token tier, because the device
 	// attributes carry the display password.
 	tok := New(Config{Cache: cache, Log: discardLogger(), Theme: DefaultTheme,
 		Wizard: wiz, VMConfig: cfg, Token: "tok-1"})

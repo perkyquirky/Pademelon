@@ -10,9 +10,9 @@ import (
 )
 
 // TestUIRefreshMatchesEmbeddedHTML keeps REFRESH_MS in the page and
-// clocks.UIRefresh from drifting apart. The page is embedded statically and
-// can't read Go constants, so the constant mirrors it — this test is the
-// enforcement. Update both or neither.
+// clocks.UIRefresh the same. The page is a static embedded file and cannot
+// read Go constants. Thus the constant copies the value, and this test
+// checks it. Change both or neither.
 func TestUIRefreshMatchesEmbeddedHTML(t *testing.T) {
 	re := regexp.MustCompile(`const REFRESH_MS = (\d+);`)
 	m := re.FindSubmatch(indexHTML)

@@ -1,12 +1,11 @@
 package truenas
 
-// vm.go speaks the middleware's vm.* surface: the wizard's reads
-// (existing VMs, bridge choices, the image location's ISO files) and
-// the provision job's writes (create, device attach, clone). Shapes
-// are pinned by the API docs and the official MCP reference; the
-// 25.10 quirks the recon flagged are deliberate here — a display
-// password is mandatory, and nic attach choices arrive as a dict
-// rather than a list.
+// vm.go uses the vm.* methods of the middleware. The wizard reads the
+// VMs, the bridge choices and the ISO files in the image location. The
+// jobs write: they create VMs, attach devices and clone. The API docs and
+// the official MCP reference set the shapes, and the tests keep them.
+// The code handles two 25.10 quirks on purpose: a display needs a
+// password, and the NIC attach choices come as a dict, not a list.
 
 import (
 	"context"
@@ -41,8 +40,8 @@ func (v *VMState) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-// VMRow is one entry of vm.query — the clone list and the wizard's
-// name-collision guard need only these three fields.
+// VMRow is one entry of vm.query. The clone list and the name check
+// of the wizard need only these three fields.
 type VMRow struct {
 	ID     int     `json:"id"`
 	Name   string  `json:"name"`
@@ -50,9 +49,9 @@ type VMRow struct {
 }
 
 // VMCreateParams is what the wizard sends to vm.create. A zero value
-// leaves the field out, so the middleware default applies. The one
-// exception is a flag: a flag is sent only when true, because every
-// flag defaults to false on 25.10.
+// leaves the field out, so the middleware default applies. A flag is
+// the one exception: the client sends a flag only when it is true,
+// because every flag is false by default on 25.10.
 type VMCreateParams struct {
 	Name        string
 	Description string
@@ -83,11 +82,11 @@ type VMCreateParams struct {
 	UUID              string
 }
 
-// DiskDevice is a create-zvol disk. The wizard only ever provisions
-// a new zvol, so the shape is closed to that: Zvol is the full
-// dataset path ("tank/vms/disk1"), and the middleware generates the
-// serial itself — sending one is refused. A zero tuning field is
-// left out so the middleware default applies.
+// DiskDevice is a disk on a new zvol. The wizard makes only new
+// zvols, so the shape allows only that. Zvol is the full dataset
+// path ("tank/vms/disk1"). The middleware makes the serial, and it
+// refuses a serial from the client. The client leaves out a zero
+// tuning field, so the middleware default applies.
 type DiskDevice struct {
 	Zvol           string
 	SizeMiB        uint64
@@ -107,11 +106,11 @@ type NicDevice struct {
 	TrustGuestRxFilters bool
 }
 
-// DisplayDevice is the console. Bind is always sent: the middleware
-// default binds 127.0.0.1, which would put the console out of reach
-// from every other machine on the LAN — the one default the wizard
-// must not inherit. NoWeb turns the web listener off; the zero value
-// keeps it on, because the in-browser console needs it.
+// DisplayDevice is the console. The client always sends Bind. The
+// middleware default is 127.0.0.1, and no other machine on the LAN can
+// reach a console there. The wizard must not use that default. NoWeb
+// turns the TrueNAS web listener off for a SPICE device. A VNC device
+// never gets one: see VMAttachDisplay.
 type DisplayDevice struct {
 	Type       string // VNC or SPICE
 	Password   string // 25.10 requires a non-blank one
@@ -144,11 +143,11 @@ func (c *Client) VMs(ctx context.Context) ([]VMRow, error) {
 	return out, nil
 }
 
-// VMInstance is the editable config of one VM as vm.get_instance
-// reports it — the fields the edit dialog shows, nothing more. The
-// json tags speak the middleware's snake_case because this struct
-// decodes the middleware's reply directly; the web layer re-encodes
-// what it serves the page.
+// VMInstance is the configuration of one VM that you can edit, as
+// vm.get_instance reports it. It has only the fields that the edit
+// dialog shows. The json tags use the snake_case of the middleware,
+// because this struct decodes the reply of the middleware. The web
+// layer encodes again what it serves to the page.
 type VMInstance struct {
 	ID          int     `json:"id"`
 	Name        string  `json:"name"`
@@ -185,10 +184,10 @@ type VMInstance struct {
 	SecureBoot     bool   `json:"enable_secure_boot"`
 }
 
-// VMDevice is one row of vm.device.query. Attributes stay the
-// middleware's open per-type map — a closed struct per dtype would
-// pretend a shape the schema does not promise, and the one field
-// every consumer keys on (dtype) decides what the map holds.
+// VMDevice is one row of vm.device.query. Attributes stays the open
+// map of the middleware, with a different shape for each type. A
+// struct for each dtype would claim a shape that the schema does not
+// give. The dtype field tells what the map holds.
 type VMDevice struct {
 	ID         int            `json:"id"`
 	Order      int            `json:"order"`
@@ -247,9 +246,9 @@ func (c *Client) VMDevices(ctx context.Context, id int) ([]VMDevice, error) {
 	return items, nil
 }
 
-// HasDevice reports whether deviceID belongs to vmID — the guard a
-// device update or delete submits against, so a fabricated id from
-// a browser cannot reach another VM's device.
+// HasDevice tells if deviceID belongs to vmID. A device update or
+// delete uses this guard. Thus a false id from a browser cannot reach
+// the device of another VM.
 func (c *Client) HasDevice(ctx context.Context, vmID, deviceID int) (bool, error) {
 	devices, err := c.VMDevices(ctx, vmID)
 	if err != nil {
@@ -263,9 +262,10 @@ func (c *Client) HasDevice(ctx context.Context, vmID, deviceID int) (bool, error
 	return false, nil
 }
 
-// VMUpdateFields applies a config update. The field map is the
-// middleware's open schema — the caller decides what changes, and
-// the middleware validates every value against live host state.
+// VMUpdateFields applies a change to the configuration. The field
+// map follows the open schema of the middleware. The caller decides
+// what changes, and the middleware checks every value against the
+// live state of the host.
 func (c *Client) VMUpdateFields(ctx context.Context, id int, fields map[string]any) error {
 	if _, err := c.Call(ctx, "vm.update", id, fields); err != nil {
 		return fmt.Errorf("update vm id %d: %w", id, err)
@@ -273,10 +273,11 @@ func (c *Client) VMUpdateFields(ctx context.Context, id int, fields map[string]a
 	return nil
 }
 
-// VMUpdateDevice applies a partial device update: order and/or
-// attributes, merged with what is stored. Attribute changes to a
-// running VM are refused by the middleware unless force is set —
-// the refusal is the honest answer, so no force is sent here.
+// VMUpdateDevice changes part of a device: the order, the
+// attributes, or both. The middleware merges them with the stored
+// values. The middleware refuses attribute changes to a running VM
+// without force. That refusal is the correct answer, so the client
+// does not send force.
 func (c *Client) VMUpdateDevice(ctx context.Context, id int, fields map[string]any) error {
 	if _, err := c.Call(ctx, "vm.device.update", id, fields); err != nil {
 		return fmt.Errorf("update device id %d: %w", id, err)
@@ -284,12 +285,12 @@ func (c *Client) VMUpdateDevice(ctx context.Context, id int, fields map[string]a
 	return nil
 }
 
-// VMDeleteDevice removes one device. The flags are the caller's
-// explicit choice: zvol destroys the disk volume, raw_file unlinks
-// a raw image; both default false so a plain remove never destroys
-// data. The middleware refuses while the VM runs, even with force.
-// The option is "zvol" here. vm.delete uses "zvols", and 25.10 refuses
-// that spelling on vm.device.delete.
+// VMDeleteDevice removes one device. The caller sets the flags. zvol
+// destroys the disk volume, and raw_file deletes a raw image. Both are
+// false by default, so a plain remove never destroys data. The
+// middleware refuses while the VM runs, also with force. The option is
+// "zvol" here. vm.delete uses "zvols", and 25.10 refuses that spelling
+// on vm.device.delete.
 func (c *Client) VMDeleteDevice(ctx context.Context, id int, zvol, rawFile, force bool) error {
 	_, err := c.Call(ctx, "vm.device.delete", id, map[string]any{
 		"zvol":     zvol,
@@ -303,11 +304,11 @@ func (c *Client) VMDeleteDevice(ctx context.Context, id int, zvol, rawFile, forc
 }
 
 // VMCreate makes the VM row and returns the new id. The call always
-// sends the two flags the recon proved matter: no implicit display
-// device (the wizard attaches its own), and no autostart (a
-// half-built VM must never come up at the next host boot —
-// autostart is enabled by a separate update once every device has
-// attached).
+// sends two flags that the live tests found necessary:
+//   - No automatic display device: the wizard attaches its own.
+//   - No autostart: a VM with missing devices must never start at the
+//     next host boot. A separate update turns autostart on after every
+//     device attaches.
 func (c *Client) VMCreate(ctx context.Context, p VMCreateParams) (int, error) {
 	req := map[string]any{
 		"name":                  p.Name,
@@ -379,9 +380,9 @@ func (c *Client) VMCreate(ctx context.Context, p VMCreateParams) (int, error) {
 	return r.ID, nil
 }
 
-// VMClone clones VM id under a new name — config, devices and zvol
-// contents — the middleware's own clone verb, the one the TrueNAS
-// UI's clone button uses.
+// VMClone copies VM id under a new name: the configuration, the devices
+// and the zvol contents. It uses the middleware's own clone verb, which
+// the clone button of the TrueNAS UI also uses.
 func (c *Client) VMClone(ctx context.Context, id int, name string) error {
 	res, err := c.Call(ctx, "vm.clone", id, name)
 	if err != nil {
@@ -394,10 +395,10 @@ func (c *Client) VMClone(ctx context.Context, id int, name string) error {
 	return nil
 }
 
-// VMDelete removes the VM row. zvols is the caller's explicit
-// choice: true also destroys the disk volumes; the provision job's
-// rollback passes false — a zvol that was created is kept and
-// named, never silently destroyed.
+// VMDelete removes the VM row. The caller sets zvols. True also
+// destroys the disk volumes. The rollback of the provision job sends
+// false: it keeps a zvol that it made, names it, and never destroys
+// it silently.
 func (c *Client) VMDelete(ctx context.Context, id int, zvols bool) error {
 	_, err := c.Call(ctx, "vm.delete", id, map[string]any{"zvols": zvols, "force": false})
 	if err != nil {
@@ -406,9 +407,9 @@ func (c *Client) VMDelete(ctx context.Context, id int, zvols bool) error {
 	return nil
 }
 
-// VMStart starts a VM through the middleware. TrueNAS writes the libvirt
-// domain from its own device list before it starts the VM, so devices
-// added or changed since the last start take effect. A libvirt start
+// VMStart starts a VM through the middleware. Before TrueNAS starts the
+// VM, it writes the libvirt domain from its own device list. Thus the
+// devices added or changed after the last start work. A libvirt start
 // skips that step and boots the old definition. The call sends only the
 // id, so the middleware defaults apply. Some releases answer with a job
 // id; the client then waits for that job.
@@ -425,9 +426,9 @@ func (c *Client) VMStart(ctx context.Context, id int) error {
 	return nil
 }
 
-// VMSetAutostart is the second half of a create with autostart:
-// called only after every device has attached, so a VM that failed
-// mid-build never starts at the next host boot.
+// VMSetAutostart is the second half of a create with autostart. The job
+// calls it only after every device attaches. Thus a VM whose create
+// failed never starts at the next host boot.
 func (c *Client) VMSetAutostart(ctx context.Context, id int, on bool) error {
 	_, err := c.Call(ctx, "vm.update", id, map[string]any{"autostart": on})
 	if err != nil {
@@ -450,7 +451,7 @@ func (c *Client) attachDevice(ctx context.Context, vmID, order int, attrs map[st
 	return nil
 }
 
-// VMAttachDisk provisions a new zvol and attaches it. Size rides as
+// VMAttachDisk provisions a new zvol and attaches it. Size goes as
 // bytes because that is what zvol_volsize takes. The serial stays with
 // the middleware, which generates it.
 func (c *Client) VMAttachDisk(ctx context.Context, vmID, order int, d DiskDevice) error {
@@ -473,9 +474,9 @@ func (c *Client) VMAttachDisk(ctx context.Context, vmID, order int, d DiskDevice
 	return c.attachDevice(ctx, vmID, order, attrs)
 }
 
-// VMAttachCdrom attaches an installer ISO. The middleware checks
-// that the file is readable by the libvirt user — the one check the
-// wizard cannot make earlier, so a bad ACL surfaces here, by design.
+// VMAttachCdrom attaches an installer ISO. The middleware checks that
+// the libvirt user can read the file. The wizard cannot do that check
+// earlier, so a bad ACL shows here, by design.
 func (c *Client) VMAttachCdrom(ctx context.Context, vmID, order int, path string) error {
 	return c.attachDevice(ctx, vmID, order, map[string]any{
 		"dtype": "CDROM",
@@ -499,11 +500,11 @@ func (c *Client) VMAttachNic(ctx context.Context, vmID, order int, d NicDevice) 
 	return c.attachDevice(ctx, vmID, order, attrs)
 }
 
-// VMAttachDisplay attaches the console. Web is sent explicitly, so a
-// changed middleware default cannot change the device. TrueNAS 25.10
-// refuses web access on a VNC device ("please use SPICE instead"), so
-// a VNC device always gets web false and no web port. The browser
-// console for VNC goes through Pademelon's own proxy instead.
+// VMAttachDisplay attaches the console. The client always sends web, so
+// a new middleware default cannot change the device. TrueNAS 25.10
+// refuses web access on a VNC device ("please use SPICE instead"). Thus a
+// VNC device always gets web false and no web port. The browser console
+// for VNC goes through Pademelon's own proxy.
 func (c *Client) VMAttachDisplay(ctx context.Context, vmID, order int, d DisplayDevice) error {
 	web := !d.NoWeb && !strings.EqualFold(d.Type, "VNC")
 	attrs := map[string]any{
@@ -528,10 +529,10 @@ func (c *Client) VMAttachDisplay(ctx context.Context, vmID, order int, d Display
 	return c.attachDevice(ctx, vmID, order, attrs)
 }
 
-// NicAttachChoices lists what a NIC can attach to. 25.10 answers
-// with a dict keyed by interface; later builds answer with a list
-// of {value,label} rows — both are accepted so a TrueNAS upgrade
-// does not break the wizard's dropdown.
+// NicAttachChoices lists what a NIC can attach to. 25.10 answers with
+// a dict, with one key for each interface. Later builds answer with a
+// list of {value,label} rows. The client accepts both, so a TrueNAS
+// upgrade does not break the drop-down of the wizard.
 func (c *Client) NicAttachChoices(ctx context.Context) ([]string, error) {
 	res, err := c.Call(ctx, "vm.device.nic_attach_choices")
 	if err != nil {
@@ -559,10 +560,10 @@ func (c *Client) NicAttachChoices(ctx context.Context) ([]string, error) {
 	return out, nil
 }
 
-// ISOs lists the ISO files in one dataset — the settings' image
-// location. Only the names come back; the wizard remembers the
-// dataset and composes the /mnt path when it submits, and the
-// provision job re-validates both parts.
+// ISOs lists the ISO files in one dataset, the image location of the
+// settings. It returns only the names. The wizard keeps the dataset
+// and makes the /mnt path when it submits. The provision job checks
+// both parts again.
 func (c *Client) ISOs(ctx context.Context, dataset string) ([]string, error) {
 	if err := ValidDatasetName(dataset); err != nil {
 		return nil, err
@@ -593,11 +594,12 @@ func (c *Client) ISOs(ctx context.Context, dataset string) ([]string, error) {
 	return out, nil
 }
 
-// ValidDatasetName accepts the plain dataset paths the middleware's
-// own guards also enforce — no dot-prefixed component (its
-// bookkeeping), no traversal, no absolute path. The wizard's
-// settings chose the dataset, but the value still crosses the wire
-// from a browser, so it is checked here rather than trusted.
+// ValidDatasetName accepts the plain dataset paths that the guards of
+// the middleware also accept. A part must not start with a dot,
+// because those are datasets of the middleware. There must be no
+// "..", and no absolute path. The settings of the wizard chose the
+// dataset, but the value still comes from a browser. Thus this
+// function checks it and does not trust it.
 func ValidDatasetName(dataset string) error {
 	if dataset == "" {
 		return fmt.Errorf("dataset name is empty")

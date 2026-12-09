@@ -1,10 +1,10 @@
 // vncproxy.go carries the browser console. TrueNAS 25.10 runs a web
-// display (websockify) for SPICE devices only and refuses web access on
-// a VNC device. noVNC needs a websocket that carries the raw VNC stream,
-// so Pademelon supplies that websocket itself: the route accepts a
-// websocket on its own origin and copies the bytes to the VM's VNC port
-// over TCP. The target always comes from the poller's cache, never from
-// the request, so the route is not an open proxy.
+// display (websockify) only for SPICE devices, and refuses web access on
+// a VNC device. noVNC needs a websocket that carries the raw VNC stream.
+// Thus Pademelon gives that websocket itself. The route accepts a
+// websocket on its own origin, and copies the bytes to the VNC port of
+// the VM over TCP. The target always comes from the poller's cache,
+// never from the request, so the route is not an open proxy.
 
 package web
 

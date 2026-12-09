@@ -9,9 +9,10 @@ import (
 	"time"
 )
 
-// TestLiveSnapshots runs against a real NAS when the environment points at
-// one — the wire-format check the in-process fake can only approximate.
-// CI skips it (no TRUENAS_HOST); locally:
+// TestLiveSnapshots runs against a real NAS when the environment names
+// one. It checks the wire format, which the fake can only copy
+// approximately. CI skips it, because CI has no TRUENAS_HOST. To run it
+// locally:
 //
 //	TRUENAS_HOST=192.168.1.100 TRUENAS_API_KEY_FILE=.truenas-api-key \
 //	  go test ./internal/truenas/ -run TestLiveSnapshots -v
@@ -72,7 +73,7 @@ func TestLiveSnapshots(t *testing.T) {
 	t.Logf("dataset %s: %d snapshot(s)", dataset, len(list))
 	for i, s := range list {
 		if i >= 5 {
-			t.Logf("  … and %d more", len(list)-5)
+			t.Logf("  and %d more", len(list)-5)
 			break
 		}
 		t.Logf("  %s created=%d used=%d referenced=%d", s.Name, s.Created, s.Used, s.Referenced)
@@ -89,7 +90,7 @@ func TestLiveSnapshots(t *testing.T) {
 
 // TestLiveCreateSnapshot is the real write cycle: create through
 // Pademelon's client, see it in the query, delete it again. The same
-// class of live test that the recon script ran by hand, this time through
+// class of live test that the live test script ran by hand, this time through
 // the shipped code path. Skipped without TRUENAS_HOST, like the list
 // test above.
 func TestLiveCreateSnapshot(t *testing.T) {
@@ -176,10 +177,11 @@ func TestLiveCreateSnapshot(t *testing.T) {
 	t.Logf("create/query/delete cycle complete on %s", dataset)
 }
 
-// TestLiveDatasets pins the pool.dataset.query reply shape against a real
-// NAS — the field names Datasets decodes, and the filter's assumption that
-// plain filesystems carry type FILESYSTEM. Skipped like the snapshot live
-// tests; run it with the same TRUENAS_* variables.
+// TestLiveDatasets checks the reply shape of pool.dataset.query against a
+// real NAS. It checks the field names that Datasets decodes. It also checks
+// that a plain filesystem has the type FILESYSTEM, as the filter expects.
+// CI skips it as it skips the snapshot live tests. Run it with the same
+// TRUENAS_* variables.
 func TestLiveDatasets(t *testing.T) {
 	host := os.Getenv("TRUENAS_HOST")
 	if host == "" {
@@ -233,7 +235,7 @@ func TestLiveDatasets(t *testing.T) {
 	}
 	for i, name := range list {
 		if i >= 10 {
-			t.Logf("  … and %d more", len(list)-10)
+			t.Logf("  and %d more", len(list)-10)
 			break
 		}
 		t.Logf("  %s", name)

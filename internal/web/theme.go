@@ -4,9 +4,9 @@ package web
 // server swaps it for the configured default; -theme sets that.
 const DefaultTheme = "indigo-night"
 
-// themes is the allowlist of palettes defined in index.html. It must stay in
-// sync with the THEMES map in the page's head script and the picker options —
-// the tests in theme_test.go enforce all three.
+// themes is the allowlist of palettes in index.html. It must match the
+// THEMES map in the head script of the page and the options of the picker.
+// The tests in theme_test.go check all three.
 var themes = []string{
 	"bento",
 	"melon",

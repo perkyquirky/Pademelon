@@ -1,9 +1,9 @@
 package actions
 
-// provision.go — the middleware-side VM writes: create with device
-// attach, and clone. The same zone rule as the snapshot calls: the
-// vm.* verbs are only reachable from this package, and every one of
-// them rides a job with steps, so the pills tell the story.
+// provision.go has the VM writes on the middleware side: create with
+// device attach, and clone. The zone rule of the snapshot calls also
+// applies: only this package can reach the vm.* verbs. Each of them
+// runs in a job with steps, so the pills show the progress.
 
 import (
 	"context"
@@ -63,9 +63,9 @@ type CreateVMOpts struct {
 	NIC     *CreateNIC     `json:"nic"`
 	Display *CreateDisplay `json:"display"`
 
-	// CloneOf > 0 turns the request into a clone of that VM id: the
-	// middleware copies its config, devices and zvol contents, and
-	// every other field here is ignored.
+	// CloneOf > 0 makes the request a clone of that VM id. The
+	// middleware copies its configuration, devices and zvol contents.
+	// The job ignores all other fields.
 	CloneOf int `json:"cloneOf"`
 }
 
@@ -108,10 +108,11 @@ type CreateDisplay struct {
 	Wait       bool   `json:"wait"`
 }
 
-// VMProvisioner is the vm.* middleware surface the provision jobs
-// use. The snapshot verbs keep their own MiddlewareClient; widening
-// that one to reach these would couple two features that fail
-// independently. nil keeps create and clone refused at submit time.
+// VMProvisioner is the set of vm.* middleware calls that the
+// provision jobs use. The snapshot verbs keep their own
+// MiddlewareClient. One interface for both would join two features
+// that fail separately. With nil, the store refuses create and clone
+// at submit time.
 type VMProvisioner interface {
 	VMCreate(ctx context.Context, p truenas.VMCreateParams) (int, error)
 	VMClone(ctx context.Context, id int, name string) error
@@ -127,11 +128,11 @@ type VMProvisioner interface {
 	VMDevices(ctx context.Context, id int) ([]truenas.VMDevice, error)
 }
 
-// SubmitCreateVM queues a fresh-VM build: create the row, attach
-// each device in turn, enable autostart last. The middleware owns
-// the deep checks (name collisions, memory limits, port clashes);
-// this layer owns the shape checks and the sequencing, including
-// the rollback below.
+// SubmitCreateVM queues the build of a new VM. The job makes the
+// row, attaches each device in turn, and turns autostart on last.
+// The middleware does the deep checks: same names, memory limits
+// and ports that clash. This layer does the shape checks and the
+// sequence, with the rollback below.
 func (s *Store) SubmitCreateVM(opts CreateVMOpts) (*Job, error) {
 	if s.cfg.Provisioner == nil {
 		return nil, ErrMiddlewareOff
@@ -183,11 +184,10 @@ func (s *Store) SubmitCloneVM(sourceID int, name string) (*Job, error) {
 	})
 }
 
-// registerProvision is the create/clone counterpart of register:
-// the same single-flight and the same clone-under-lock rules, but
-// the runner never borrows the libvirt connection — a VM can be
-// built while libvirt itself is restarting, and a failed dial must
-// not fail a middleware job.
+// registerProvision is register for the middleware jobs. It uses the
+// same single-flight rule and the same clone-under-lock rule. But the
+// runner never borrows the libvirt connection. A middleware job can
+// run while libvirt restarts, and a failed dial must not fail it.
 func (s *Store) registerProvision(job *Job, run func(ctx context.Context) (string, error)) (*Job, error) {
 	s.mu.Lock()
 	s.sweepLocked(s.cfg.Now())
@@ -259,8 +259,8 @@ func (s *Store) provisionBound() time.Duration {
 	return clocks.ProvisionTimeout
 }
 
-// createSteps pre-builds the pill list from what the wizard asked
-// for — a device that was not requested simply never gets a pill.
+// createSteps makes the pill list from what the wizard asked for. A
+// device that the wizard did not ask for gets no pill.
 func createSteps(opts CreateVMOpts) []JobStep {
 	steps := []JobStep{{Name: StepCreate, State: StepPending}}
 	if opts.ISO != nil {
@@ -281,12 +281,12 @@ func createSteps(opts CreateVMOpts) []JobStep {
 	return steps
 }
 
-// provisionCreate runs the build sequence. Devices attach with the
-// ISO first in boot order so an installer VM boots its media before
-// the disk. A device that fails to attach rolls the whole VM back:
-// the middleware deletes the half-built row — zvols kept, never
-// silently destroyed — and the error names what was kept, the same
-// flow the TrueNAS UI's own wizard uses.
+// provisionCreate runs the build sequence. The ISO is first in the
+// boot order, so an installer VM boots its media before the disk. If
+// a device does not attach, the job rolls the whole VM back. The
+// middleware deletes the incomplete row. It keeps the zvols and never
+// destroys them silently, and the error names what it kept. The
+// wizard of the TrueNAS UI does the same.
 func (s *Store) provisionCreate(ctx context.Context, job *Job, opts CreateVMOpts) (string, error) {
 	p := s.cfg.Provisioner
 
@@ -401,8 +401,8 @@ func (s *Store) provisionCreate(ctx context.Context, job *Job, opts CreateVMOpts
 	if opts.Autostart {
 		s.setStep(job, StepAutostart, StepActive, "")
 		if err := p.VMSetAutostart(ctx, id, true); err != nil {
-			// A VM that built fine but will not auto-start is not a
-			// broken VM — report it, keep the VM, no rollback.
+			// A VM without autostart is not a broken VM. Report it,
+			// keep the VM, and do not roll back.
 			s.setStep(job, StepAutostart, StepFailed, err.Error())
 			return fmt.Sprintf("%s created (autostart could not be enabled: %v)", opts.Name, err), nil
 		}
@@ -429,9 +429,9 @@ func (s *Store) skipPendingAfter(job *Job, name string) {
 }
 
 // normalizeCreate applies the wizard's defaults and checks the
-// shapes the middleware would reject anyway — failing here keeps
-// the error next to the field that caused it, in the dialog, rather
-// than as a middleware refusal mid-job with a half-built VM.
+// shapes that the middleware would refuse. A failure here shows the
+// error in the dialog, next to the field that caused it. Without it,
+// the middleware refuses during the job and leaves a part-built VM.
 func normalizeCreate(opts *CreateVMOpts) error {
 	if err := validVMName(opts.Name); err != nil {
 		return err
@@ -521,7 +521,8 @@ func normalizeDisplay(d *CreateDisplay) error {
 	}
 	switch {
 	case d.Bind == "":
-		// The middleware default of 127.0.0.1 would hide the console from the LAN.
+		// The middleware default of 127.0.0.1 would hide the console from the
+		// LAN.
 		d.Bind = "0.0.0.0"
 	case net.ParseIP(d.Bind) == nil:
 		return fmt.Errorf("%w: display bind address %q is not an IP address", ErrBadCreate, d.Bind)
@@ -535,12 +536,11 @@ func normalizeDisplay(d *CreateDisplay) error {
 	return nil
 }
 
-// normalizeVMChoices validates the three enum fields the wizard and
-// the edit dialog share, applying the wizard's defaults to empty
-// values — the author's spec: host passthrough unless asked
-// otherwise. bad carries the caller's sentinel: create wraps
-// ErrBadCreate, update wraps ErrBadUpdate; both map to a 400 at
-// the route either way.
+// normalizeVMChoices checks the three enum fields of the wizard and
+// the edit dialog. It applies the wizard's defaults to empty values:
+// host passthrough, unless the user asks for a different mode. bad is
+// the caller's sentinel: create gives ErrBadCreate, and update gives
+// ErrBadUpdate. The route maps both to a 400.
 func normalizeVMChoices(bad error, bootloader, cpuMode, clock *string) error {
 	switch *bootloader {
 	case "":
@@ -620,14 +620,14 @@ func updateFields(opts UpdateVMOpts) map[string]any {
 
 // DisplayResolutions lists the display resolutions vm.device.create
 // accepts on 25.10. The page's picker must offer the same set; a sync
-// test in internal/web pins that.
+// test in internal/web checks that.
 var DisplayResolutions = []string{
 	"1920x1200", "1920x1080", "1600x1200", "1600x900", "1400x1050",
 	"1280x1024", "1280x720", "1024x768", "800x600", "640x480",
 }
 
-// The shapes below mirror the patterns in the middleware's schema, so
-// a bad value fails next to its field and not in the middle of a job.
+// The shapes below copy the patterns of the middleware's schema. Thus a
+// bad value fails next to its field, and not in the middle of a job.
 var (
 	cpuSetPattern = regexp.MustCompile(`^[0-9,^-]+$`)
 	tokenPattern  = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
@@ -711,9 +711,9 @@ func normalizeNIC(n *CreateNIC) error {
 	return nil
 }
 
-// validVMName checks the shape before the middleware adds its own
-// rules (uniqueness among live VMs). Letters, digits, dash,
-// underscore and dot — the set the TrueNAS UI's own field accepts.
+// validVMName checks the shape before the middleware applies its
+// own rules, for example a unique name. It accepts letters, digits,
+// dash, underscore and dot, as the field of the TrueNAS UI does.
 func validVMName(name string) error {
 	if name == "" {
 		return fmt.Errorf("%w: name is empty", ErrBadCreate)
@@ -732,10 +732,10 @@ func validVMName(name string) error {
 	return nil
 }
 
-// UpdateVMOpts is the edit dialog's settings save. Domain is the
-// libvirt name for the job registry; ID is the middleware's VM id,
-// resolved by the web layer from the poller's cache so a request
-// can never name an id the dashboard has not shown.
+// UpdateVMOpts is the settings save of the edit dialog. Domain is the
+// libvirt name for the job registry. ID is the middleware's VM id. The
+// web layer finds it in the poller's cache, so a request can never give
+// an id that the dashboard did not show.
 type UpdateVMOpts struct {
 	Domain      string `json:"domain"`
 	ID          int    `json:"id"`
@@ -750,8 +750,8 @@ type UpdateVMOpts struct {
 
 	// The fields below match vm.update on 25.10. The edit dialog sends
 	// the full form, so a zero value or an empty string is a real
-	// choice: it clears the field (null) or turns the flag off. A zero
-	// cores, threads or shutdown timeout is left out.
+	// choice. It clears the field (null) or turns the flag off. The job
+	// leaves out a zero cores, threads or shutdown timeout.
 	Cores             int    `json:"cores"`
 	Threads           int    `json:"threads"`
 	CPUSet            string `json:"cpuset"`
@@ -769,9 +769,8 @@ type UpdateVMOpts struct {
 	CommandLineArgs   string `json:"commandLineArgs"`
 }
 
-// DeviceUpdateOpts changes one device's attributes. Device ids are
-// guarded at submit: the id must be one the middleware currently
-// lists under that VM.
+// DeviceUpdateOpts changes the attributes of one device. The submit
+// checks the device id: the middleware must list it under that VM now.
 type DeviceUpdateOpts struct {
 	Domain     string         `json:"domain"`
 	VMID       int            `json:"vmId"`
@@ -790,9 +789,9 @@ type DeviceDeleteOpts struct {
 	Force   bool   `json:"force"`
 }
 
-// SubmitVMUpdate saves the edit dialog's settings: one middleware
-// call, one job, no steps — the state and detail line tell the
-// story.
+// SubmitVMUpdate saves the settings of the edit dialog. It is one
+// middleware call in one job, with no steps. The state and the
+// detail line tell the result.
 func (s *Store) SubmitVMUpdate(opts UpdateVMOpts) (*Job, error) {
 	if s.cfg.Provisioner == nil {
 		return nil, ErrMiddlewareOff
@@ -837,10 +836,9 @@ func (s *Store) SubmitVMUpdate(opts UpdateVMOpts) (*Job, error) {
 	})
 }
 
-// SubmitDeviceUpdate changes one device's attributes. The device id
-// is checked against a live middleware answer at submit — the same
-// blast-radius rule the snapshot ids follow — so a fabricated id
-// cannot reach another VM's device.
+// SubmitDeviceUpdate changes the attributes of one device. At submit,
+// it checks the device id against a live middleware answer, as for the
+// snapshot ids. Thus a false id cannot reach the device of another VM.
 func (s *Store) SubmitDeviceUpdate(ctx context.Context, opts DeviceUpdateOpts) (*Job, error) {
 	if s.cfg.Provisioner == nil {
 		return nil, ErrMiddlewareOff
@@ -875,7 +873,7 @@ func (s *Store) SubmitDeviceUpdate(ctx context.Context, opts DeviceUpdateOpts) (
 }
 
 // SubmitDeviceDelete removes one device. The same live id guard as
-// the update; zvol and raw_file ride the request untouched, as the
+// the update; zvol and raw_file go in the request with no change, as the
 // operator's explicit choices.
 func (s *Store) SubmitDeviceDelete(ctx context.Context, opts DeviceDeleteOpts) (*Job, error) {
 	if s.cfg.Provisioner == nil {

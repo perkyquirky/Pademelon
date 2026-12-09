@@ -19,7 +19,7 @@ type DatasetInfo struct {
 	Volsize   int64
 }
 
-// ErrNoDataset is returned when the dataset does not exist.
+// Dataset returns ErrNoDataset when the dataset does not exist.
 var ErrNoDataset = errors.New("dataset does not exist")
 
 // zfsNumber reads a {parsed, rawvalue, value} property as a number.

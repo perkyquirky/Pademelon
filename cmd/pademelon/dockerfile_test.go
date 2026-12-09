@@ -12,10 +12,10 @@ import (
 	"pademelon/internal/clocks"
 )
 
-// TestDockerfileHealthcheckTimeoutExceedsProbe keeps the Dockerfile's
-// HEALTHCHECK and clocks.ProbeTimeout from drifting apart: the self-probe
-// must give up before Docker kills the check, or Docker fails checks
-// that would otherwise pass. See clocks.ProbeTimeout.
+// TestDockerfileHealthcheckTimeoutExceedsProbe keeps the HEALTHCHECK of
+// the Dockerfile and clocks.ProbeTimeout in step. The self-probe must stop
+// before Docker stops the check. If not, Docker fails checks that would
+// pass. See clocks.ProbeTimeout.
 func TestDockerfileHealthcheckTimeoutExceedsProbe(t *testing.T) {
 	data, err := os.ReadFile("../../Dockerfile")
 	if errors.Is(err, fs.ErrNotExist) {

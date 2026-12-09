@@ -16,7 +16,7 @@
 </style>
 </head>
 <body>
-<div id="bar"><b>console — <span id="name"></span></b><span id="status">loading…</span></div>
+<div id="bar"><b>console — <span id="name"></span></b><span id="status">loading</span></div>
 <div id="pane"></div>
 <script type="module">
 import RFB from "/novnc/core/rfb.js";
@@ -40,7 +40,7 @@ try {
   // has no web access for VNC devices, so the page never dials TrueNAS.
   const scheme = location.protocol === "https:" ? "wss://" : "ws://";
   const url = scheme + location.host + "/api/vm/" + encodeURIComponent(name) + "/vnc";
-  status.textContent = "connecting…";
+  status.textContent = "connecting";
   // An empty string is a real password to noVNC, and the server then
   // refuses it. With no known password, send no credentials, so noVNC
   // raises credentialsrequired and the page asks for one.

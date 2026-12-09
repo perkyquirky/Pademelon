@@ -1,8 +1,8 @@
-// Command pademelon serves a dashboard of the VMs running on a
-// TrueNAS Scale host.
+// Command pademelon serves a dashboard of the VMs running on a TrueNAS
+// Scale host.
 //
-// It talks to libvirt over the host's unix socket and to each VM's QEMU guest
-// agent through libvirt.
+// It connects to libvirt over the host's unix socket and to each VM's
+// QEMU guest agent through libvirt.
 package main
 
 import (
@@ -33,7 +33,7 @@ import (
 	"pademelon/internal/web"
 )
 
-// version is stamped in at build time with -ldflags "-X main.version=...".
+// The build sets version with -ldflags "-X main.version=<version>".
 var version = "dev"
 
 func main() {
@@ -122,10 +122,10 @@ func main() {
 		os.Exit(2)
 	}
 
-	// The snapshot auto-refresh interval follows the same flag-then-env
-	// shape. It only ever drives open panels, but a floor still applies:
-	// the middleware's snapshot queries are the expensive kind, and a
-	// value below the floor would keep one running almost continuously.
+	// The snapshot auto-refresh interval uses the same order: the flag,
+	// then the environment. It applies only to open panels, but it has a
+	// minimum. The middleware's snapshot queries are slow, and a lower
+	// value would keep one running almost all the time.
 	snapshotRefresh, err := resolveSnapshotAutoRefresh(*snapAutoRF)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "pademelon: %v\n", err)
@@ -174,10 +174,10 @@ func main() {
 		log.Info("action routes disabled (-allow-actions is off); the dashboard is read-only")
 	}
 
-	// The middleware client owns its own connection: dial, login and
-	// keepalive live on the background loop below. The web layer reads
-	// its status, and the snapshot service rides it for on-demand list
-	// fetches — the one place a request may trigger middleware work.
+	// The middleware client owns its connection. The background loop
+	// below dials, logs in and sends keepalives. The web layer reads
+	// its status. The snapshot service uses it for list fetches; that
+	// is the one place where a request can start middleware work.
 	var truenasClient *truenas.Client
 	if truenasAddr != "" {
 		tn, err := truenas.New(truenas.Config{
@@ -208,11 +208,11 @@ func main() {
 
 	cache := model.NewCache()
 
-	// The snapshot service owns the on-demand middleware reads: a fetch
-	// starts when a panel opens, when the refresh button asks, or when
-	// the action layer verifies a snapshot id — never on a timer. One VM
-	// at a time, so the middleware's expensive per-dataset queries never
-	// stack.
+	// The snapshot service owns the middleware reads. A fetch starts
+	// when a panel opens, when you click the refresh button, or when the
+	// action layer checks a snapshot id. A fetch never starts on a timer.
+	// It fetches for one VM at a time, so the slow queries for each
+	// dataset never add together.
 	var snapService *snapshots.Service
 	if truenasClient != nil {
 		snapService = snapshots.New(snapshots.Config{
@@ -223,10 +223,10 @@ func main() {
 		})
 	}
 
-	// Everything that wants an early poll asks this channel: the web
-	// layer's refresh button, finished action jobs, and agent lifecycle
-	// events. The channel has one slot and is non-blocking: a nudge that
-	// arrives while one is already pending is dropped, not queued.
+	// All that needs an early poll uses this channel: the refresh
+	// button of the web layer, finished action jobs, and agent events.
+	// The channel has one slot and does not block. It drops a nudge that
+	// comes while another nudge waits, and does not queue it.
 	nudge := make(chan struct{}, 1)
 
 	src := libvirtsrc.New(libvirtsrc.Config{
@@ -248,10 +248,10 @@ func main() {
 	})
 	defer src.Close()
 
-	// Typed-nil trap: declaring this as *actions.Store would put a nil
-	// pointer inside a non-nil interface when actions are off. Web would
-	// then register routes that panic on use (seen live: capabilities said
-	// "actions: true" while the startup log said disabled). The interface
+	// Typed nil trap. A *actions.Store type here would put a nil pointer
+	// in a non-nil interface when actions are off. Web would then register
+	// routes that panic when used. This occurred: capabilities said
+	// "actions: true" while the startup log said disabled. The interface
 	// type keeps "off" a real nil.
 	var actionStore web.ActionSubmitter
 	var vmSubmitter web.VMSubmitter // the create/clone slice, registered with the store
@@ -259,18 +259,18 @@ func main() {
 	var taskJobs web.TaskSubmitter  // the snapshot-task jobs; nil without the middleware
 	var zvolJobs web.ZvolSubmitter  // the zvol move and destroy jobs; nil without the middleware
 	if actionsOn {
-		// The middleware client joins the action store as its write
-		// partner: freeze/snapshot/thaw orchestration lives in actions,
-		// and the middleware call itself sits behind the interface — same
-		// zone rule as the libvirt verbs. nil (integration off) keeps
-		// snapshot jobs refused at submit time.
+		// The action store uses the middleware client for its writes.
+		// The freeze, snapshot and thaw sequence is in actions, and the
+		// middleware call is behind the interface. The libvirt verbs use
+		// the same zone rule. With nil (integration off), the store
+		// refuses snapshot jobs at submit time.
 		var tnForActions actions.MiddlewareClient
 		var tnGuard actions.SnapshotGuard
 		if truenasClient != nil {
 			tnForActions = truenasClient
 			tnGuard = snapService
 		}
-		// The VM provision job rides the same client behind its own
+		// The VM provision job uses the same client behind its own
 		// narrow interface; nil (integration off) keeps create and
 		// clone jobs refused at submit time.
 		var tnProvisioner actions.VMProvisioner
@@ -321,9 +321,10 @@ func main() {
 		go truenasClient.Run(ctx)
 	}
 	if sweepStore != nil {
-		// The startup sweep thaws any guest found frozen outside a job —
-		// the crash case that the in-memory marker cannot remember. The
-		// loop sweep force-thaws tracked guests held past FreezeHoldBound.
+		// The startup sweep thaws each guest that is frozen outside a
+		// job. That covers a crash, which the marker in memory cannot
+		// record. The loop sweep force-thaws each tracked guest that is
+		// frozen for longer than FreezeHoldBound.
 		go sweepStore.SweepFrozenOnce(ctx)
 		go sweepStore.SweepLoop(ctx)
 	}
@@ -364,14 +365,14 @@ func main() {
 		snapProvider = snapService
 	}
 
-	// The settings dialog's dataset list rides the same client, with the
+	// The settings dialog's dataset list uses the same client, with the
 	// same explicit var so "integration off" stays a real nil interface.
 	var dsProvider web.DatasetLister
 	if truenasClient != nil {
 		dsProvider = truenasClient
 	}
 
-	// The wizard's three pick lists ride the same client, the same
+	// The wizard's three pick lists use the same client, the same
 	// explicit-nil pattern.
 	var wizProvider web.WizardInventory
 	if truenasClient != nil {
@@ -385,7 +386,7 @@ func main() {
 		vmCfgProvider = truenasClient
 	}
 
-	// The ISO upload rides the same client's /_upload HTTP face.
+	// The ISO upload uses the /_upload HTTP endpoint of the same client.
 	var isoUploader web.ISOUploader
 	if truenasClient != nil {
 		isoUploader = truenasClient
@@ -437,22 +438,21 @@ func main() {
 	}
 }
 
-// pollLoop polls straight away, then on the interval, until ctx is done.
-// A nudge on the channel asks for an early poll. The refresh button,
-// finished action jobs and agent lifecycle events all send nudges.
-// Nudges are debounced: one that arrives sooner than clocks.NudgeInterval
-// after the previous poll is dropped. A browser that refreshes rapidly,
-// or an agent that starts and stops during a guest boot, therefore
-// cannot flood libvirt.
+// pollLoop polls at once, then at each interval, until ctx is done. A
+// nudge on the channel asks for an early poll. The refresh button,
+// finished action jobs and agent events all send nudges. The loop drops
+// a nudge that comes sooner than clocks.NudgeInterval after the last
+// poll. Thus a browser that refreshes quickly, or an agent that starts
+// and stops during a guest boot, cannot flood libvirt.
 //
-// The poll loop is purely libvirt: snapshot lists do not ride it. The
-// middleware's per-dataset queries are far too expensive to repeat on a
-// timer (a full round once stalled every poll to its budget), so they
-// happen on demand in internal/snapshots instead.
+// The poll loop reads only libvirt. It does not get the snapshot lists.
+// The middleware's queries for each dataset are too slow to repeat on a
+// timer; a full round once made every poll use its full time. Thus
+// internal/snapshots fetches them only when necessary.
 //
-// A failed poll is not fatal: the cache keeps the last good data and marks
-// it stale, and the next tick tries to reconnect. A libvirtd restart or a
-// NAS reboot should never need this container restarted.
+// A failed poll does not stop the program. The cache keeps the last good
+// data and marks it stale, and the next tick connects again. A libvirtd
+// restart or a NAS reboot must never need a restart of this container.
 func pollLoop(ctx context.Context, src *libvirtsrc.Source, cache *model.Cache, interval time.Duration, nudge chan struct{}, log *slog.Logger) {
 	poll := func() {
 		snap, err := src.Poll()
@@ -483,9 +483,9 @@ func pollLoop(ctx context.Context, src *libvirtsrc.Source, cache *model.Cache, i
 				last = time.Now()
 				continue
 			}
-			// Too soon after the last poll — but do not lose the request
-			// entirely (a finished action wants its state change
-			// noticed). Re-poke when the debounce window is over.
+			// Too soon after the last poll. But do not lose the request,
+			// because a finished action needs the poll to see its change.
+			// Nudge again at the end of the minimum interval.
 			time.AfterFunc(delay, func() {
 				select {
 				case nudge <- struct{}{}:
@@ -532,12 +532,15 @@ const minTokenLen = 16
 // placeholderToken is the example value in the compose files.
 const placeholderToken = "change-me-to-your-generated-token"
 
-// resolveToken picks the auth token from the first place that has one:
-// the -auth-token flag, then $PADAMELON_TOKEN, then the file named by
-// $PADAMELON_TOKEN_FILE (the Docker-secrets convention). The returned source
-// name is for the startup log only; the value is never logged. An explicitly
-// configured but empty value is an error — a typo should not silently
-// disable auth.
+// resolveToken gets the auth token from the first place that has one:
+//  1. the -auth-token flag
+//  2. $PADAMELON_TOKEN
+//  3. the file that $PADAMELON_TOKEN_FILE names (the Docker secrets
+//     convention).
+//
+// The source name that it returns is only for the startup log. The log
+// never shows the value. A value that you set but that is empty is an
+// error, because a typo must not silently turn auth off.
 func resolveToken(flagValue string) (token, source string, err error) {
 	switch {
 	case flagValue != "":
@@ -565,9 +568,9 @@ func resolveToken(flagValue string) (token, source string, err error) {
 }
 
 // resolveAllowActions combines the -allow-actions flag with the
-// PADAMELON_ALLOW_ACTIONS environment variable, for compose parity with
-// the token. A garbage value is an error, not a silent false — same
-// strictness as an explicitly-empty token.
+// PADAMELON_ALLOW_ACTIONS environment variable, as for the token in
+// compose. A bad value is an error, not a silent false. An empty token
+// that you set is also an error.
 func resolveAllowActions(flagValue bool) (bool, error) {
 	raw := strings.TrimSpace(os.Getenv("PADAMELON_ALLOW_ACTIONS"))
 	if raw == "" {
@@ -580,10 +583,10 @@ func resolveAllowActions(flagValue bool) (bool, error) {
 	return v, nil
 }
 
-// resolveTruenasHost picks the middleware address: the flag, then
-// $TRUENAS_HOST. Empty means the integration is off — the only soft
-// outcome in the middleware config, because "off" is a legitimate choice
-// while "half-configured" is not.
+// resolveTruenasHost gets the middleware address: the flag, then
+// $TRUENAS_HOST. Empty means that the integration is off. That is the
+// only empty value in the middleware configuration that is not an
+// error, because "off" is a valid choice and "incomplete" is not.
 func resolveTruenasHost(flagValue string) string {
 	if flagValue != "" {
 		return flagValue
@@ -603,11 +606,15 @@ func resolveTruenasUser(flagValue string) string {
 	return "pademelon"
 }
 
-// resolveTruenasKey picks the middleware API key the same way the auth
-// token resolves: flag, then $TRUENAS_API_KEY, then the file named by
-// $TRUENAS_API_KEY_FILE (the Docker-secrets convention). The source is
-// for the startup log only; the value is never logged. Configured but
-// empty is an error — the same strictness as the auth token.
+// resolveTruenasKey gets the middleware API key in the same order as the
+// auth token:
+//  1. the flag
+//  2. $TRUENAS_API_KEY
+//  3. the file that $TRUENAS_API_KEY_FILE names (the Docker secrets
+//     convention).
+//
+// The source is only for the startup log. The log never shows the value.
+// An empty value that you set is an error, as for the auth token.
 func resolveTruenasKey(flagValue string) (key, source string, err error) {
 	switch {
 	case flagValue != "":

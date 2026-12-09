@@ -8,9 +8,9 @@ import (
 	"pademelon/internal/model"
 )
 
-// loadFixture parses one of the testdata domain XMLs. Both fixtures are
-// sanitized copies of real dumpxml output from a TrueNAS box — the shapes
-// libvirt actually sends, not idealised ones.
+// loadFixture parses one of the testdata domain XMLs. Each fixture is a
+// copy of real dumpxml output from a TrueNAS host, with private data
+// removed. They have the shapes that libvirt sends, not ideal shapes.
 func loadFixture(t *testing.T, name string) domainXML {
 	t.Helper()
 	raw, err := os.ReadFile("testdata/" + name)

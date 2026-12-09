@@ -26,7 +26,7 @@ const FreezeSchema = truenas.PademelonSchemaPrefix + "auto-%Y-%m-%d_%H-%M"
 // ErrBadTask marks a task request that fails validation.
 var ErrBadTask = errors.New("bad task request")
 
-// TaskManager is the middleware surface for the task jobs.
+// TaskManager is the set of middleware calls for the task jobs.
 type TaskManager interface {
 	SnapshotTasks(ctx context.Context) ([]truenas.SnapshotTask, error)
 	CreateSnapshotTask(ctx context.Context, spec truenas.TaskSpec) (int, error)
@@ -37,10 +37,10 @@ type TaskManager interface {
 
 // TaskOpts is a task as the tasks dialog sends it.
 //
-// Freeze true makes a task that Pademelon runs with a guest freeze: it is
-// stored disabled in TrueNAS, with a pademelon- naming schema, so
-// TrueNAS never takes an unfrozen snapshot for it. Freeze false makes an
-// ordinary TrueNAS task; Enabled then switches it on or off.
+// Freeze true makes a task that Pademelon runs with a guest freeze.
+// TrueNAS keeps it disabled, with a pademelon- naming schema. Thus TrueNAS
+// never takes a snapshot without a freeze for it. Freeze false makes an
+// ordinary TrueNAS task, and Enabled turns it on or off.
 type TaskOpts struct {
 	Dataset       string            `json:"dataset"`
 	Recursive     bool              `json:"recursive"`

@@ -14,8 +14,9 @@ import (
 	"pademelon/internal/model"
 )
 
-// fakeActions is the whole ActionSubmitter surface, canned. It lets the
-// route tests walk status codes and envelopes without a hypervisor.
+// fakeActions is the whole ActionSubmitter interface, with set answers.
+// It lets the route tests walk status codes and envelopes without a
+// hypervisor.
 type fakeActions struct {
 	job        actions.Job
 	err        error
@@ -29,8 +30,8 @@ type fakeActions struct {
 func (f *fakeActions) Submit(domain string, action actions.Action) (*actions.Job, error) {
 	f.lastDomain, f.lastAction = domain, action
 	if f.err != nil {
-		// The real store returns the in-flight job alongside ErrInFlight,
-		// so the envelope can carry it; mimic that when one was planted.
+		// The real store returns the running job with ErrInFlight, so the
+		// reply can carry it. Do the same when the test gives a job.
 		if f.job.ID != "" {
 			return &f.job, f.err
 		}
@@ -87,10 +88,11 @@ func post(s *Server, path, cookie string, withCSRF bool) *httptest.ResponseRecor
 }
 
 func TestActionRoutesUnregisteredWithoutActions(t *testing.T) {
-	// Nil store: the routes do not exist at all. A read-only deployment is
-	// verifiably read-only at runtime, not just by grep. The mux answers a
-	// POST to an unregistered path with 405 — the page catch-all only
-	// serves GETs — which is the honest "this server does not do that".
+	// Nil store: the routes do not exist. You can see that a read-only
+	// deployment is read-only at runtime, not only with grep. The mux
+	// answers a POST to an unregistered path with 405, because the page
+	// route serves only GETs. That is the correct "this server does not do
+	// that".
 	s := newActionsTestServer("", nil)
 
 	rec := post(s, "/api/vm/14_alpine_test/shutdown", "", true)
@@ -104,9 +106,9 @@ func TestActionRoutesUnregisteredWithoutActions(t *testing.T) {
 }
 
 func TestTypedNilStoreCountsAsDisabled(t *testing.T) {
-	// Regression: a nil *Store inside the interface used to register
-	// routes that panicked on use — capabilities even claimed actions were
-	// on. A typed-nil must count as fully disabled, same as untyped nil.
+	// Regression: a nil *Store in the interface once registered routes
+	// that panicked when used. Capabilities also said that actions were
+	// on. A typed nil must count as off, as an untyped nil does.
 	var typedNil *actions.Store
 	s := New(Config{Cache: model.NewCache(), Log: discardLogger(), Theme: DefaultTheme, Actions: typedNil})
 
@@ -128,9 +130,9 @@ func TestActionRoutesRequireToken(t *testing.T) {
 		t.Errorf("action without credentials = %d, want 401", rec.Code)
 	}
 
-	// A CSRF-less request must be refused even with a valid token — the
-	// header is the second lock, and it costs a cross-site script a CORS
-	// preflight we never answer.
+	// The server must refuse a request without the CSRF header, also with
+	// a valid token. The header is the second lock: a cross-site script
+	// needs a CORS preflight for it, and the server never answers one.
 	req := httptest.NewRequest("POST", "/api/vm/14_alpine_test/shutdown", nil)
 	req.RemoteAddr = "203.0.113.7:4444"
 	req.Header.Set("Authorization", "Bearer tok-123")
@@ -161,8 +163,8 @@ func TestSubmitActionHappyPathAndErrors(t *testing.T) {
 		t.Errorf("submitter saw %s/%s", fa.lastDomain, fa.lastAction)
 	}
 
-	// Unknown verb: a wrong address, so 404 — not a 400 that implies the
-	// body was read.
+	// Unknown verb: a wrong address, so 404. A 400 would tell that the
+	// server read the body.
 	rec = post(s, "/api/vm/14_alpine_test/reboot-the-forest", cookie, true)
 	if rec.Code != http.StatusNotFound {
 		t.Errorf("unknown verb = %d, want 404", rec.Code)
@@ -184,8 +186,8 @@ func TestSubmitActionHappyPathAndErrors(t *testing.T) {
 		t.Errorf("409 body should explain itself, got: %s", rec.Body.String())
 	}
 
-	// In-flight returns 409 *with* the job that's already running, so the
-	// caller can watch that one instead of starting a twin.
+	// A running job gives 409 *with* that job. Thus the caller can watch
+	// it, and does not start a second one.
 	fa.err = actions.ErrInFlight
 	fa.job = actions.Job{ID: "twin", Domain: "14_alpine_test", Action: actions.ActionShutdown, State: actions.StateRunning}
 	rec = post(s, "/api/vm/14_alpine_test/shutdown", cookie, true)
@@ -268,11 +270,11 @@ func cookieHeader(cookie string) http.Header {
 	return h
 }
 
-// pageActionVerbs collects every action verb the page can send: the
-// power-menu item(...) call sites plus the panel buttons that carry
-// data-act. TestPagePowerMenuVerbsMatchServer pins this set against
-// ParseAction, and TestPageActionVerbsHaveHandlerPaths pins it against
-// handleAction's routing — one extraction, so neither end drifts.
+// pageActionVerbs collects every action verb that the page can send: the
+// item(...) calls of the power menu, and the panel buttons with data-act.
+// TestPagePowerMenuVerbsMatchServer checks this set against ParseAction.
+// TestPageActionVerbsHaveHandlerPaths checks it against the routes of
+// handleAction. Both use this one function, so both ends stay the same.
 func pageActionVerbs(page string) map[string]bool {
 	verbs := map[string]bool{}
 	for _, re := range []*regexp.Regexp{
@@ -286,11 +288,11 @@ func pageActionVerbs(page string) map[string]bool {
 	return verbs
 }
 
-// TestPagePowerMenuVerbsMatchServer keeps the page's action buttons and
-// Go's verb list in lockstep, in the spirit of the theme sync tests: every
-// verb the page can send (power-menu items and panel-action buttons) must
-// be a verb ParseAction accepts. Add a verb on one side only and this
-// fails the build, so it can't be forgotten.
+// TestPagePowerMenuVerbsMatchServer keeps the action buttons of the page
+// and the Go verb list the same, as the theme sync tests do. ParseAction
+// must accept every verb that the page can send, from the power menu and
+// from the panel buttons. If you add a verb on one side only, the build
+// fails. Thus nobody can forget the other side.
 func TestPagePowerMenuVerbsMatchServer(t *testing.T) {
 	menuVerbs := pageActionVerbs(string(indexHTML))
 	if len(menuVerbs) == 0 {
@@ -317,14 +319,13 @@ func TestPagePowerMenuVerbsMatchServer(t *testing.T) {
 	}
 }
 
-// TestPageActionVerbsHaveHandlerPaths pins the half of the menu contract
-// the verb list alone cannot see: handleAction must route every verb
-// the page renders, either through IMMEDIATE (runs on the click) or
-// through CONFIRMS (dialog first). A verb in neither list is a silent
-// no-op, and that is not hypothetical: reboot sat dead behind a
-// "restart" key from the first UI commit, and pause and resume were
-// never routed at all. The reverse direction catches a handler entry
-// no button can reach, so a stale key cannot hide either.
+// TestPageActionVerbsHaveHandlerPaths checks the part of the menu rule
+// that the verb list cannot see. handleAction must send every verb that
+// the page shows to IMMEDIATE (runs on the click) or to CONFIRMS (dialog
+// first). A verb in neither list silently does nothing. That occurred:
+// reboot did not work behind a "restart" key from the first UI commit,
+// and pause and resume had no path. The test also finds a handler entry
+// that no button can reach, so an old key cannot hide.
 func TestPageActionVerbsHaveHandlerPaths(t *testing.T) {
 	page := string(indexHTML)
 	rendered := pageActionVerbs(page)
@@ -376,9 +377,9 @@ func TestPageActionVerbsHaveHandlerPaths(t *testing.T) {
 	}
 }
 
-// TestSubmitSnapshotWithoutMiddlewareIs503: the snapshot verb exists but
-// the integration is off — "service unavailable" says "try later/config",
-// which 409 ("you did something wrong") would not.
+// TestSubmitSnapshotWithoutMiddlewareIs503: the snapshot verb exists, but
+// the integration is off. "Service unavailable" means "try later, or
+// change the configuration". 409 means "you did something wrong".
 func TestSubmitSnapshotWithoutMiddlewareIs503(t *testing.T) {
 	fa := &fakeActions{err: actions.ErrMiddlewareOff}
 	s := newActionsTestServer("tok-123", fa)
@@ -415,9 +416,9 @@ func TestRestoreAndDeleteRoutes(t *testing.T) {
 		t.Errorf("direct without ack = %d, want 409", rec.Code)
 	}
 
-	// A guard that could not verify (middleware down at submit time):
-	// 503 with the reason, never a 404 that would read as "no such
-	// snapshot".
+	// A guard that could not check, because the middleware was down at
+	// submit time: 503 with the reason. Never a 404, which would mean "no
+	// such snapshot".
 	fa.err = actions.ErrGuardUnavailable
 	rec = postJSON(s, path, cookie, `{"mode":"staged"}`)
 	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "could not be verified") {

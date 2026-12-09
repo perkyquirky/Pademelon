@@ -48,8 +48,8 @@ func allowed(names []string) map[string]bool {
 }
 
 // TestTaskBodyMatchesSchema checks that the create and update bodies use
-// only fields the 25.10 middleware accepts, and send every create field,
-// so no middleware default changes a task by surprise.
+// only fields that the 25.10 middleware accepts. It also checks that they
+// send every create field, so no middleware default changes a task.
 func TestTaskBodyMatchesSchema(t *testing.T) {
 	body := TaskSpec{}.body()
 	create := methodArgs(t, "pool.snapshottask.create")

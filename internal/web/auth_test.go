@@ -66,9 +66,9 @@ func TestAuthDisabledKeepsPublicTier(t *testing.T) {
 	}
 }
 
-// TestAuthEnabledPublicTier checks the allowlist: the page, health probe and
-// capabilities stay open; /api/vms stays open (reads are public by design);
-// only the private tier demands the token.
+// TestAuthEnabledPublicTier checks the allowlist. The page, the health
+// probe and the capabilities stay open. /api/vms stays open, because the
+// reads are public by design. Only the private tier needs the token.
 func TestAuthEnabledPublicTier(t *testing.T) {
 	s := newTestServer("tok-123")
 
@@ -78,8 +78,8 @@ func TestAuthEnabledPublicTier(t *testing.T) {
 			t.Errorf("%s without token = %d, want 200 (public tier)", path, code)
 		}
 	}
-	// healthz is public but reflects libvirt state; with an empty test cache
-	// it answers 503. What matters is that it is reachable — never 401.
+	// healthz is public, but it shows the libvirt state. With an empty test
+	// cache, it answers 503. The test checks that it answers, never with 401.
 	if code, _, _ := doGetBody(s, "/healthz", nil); code == http.StatusUnauthorized {
 		t.Error("/healthz must stay token-exempt (Docker HEALTHCHECK and the self-probe use it)")
 	}
@@ -100,9 +100,9 @@ func TestAuthEnabledPublicTier(t *testing.T) {
 	}
 }
 
-// TestBearerLoginIssuesCookie walks the actual login flow: correct Bearer
-// token → 200, session cookie set with the right flags, and that cookie
-// alone (no header) authenticates the next request.
+// TestBearerLoginIssuesCookie tries the real login flow. A correct Bearer
+// token gives 200 and a session cookie with the right flags. That cookie,
+// with no header, then authenticates the next request.
 func TestBearerLoginIssuesCookie(t *testing.T) {
 	s := newTestServer("tok-123")
 
@@ -144,8 +144,8 @@ func TestBearerLoginIssuesCookie(t *testing.T) {
 	}
 }
 
-// TestBearerWrongTokenRejected checks wrong tokens are 401s, and that a
-// valid cookie issued by an earlier token dies when the token is rotated.
+// TestBearerWrongTokenRejected checks that a wrong token gets 401. It also
+// checks that a cookie from an earlier token stops when the token changes.
 func TestBearerWrongTokenRejected(t *testing.T) {
 	s := newTestServer("tok-123")
 	start := time.Now()
@@ -171,10 +171,10 @@ func TestBearerWrongTokenRejected(t *testing.T) {
 	}
 }
 
-// TestLogoutClearsCookie walks login → logout: the logout response must
-// delete the cookie in the browser (Max-Age 0, value emptied, same
-// attributes so the browser matches it), and afterwards the old cookie no
-// longer authenticates anything.
+// TestLogoutClearsCookie tries login, then logout. The logout reply must
+// delete the cookie in the browser: Max-Age 0, an empty value, and the same
+// attributes, so that the browser finds it. After that, the old cookie
+// authenticates nothing.
 func TestLogoutClearsCookie(t *testing.T) {
 	s := newTestServer("tok-123")
 
@@ -216,16 +216,16 @@ func TestLogoutClearsCookie(t *testing.T) {
 		t.Errorf("auth/check after logout = %d, want 401", code)
 	}
 
-	// Logout requires credentials too — you can't log out an anonymous
-	// session that doesn't exist.
+	// Logout also needs credentials. You cannot log out a session that
+	// does not exist.
 	code, _, _ = doGetBody(s, "/api/auth/logout", nil)
 	if code != http.StatusUnauthorized {
 		t.Errorf("logout without credentials = %d, want 401", code)
 	}
 }
 
-// TestBackoffSequence pins the exponential progression so a refactor can't
-// quietly flatten or explode it.
+// TestBackoffSequence keeps the exponential sequence, so that a later
+// change cannot silently make it flat or too steep.
 func TestBackoffSequence(t *testing.T) {
 	want := []time.Duration{
 		500 * time.Millisecond, 1 * time.Second, 2 * time.Second, 4 * time.Second,
@@ -238,8 +238,9 @@ func TestBackoffSequence(t *testing.T) {
 	}
 }
 
-// TestSuccessClearsBackoff checks a correct attempt resets the per-source
-// counter, so a human who failed once isn't stuck on escalating delays.
+// TestSuccessClearsBackoff checks that a correct attempt resets the counter
+// of the source. Thus a person who failed one time does not get longer and
+// longer delays.
 func TestSuccessClearsBackoff(t *testing.T) {
 	s := newTestServer("tok-123")
 	hdr := http.Header{}
@@ -259,7 +260,8 @@ func TestSecureCookieOnTLS(t *testing.T) {
 	s := newTestServer("tok-123")
 	req := httptest.NewRequest("GET", "/api/auth/check", nil)
 	req.TLS = &tls.ConnectionState{} // any non-nil TLS state counts as HTTPS
-	// (httptest.NewRequest sets no RemoteAddr; the auth middleware tolerates that.)
+	// (httptest.NewRequest sets no RemoteAddr; the auth middleware tolerates
+	// that.)
 	req.RemoteAddr = "203.0.113.7:4444"
 	req.Header.Set("Authorization", "Bearer tok-123")
 	rec := httptest.NewRecorder()
@@ -271,9 +273,10 @@ func TestSecureCookieOnTLS(t *testing.T) {
 	}
 }
 
-// TestAuthMarkupSyncWithPage keeps the Go handlers and the page's login UI
-// pointing at the same endpoints, the form password-manager friendly, and
-// the theme placeholder unique (handleIndex replaces it exactly once).
+// TestAuthMarkupSyncWithPage checks three things. The Go handlers and the
+// login UI of the page use the same endpoints. The form works with password
+// managers. The theme placeholder occurs one time, because handleIndex
+// replaces it one time.
 func TestAuthMarkupSyncWithPage(t *testing.T) {
 	page := string(indexHTML)
 

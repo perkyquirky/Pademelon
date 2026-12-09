@@ -1,24 +1,25 @@
 // Package web serves the dashboard.
 //
-// The read tier is GET-only and anonymous: every read handler reads from
-// the cache, and nothing a request carries ever reaches libvirt — the
-// poller gathers, handlers pour. /api/vm/{name}/xml and
-// /api/vm/{name}/display are the routes with a domain name in the URL;
-// both serve the poller's cached copy — the raw XML, the parsed console
-// — and 404 for any name the poller did not report, so the old "domain
-// names never come from a URL" rule still holds where it matters. POST
-// /api/refresh asks the poll loop for an early poll through a debounced
-// channel; the loop, not the request, decides when libvirt is polled.
+// The read tier is GET only and needs no login. Every read handler reads
+// from the cache. Nothing in a request ever reaches libvirt: the poller
+// collects, and the handlers serve. /api/vm/{name}/xml and
+// /api/vm/{name}/display have a domain name in the URL. Both serve the
+// poller's copy: the raw XML and the parsed console. Both give 404 for a
+// name that the poller did not report. Thus the rule "domain names never
+// come from a URL" still applies where it is important. POST
+// /api/refresh asks the poll loop for an early poll through a channel
+// with a minimum interval. The loop decides when to poll libvirt, not
+// the request.
 //
-// The middleware snapshot list is the deliberate exception: it is far too
-// expensive to gather on a timer, so /api/vm/{name}/snapshots?force=1
-// starts a on-demand fetch (internal/snapshots) and POST
-// /api/refresh-snapshots sweeps every VM, one at a time. The handler
-// itself still never blocks on the middleware — it returns what is held
-// and says "fetching" until the fetch lands.
+// The middleware snapshot list is the one exception, on purpose. It costs
+// too much to collect on a timer. Thus /api/vm/{name}/snapshots?force=1
+// starts a fetch (internal/snapshots), and POST /api/refresh-snapshots
+// fetches for every VM, one at a time. The handler never waits for the
+// middleware. It returns the list that it holds, and says "fetching"
+// until the fetch is done.
 //
-// A private tier (see auth.go) sits behind a static token; it is only
-// registered when a token is configured.
+// A private tier (see auth.go) is behind a static token. The server
+// registers it only when you set a token.
 package web
 
 import (
@@ -44,10 +45,10 @@ import (
 //go:embed index.html
 var indexHTML []byte
 
-// themePlaceholder is the attribute value in index.html's <html> tag that
-// gets swapped for the configured default theme. It is quoted, which CSS
-// selectors in the page deliberately are not, so this string matches the
-// tag and nothing else.
+// themePlaceholder is the attribute value in the <html> tag of
+// index.html. The server replaces it with the configured default theme.
+// It has quotes, and the CSS selectors in the page have none on purpose.
+// Thus this string matches the tag and nothing else.
 const themePlaceholder = `data-theme="` + DefaultTheme + `"`
 
 // Server wires the cache to HTTP.
@@ -92,12 +93,12 @@ type TruenasStatusProvider interface {
 	Status() truenas.Status
 }
 
-// SnapshotProvider is the slice of the snapshot service the web layer
-// uses: on-demand requests for one VM's list, and the refresh-everything
-// sweep. Nil means the middleware integration is off. This is the one
-// deliberate exception to "handlers never trigger work": a snapshot
-// request starts a middleware fetch, because the list is far too
-// expensive to gather on a timer (README2, "TrueNAS middleware").
+// SnapshotProvider is the part of the snapshot service that the web
+// layer uses. It gets the list of one VM, and refreshes all lists.
+// Nil means that the middleware integration is off. This is the
+// one exception to "handlers never start work", on purpose. A snapshot
+// request starts a middleware fetch, because the list costs too much to
+// collect on a timer (README2, "TrueNAS middleware").
 type SnapshotProvider interface {
 	Request(domain string, force bool) snapshots.State
 	RefreshAll() int
@@ -111,10 +112,10 @@ type DatasetLister interface {
 	Datasets(context.Context) ([]string, error)
 }
 
-// WizardInventory is the middleware read surface the create
-// wizard's opening fetch needs: existing VMs (the clone list), the
-// bridge choices, and the ISO files in the settings' image
-// location. Nil means the middleware integration is off.
+// WizardInventory is the middleware data that the create wizard
+// fetches when it opens. It gives the VMs for the clone list, the
+// bridge choices, and the ISO files in the image location. Nil
+// means that the middleware integration is off.
 type WizardInventory interface {
 	VMs(ctx context.Context) ([]truenas.VMRow, error)
 	NicAttachChoices(ctx context.Context) ([]string, error)
@@ -140,7 +141,7 @@ type ZvolSubmitter interface {
 	SubmitZvolDestroy(ctx context.Context, domain, dataset string) (*actions.Job, error)
 }
 
-// VMConfigSource is the middleware read surface the edit dialog
+// VMConfigSource is the set of middleware reads that the edit dialog
 // needs beyond the wizard's lists: one VM's config and its device
 // rows. Nil keeps the config route's "integration off" answer.
 type VMConfigSource interface {
@@ -154,11 +155,13 @@ type ISOUploader interface {
 	UploadISO(ctx context.Context, dataset, name string, size int64, body io.Reader) error
 }
 
-// Config is everything New needs. Zero-value fields have safe defaults:
-// an empty theme falls back to the default, an empty token disables auth,
-// a nil Actions disables every action route, a nil Truenas means the
-// middleware integration is off, and a zero SnapshotAutoRefresh disables
-// the open-panel auto refresh.
+// Config is all that New needs. A field with its zero value has a safe
+// default:
+//   - An empty theme gives the default theme.
+//   - An empty token turns auth off.
+//   - A nil Actions turns every action route off.
+//   - A nil Truenas means that the middleware integration is off.
+//   - A zero SnapshotAutoRefresh turns the auto refresh of the panel off.
 type Config struct {
 	Cache    *model.Cache
 	Log      *slog.Logger
@@ -178,21 +181,20 @@ type Config struct {
 	TaskRuns TaskScheduler
 	Zvols    ZvolSubmitter
 
-	// SnapshotAutoRefresh is how often an open panel refetches its
-	// snapshot list, advertised to the page via capabilities. Zero
-	// disables the timer; the panel still fetches on open and on the
-	// refresh button.
+	// SnapshotAutoRefresh is how often an open panel fetches its
+	// snapshot list again. The capabilities route tells the page. Zero
+	// turns the timer off. The panel still fetches when it opens and
+	// when you click the refresh button.
 	SnapshotAutoRefresh time.Duration
 }
 
-// New returns a Server reading from cache. The theme is the default
-// colour theme sent to browsers that have not picked one themselves;
-// validate it with ValidTheme before calling. An empty token disables
-// auth entirely — the private tier is not even registered without one.
-// Nudge is the channel the refresh route pokes; nil disables the poke.
-// Actions is the action job store; nil keeps every action route
-// unregistered, which is how a read-only deployment stays verifiably
-// read-only at runtime.
+// New returns a Server that reads from the cache. The theme is the
+// default colour theme for a browser that did not pick a theme. Check it
+// with ValidTheme before the call. An empty token turns auth off, and the
+// server does not register the private tier. Nudge is the channel that
+// the refresh route uses; nil turns the nudge off. Actions is the store
+// of action jobs. With nil, the server registers no action route, so a
+// read-only deployment stays read-only.
 func New(cfg Config) *Server {
 	if cfg.Log == nil {
 		cfg.Log = slog.Default()
@@ -200,11 +202,11 @@ func New(cfg Config) *Server {
 	if cfg.Theme == "" {
 		cfg.Theme = DefaultTheme
 	}
-	// A typed-nil pointer (a nil *Store inside the interface) is the
-	// classic Go trap: the interface is not nil, so the routes register,
-	// and calling through them panics. Seen live in production — treat
-	// any nil-backed submitter as disabled. The same guard covers the
-	// middleware client, whose main-side variable is a *truenas.Client.
+	// A typed nil pointer, for example a nil *Store in the interface, is
+	// a known Go trap. The interface is not nil, so the routes register,
+	// and a call through them panics. This occurred in production. Thus
+	// treat a submitter with a nil value as off. The same guard covers
+	// the middleware client, which main holds as a *truenas.Client.
 	if cfg.Actions != nil {
 		if v := reflect.ValueOf(cfg.Actions); v.Kind() == reflect.Ptr && v.IsNil() {
 			cfg.Actions = nil
@@ -267,12 +269,12 @@ func (s *Server) Handler() http.Handler {
 			mux.Handle("POST /api/iso/upload", csrfGuard(s.fullAdmin(http.HandlerFunc(s.handleISOUpload))))
 		}
 	}
-	// The display route carries the VNC password, so it joins the token
-	// tier when one is configured. Without a token the deployment is
-	// open by design (LAN-facing, per the README), and the raw XML route
-	// already carries the same password to the same audience.
-	// The console proxy reaches the same VNC port the display route
-	// describes, so it joins the same tier.
+	// The display route carries the VNC password, so it is in the token
+	// tier when you set a token. Without a token, the deployment is open
+	// by design, for a LAN (see the README). The raw XML route carries
+	// the same password to the same people. The console proxy reaches
+	// the VNC port that the display route shows, so it is in the same
+	// tier.
 	if s.auth.token != "" {
 		mux.Handle("GET /api/vm/{name}/display", s.requireToken(s.fullAdmin(http.HandlerFunc(s.handleVMDisplay))))
 		mux.Handle("GET /api/vm/{name}/vnc", s.requireToken(s.fullAdmin(http.HandlerFunc(s.handleVNCProxy))))
@@ -280,8 +282,8 @@ func (s *Server) Handler() http.Handler {
 		mux.Handle("GET /api/vm/{name}/display", s.fullAdmin(http.HandlerFunc(s.handleVMDisplay)))
 		mux.Handle("GET /api/vm/{name}/vnc", s.fullAdmin(http.HandlerFunc(s.handleVNCProxy)))
 	}
-	// The config route carries the device attributes, display
-	// password included — the same secret tiering as the display
+	// The config route carries the device attributes, with the
+	// display password. Thus it uses the same tier as the display
 	// route.
 	if s.auth.token != "" {
 		mux.Handle("GET /api/vm/{name}/config", s.requireToken(s.fullAdmin(http.HandlerFunc(s.handleVMConfig))))
@@ -320,9 +322,10 @@ func (s *Server) Handler() http.Handler {
 	return s.logRequests(securityHeaders(mux))
 }
 
-// securityHeaders sets the headers every reply carries: no framing by
-// other sites (the page has buttons that destroy data), no MIME
-// sniffing, and no referrer to other sites.
+// securityHeaders sets the headers of every reply. Other sites must not
+// put the page in a frame, because the page has buttons that destroy
+// data. The browser must not guess MIME types, and must not send a
+// referrer to other sites.
 func securityHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
@@ -350,11 +353,11 @@ func (s *Server) tier() (int, string) {
 	}
 }
 
-// fullAdmin gates a tier-3 route. With the middleware on and a key
-// without FULL_ADMIN, the route answers 403 with the reason, so the
-// gate does not depend on the page hiding a button. With the middleware
-// off, the tier-3 providers are not wired, and each route gives its own
-// "integration is off" answer.
+// fullAdmin guards a tier-3 route. If the middleware is on and the key
+// does not have FULL_ADMIN, the route answers 403 with the reason. Thus
+// the guard does not depend on a hidden button in the page. If the
+// middleware is off, main does not connect the tier-3 providers, and
+// each route gives its own "integration is off" answer.
 func (s *Server) fullAdmin(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if s.truenas != nil {
@@ -374,9 +377,8 @@ func (s *Server) fullAdmin(next http.Handler) http.Handler {
 }
 
 func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
-	// GET / is the only path the mux pattern "GET /" will not match
-	// exactly, so send anything unknown to a 404 rather than silently
-	// serving the page.
+	// The mux pattern "GET /" matches every path. Send each path other
+	// than / to a 404, and do not serve the page for it.
 	if r.URL.Path != "/" {
 		http.NotFound(w, r)
 		return
@@ -400,10 +402,10 @@ func (s *Server) handleVMs(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// handleVMXML serves the raw domain XML for one VM. The XML comes straight
-// from the cache — the poller already fetched it on its last round — so a
-// request never reaches libvirt, and a domain the poller has not reported
-// gets a 404. A guessed name gets nothing.
+// handleVMXML serves the raw domain XML of one VM. The XML comes from the
+// cache, because the poller fetched it in its last poll. Thus a request
+// never reaches libvirt. A domain that the poller did not report gets a
+// 404, so a guessed name gets nothing.
 func (s *Server) handleVMXML(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
 	for _, vm := range s.cache.Get().VMs {
@@ -421,15 +423,14 @@ func (s *Server) handleVMXML(w http.ResponseWriter, r *http.Request) {
 	http.NotFound(w, r)
 }
 
-// handleVMDisplay serves one VM's console device from the cache:
-// protocol, port, listen address and the VNC password. The password is
-// the one field the rest of the read tier never carries — /api/vms
-// omits it — so this route sits behind the token when one is
-// configured. Without a token the deployment is open by design (the
-// README says LAN-facing), and the raw XML route already carries the
-// same password to the same audience. The body spells the fields out
-// rather than marshalling the struct, so the password's exclusion from
-// /api/vms stays a visible decision here, not a struct tag.
+// handleVMDisplay serves the console device of one VM from the cache:
+// the protocol, the port, the listen address and the VNC password. No
+// other read route carries the password; /api/vms leaves it out. Thus
+// this route is behind the token when you set one. Without a token, the
+// deployment is open by design, for a LAN (see the README). The raw XML
+// route carries the same password to the same people. The body names
+// each field and does not marshal the struct. Thus you can see here why
+// /api/vms has no password: the code shows it, not a struct tag.
 func (s *Server) handleVMDisplay(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
 	for _, vm := range s.cache.Get().VMs {
@@ -472,10 +473,11 @@ func (s *Server) handleVMDisplay(w http.ResponseWriter, r *http.Request) {
 		}
 		_, code, why := s.vncTarget(name)
 		// TrueNAS writes the display devices into the libvirt domain when
-		// it starts the VM. A VM made by the wizard and not started yet,
-		// or a display added since the last start, is in the middleware
-		// rows but not in the XML. Show the middleware row, and tell the
-		// user that the display takes effect at the next start.
+		// it starts the VM. Thus some displays are in the middleware rows
+		// but not in the XML. Examples are the display of a new VM that did
+		// not start, and a display added after the last start. Show the
+		// middleware row, and tell the user that the display works after
+		// the next start.
 		if vm.Display == nil {
 			if row := preferredDisplay(displays); row != nil {
 				port := ""
@@ -546,10 +548,10 @@ func displayRows(devices []truenas.VMDevice) []map[string]any {
 	return rows
 }
 
-// handleRefresh pokes the poll loop for an out-of-band poll. It is a
-// debounced nudge, not a command: the channel holds one slot, the poll
-// loop drops nudges that arrive too soon after the previous poll, and a
-// stuck guest can never turn this into a slow page load.
+// handleRefresh asks the poll loop for an extra poll. It is a nudge, not
+// a command. The channel holds one slot. The poll loop drops a nudge that
+// comes too soon after the last poll. A stuck guest can never make the
+// page load slowly through this route.
 func (s *Server) handleRefresh(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
@@ -577,8 +579,8 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write([]byte("ok\n"))
 }
 
-// logRequests logs at debug only — an auto-refreshing page would otherwise
-// write a line every few seconds forever.
+// logRequests logs only at debug level. If not, the page, which refreshes
+// itself, would write a line every few seconds.
 func (s *Server) logRequests(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()

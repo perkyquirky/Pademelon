@@ -7,7 +7,8 @@ import (
 	"time"
 )
 
-// AgentState says whether Pademelon can talk to the QEMU guest agent inside a VM.
+// AgentState says whether Pademelon can communicate with the QEMU guest
+// agent inside a VM.
 type AgentState string
 
 const (
@@ -16,10 +17,10 @@ const (
 	// handle it.
 	AgentAbsent AgentState = "absent"
 
-	// AgentDisconnected means the channel is there but nothing listens
-	// inside the guest: qemu-guest-agent is not installed or is not
-	// running. The poller reads this state straight from the XML and skips
-	// the agent calls entirely, so an agentless VM costs nothing.
+	// AgentDisconnected means that the channel exists, but nothing in
+	// the guest listens. qemu-guest-agent is not installed or does not
+	// run. The poller reads this state from the XML and skips all agent
+	// calls, so a VM without an agent costs nothing.
 	AgentDisconnected AgentState = "disconnected"
 
 	// AgentOK means the poller asked the agent something and it answered.
@@ -53,10 +54,10 @@ type Disk struct {
 	RatesKnown    bool   `json:"ratesKnown"` // false on the first poll, no delta yet
 }
 
-// Nic is one virtual network interface, host side. Device is the tap
-// device libvirt made for it; GuestName is filled in when the agent's
-// interface list contains a matching MAC, so the row can say "eth0"
-// instead of "tap-something".
+// Nic is one virtual network interface, on the host side. Device is
+// the tap device that libvirt made for it. The poller sets GuestName
+// when the agent's interface list has the same MAC. Thus the row can
+// show "eth0", not "tap-something".
 type Nic struct {
 	Device     string `json:"device"`
 	MAC        string `json:"mac,omitempty"`
@@ -83,10 +84,10 @@ func (f Filesystem) UsedPercent() float64 {
 	return float64(f.UsedBytes) / float64(f.TotalBytes) * 100
 }
 
-// ZfsSnapshot is one zvol snapshot as TrueNAS sees it. Pademelon-made
-// snapshots and periodic-task ones are the same ZFS objects — the name is
-// the only difference (pademelon-<vm>-<ts> versus auto-*), which is what
-// makes them visible and manageable in the TrueNAS UI too.
+// ZfsSnapshot is one zvol snapshot as TrueNAS sees it. The snapshots of
+// Pademelon and of periodic tasks are the same ZFS objects. Only the
+// name is different: pademelon-<vm>-<ts> or auto-<time>. Thus you can
+// also see and manage them in the TrueNAS UI.
 type ZfsSnapshot struct {
 	ID         string `json:"id"`      // dataset@name
 	Dataset    string `json:"dataset"` // nvme/vms/alpine_test-bxuwle
@@ -96,11 +97,11 @@ type ZfsSnapshot struct {
 	Referenced uint64 `json:"referenced"`
 }
 
-// Display is one VM's console device: where a desktop VNC or SPICE
-// client connects. Port is the configured number as the XML spells it
-// ("5900"; "-1" is QEMU's "picked at start" marker and not a dialable
-// number). Listen is the bind address, usually 0.0.0.0 — every
-// interface — so the client dials the NAS's own address instead.
+// Display is the console device of one VM, where a desktop VNC or
+// SPICE client connects. Port is the configured number, as the XML
+// writes it, for example "5900". "-1" is the QEMU marker for "picked at
+// start", and a client cannot dial it. Listen is the bind address. It is
+// usually 0.0.0.0, every interface, so the client dials the NAS address.
 type Display struct {
 	Protocol string `json:"protocol"` // vnc or spice
 	Port     string `json:"port"`
@@ -128,19 +129,19 @@ type VM struct {
 	CPUPercent  float64 `json:"cpuPercent"`
 	CPUKnown    bool    `json:"cpuKnown"` // false on the first poll, no delta yet
 
-	// Guest-side state, via the QEMU guest agent.
+	// The state in the guest, from the QEMU guest agent.
 	Agent      AgentState `json:"agent"`
 	AgentError string     `json:"agentError,omitempty"`
 	Hostname   string     `json:"hostname,omitempty"`
 	OS         string     `json:"os,omitempty"`
 	Kernel     string     `json:"kernel,omitempty"`
 
-	// AgentVersion is what guest-info calls itself, for example "8.2" — it
-	// answers "why doesn't this VM show X?" in one glance.
-	// ClockDriftSeconds is the guest clock minus the host clock at poll
-	// time; positive means the guest is ahead. A paused or recently
-	// restored VM drifts; a healthy one stays within a second or two of
-	// noise.
+	// AgentVersion is the version that guest-info gives, for example
+	// "8.2". It quickly answers "why does this VM not show X?".
+	// ClockDriftSeconds is the guest clock minus the host clock at the
+	// poll. A positive value means that the guest is ahead. The clock of
+	// a paused or restored VM drifts. A good guest stays within one or
+	// two seconds.
 	AgentVersion      string  `json:"agentVersion,omitempty"`
 	ClockDriftSeconds float64 `json:"clockDriftSeconds"`
 	ClockDriftKnown   bool    `json:"clockDriftKnown"`
@@ -154,23 +155,24 @@ type VM struct {
 	Nics  []Nic  `json:"nics"`
 
 	// Display is the console device (VNC or SPICE) from the domain XML,
-	// nil when the VM has none. The password rides the struct but never
+	// nil when the VM has none. The password is in the struct but never
 	// the JSON: only /api/vm/{name}/display serves it, and /api/vms must
 	// never carry it.
 	Display *Display `json:"display,omitempty"`
 
-	// XML is the raw domain definition from the last poll, served by
-	// /api/vm/{name}/xml. Storing it keeps the rule true: the poller talks
-	// to libvirt, and handlers read the cache. It is deliberately not in
-	// the JSON — only that route serves it, and shipping every VM's full
-	// XML on every /api/vms fetch would waste bytes.
+	// XML is the raw domain definition from the last poll. The route
+	// /api/vm/{name}/xml serves it. With the XML in the cache, the rule
+	// stays true: the poller connects to libvirt, and handlers read the
+	// cache. It is not in the JSON, on purpose. Only that route serves
+	// it, and the full XML of every VM on every /api/vms fetch would
+	// waste bytes.
 	XML string `json:"-"`
 
 	Updated time.Time `json:"updated"`
 	Stale   bool      `json:"stale"` // last poll failed, showing older data
 }
 
-// MemUsedPercent is how much of its allocated RAM the guest is using.
+// MemUsedPercent is the percentage of its allocated RAM that the guest uses.
 func (v VM) MemUsedPercent() float64 {
 	if !v.MemKnown || v.MemTotalKiB == 0 {
 		return 0
@@ -212,16 +214,16 @@ type Snapshot struct {
 	Error     string    `json:"error,omitempty"`
 }
 
-// Cache holds the last good Snapshot. The poller writes it, HTTP handlers
-// read it. The server never polls on a request — a slow guest agent must
-// not turn into a slow page load.
+// Cache holds the last good Snapshot. The poller writes it, and the HTTP
+// handlers read it. The server never polls for a request, because a slow
+// guest agent must not make the page load slowly.
 type Cache struct {
 	mu   sync.RWMutex
 	snap Snapshot
 }
 
 // NewCache returns an empty cache that reports itself as disconnected until
-// the first poll lands.
+// the first poll finishes.
 func NewCache() *Cache {
 	return &Cache{snap: Snapshot{VMs: []VM{}}}
 }
@@ -240,8 +242,8 @@ func (c *Cache) Get() Snapshot {
 	return c.snap
 }
 
-// SetError marks the cache as disconnected but keeps the VM list, so the page
-// shows stale data with a warning rather than going blank when libvirt drops.
+// SetError marks the cache as disconnected, but keeps the VM list. When
+// libvirt drops, the page shows old data with a warning, not an empty page.
 func (c *Cache) SetError(err error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()

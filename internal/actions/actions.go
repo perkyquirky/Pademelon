@@ -1,14 +1,14 @@
-// Package actions is the write side of Pademelon: every libvirt call that
-// changes a VM lives here and nowhere else, behind -allow-actions and a
-// token. The design is IDEAS-EXPLORED.md §6 in practice — actions are jobs,
-// not request work.
+// Package actions is the write side of Pademelon. Every libvirt call that
+// changes a VM is in this package and nowhere else, behind -allow-actions
+// and a token. The design follows IDEAS-EXPLORED.md §6: an action is a
+// job, not work inside the request.
 //
-// Why jobs: actions are asynchronous by nature (a shutdown "succeeds" when
-// the guest eventually goes away) and occasionally slow (libvirt's own
-// agent-mode shutdown blocked ~58s against a real Windows guest). A request
-// that submits a job returns in milliseconds; the job runs on its own
-// goroutine with a hard timeout, and the poller — nudged when the job
-// finishes — is the only source of truth about what the guest does now.
+// Why jobs: an action is asynchronous. A shutdown "succeeds" when the
+// guest goes away later. An action can also be slow: libvirt's own
+// agent-mode shutdown blocked for about 58s on a real Windows guest. A
+// request that submits a job returns in milliseconds. The job runs on its
+// own goroutine with a hard timeout. The poller is the only source of
+// truth about the guest; the job nudges it when the job finishes.
 package actions
 
 import (
@@ -45,11 +45,11 @@ const (
 	ActionResume   Action = "resume"
 	ActionSnapshot Action = "snapshot"
 
-	// Restore and delete target one snapshot each, so they never go
-	// through the per-VM verb route: they are not in allActions, the
-	// generic route cannot reach them, and their dedicated routes carry
-	// the snapshot id. The registry still records them as jobs, so the
-	// audit view tells the whole story.
+	// Restore and delete each work on one snapshot, so they never go
+	// through the per-VM verb route. They are not in allActions, and
+	// the generic route cannot reach them. Their own routes carry the
+	// snapshot id. The registry still records them as jobs, so the
+	// audit view shows all of the work.
 	ActionRestore Action = "restore"
 	ActionDelete  Action = "delete"
 
@@ -59,8 +59,8 @@ const (
 	ActionCreate Action = "create"
 	ActionClone  Action = "clone"
 
-	// The edit dialog's jobs — same shape as create and clone: one
-	// dedicated route each, no per-VM verb.
+	// The jobs of the edit dialog. As create and clone, each has its
+	// own route, and none is a per-VM verb.
 	ActionUpdate       Action = "update"
 	ActionDeviceUpdate Action = "device-update"
 	ActionDeviceDelete Action = "device-delete"
@@ -75,10 +75,10 @@ const (
 	ModeDirect = "direct"
 )
 
-// allActions is the reviewed verb list, in the order the UI shows them.
-// ParseAction validates against it and Actions() hands it out — one list,
-// so a verb can only be added or removed in one Go place, and the page
-// sync test fails until the menu matches.
+// allActions is the reviewed verb list, in the order that the UI shows
+// the verbs. ParseAction checks against it, and Actions() gives it out.
+// There is one list, so you add or remove a verb in one Go place only.
+// The page sync test fails until the menu matches the list.
 var allActions = []Action{
 	ActionStart,
 	ActionShutdown,
@@ -115,8 +115,8 @@ const (
 	StateTimeout = "timeout"
 )
 
-// Job is one submitted action. Finished jobs linger for clocks.JobRetention
-// so a session's worth of "what did I just do?" has an answer.
+// Job is one submitted action. A finished job stays for
+// clocks.JobRetention, so the user can see what they did in a session.
 type Job struct {
 	ID        string    `json:"id"`
 	Domain    string    `json:"domain"`
@@ -125,18 +125,19 @@ type Job struct {
 	Requested time.Time `json:"requested"`
 	Detail    string    `json:"detail,omitempty"`
 
-	// Steps is the per-phase progress of a multi-phase job (staged
-	// restore, snapshot, reboot), pre-built at submit in execution
-	// order and updated in place as the job runs — the UI renders the
-	// list as pills that go solid phase by phase. Single-phase verbs
-	// (start, pause, delete, ...) carry no steps; their state and
-	// detail line tell the whole story.
+	// Steps is the progress of a job with more than one phase: a
+	// staged restore, a snapshot or a reboot. The submit method makes
+	// the list in the order of execution, and the runner updates it
+	// in place. The UI shows the list as pills that fill in phase by
+	// phase. A verb with one phase, for example start, pause or
+	// delete, has no steps; its state and detail line tell all.
 	Steps []JobStep `json:"steps,omitempty"`
 
-	// Snapshot, Mode, StartAfter and Ack ride restore jobs; Snapshot also
-	// rides delete jobs. They are set by the dedicated submit methods and
-	// are what the UI's job peek shows. Ack is the operator's signature —
-	// the dialog computed what it covers and showed it before clicking.
+	// Snapshot, Mode, StartAfter and Ack are fields of a restore job.
+	// A delete job also has Snapshot. The submit methods set these
+	// fields, and the UI's job view shows them. Ack is the operator's
+	// signature: the dialog calculated what it covers and showed that
+	// to the operator before the click.
 	Snapshot   string `json:"snapshot,omitempty"`
 	Mode       string `json:"mode,omitempty"` // restore: "staged" or "direct"
 	StartAfter bool   `json:"startAfter,omitempty"`
@@ -198,9 +199,9 @@ var (
 	ErrInFlight      = errors.New("action already in flight")
 	ErrUnknownAction = errors.New("unknown action")
 
-	// ErrGuestNotStopped marks a reboot whose guest never powered off
-	// within the bound — the job's state reads timeout rather than failed,
-	// because nothing broke; the guest simply took too long.
+	// ErrGuestNotStopped marks a reboot whose guest did not power off
+	// within the bound. The job state is timeout, not failed, because
+	// nothing broke: the guest took too long.
 	ErrGuestNotStopped = errors.New("guest did not stop in time")
 
 	// ErrMiddlewareOff marks a snapshot request when the TrueNAS
@@ -209,38 +210,37 @@ var (
 	// against races between the page and a config change.
 	ErrMiddlewareOff = errors.New("middleware integration is off")
 
-	// ErrGuardUnavailable marks a restore or delete whose id could not
-	// be checked because the middleware was unreachable at submit time.
-	// The web layer maps it to 503 — "try again", not "no such
-	// snapshot"; the check fails closed either way.
+	// ErrGuardUnavailable marks a restore or delete whose id the store
+	// could not check, because it could not reach the middleware at
+	// submit time. The web layer maps it to 503, which means "try
+	// again", not "no such snapshot". The check fails closed.
 	ErrGuardUnavailable = errors.New("snapshot list could not be verified")
 
 	// ErrUnknownSnapshot marks a restore or delete whose snapshot id
-	// is not in the middleware's live list for that VM — the same
-	// blast-radius rule as the action routes: only what the dashboard
-	// shows is reachable.
+	// is not in the middleware's live list for that VM. The action
+	// routes use the same rule: a request can reach only what the
+	// dashboard shows.
 	ErrUnknownSnapshot = errors.New("unknown snapshot for this VM")
 
 	// ErrBadUpdate marks an edit request whose fields fail their
 	// shape checks. The web layer maps it to a 400.
 	ErrBadUpdate = errors.New("bad update request")
 
-	// ErrUnknownDevice marks a device id the middleware does not
-	// currently list under that VM — the same blast-radius rule as the
-	// snapshot ids.
+	// ErrUnknownDevice marks a device id that the middleware does not
+	// list under that VM now. The snapshot ids use the same rule.
 	ErrUnknownDevice = errors.New("unknown device for this VM")
-	// ErrBadRestore marks a restore request whose options do not parse —
-	// an unknown mode, mostly. The web layer maps it to a 400.
+	// ErrBadRestore marks a restore request whose options do not parse,
+	// usually an unknown mode. The web layer maps it to a 400.
 	ErrBadRestore = errors.New("bad restore request")
 )
 
-// RestoreOpts is what a restore request carries. Mode is "staged" (shut
-// down, wait for stopped, roll back, optionally start again) or "direct"
-// (roll back in place — the power tool). Ack is the operator's
-// acknowledgement, computed by the dialog from what it showed: a direct
-// restore of a running VM, and/or newer snapshots that the rollback will
-// destroy. Without ack the backend refuses both cases; nothing is
-// destroyed by default.
+// RestoreOpts is what a restore request carries. Mode is "staged" or
+// "direct". Staged: shut down, wait for the stop, roll back, and start
+// again if asked. Direct: roll back in place, the power tool. Ack is the
+// operator's acknowledgement. The dialog calculates it from what it
+// showed: a direct restore of a running VM, newer snapshots that the
+// rollback destroys, or both. Without ack, the backend refuses both
+// cases. By default, the restore destroys nothing.
 type RestoreOpts struct {
 	SnapshotID string
 	Mode       string
@@ -248,22 +248,21 @@ type RestoreOpts struct {
 	Ack        bool
 }
 
-// MiddlewareClient is the slice of the TrueNAS middleware the action
-// layer is allowed to use — the middleware write verbs live behind this
-// interface and are called from here and nowhere else, the same zone rule
-// the libvirt verbs follow. nil means the integration is off and
-// snapshot/restore/delete jobs are refused before anything is touched.
+// MiddlewareClient is the part of the TrueNAS middleware that the action
+// layer may use. The middleware write verbs are behind this interface,
+// and only this package calls them. The libvirt verbs follow the same
+// zone rule. Nil means that the integration is off: the store refuses
+// snapshot, restore and delete jobs before it changes anything.
 type MiddlewareClient interface {
 	CreateSnapshot(ctx context.Context, dataset, name string) (string, error)
 	RollbackSnapshot(ctx context.Context, dataset, name string, recursive bool) error
 	DeleteSnapshot(ctx context.Context, dataset, name string) (bool, error)
 }
 
-// SnapshotGuard is the id check for restore and delete submissions: is
-// this snapshot one the middleware currently knows for this VM? The
-// snapshot service implements it with a live middleware answer, so the
-// blast-radius rule holds against reality instead of a possibly stale
-// poller cache.
+// SnapshotGuard is the id check for restore and delete submissions. Does
+// the middleware know this snapshot for this VM now? The snapshot service
+// answers with a live middleware answer. Thus the check uses the live
+// state, not a poller cache that can be old.
 type SnapshotGuard interface {
 	ValidateKnown(ctx context.Context, domain, snapshotID string) (bool, error)
 }
@@ -315,17 +314,19 @@ type Config struct {
 	NewID            func() string    // injectable id source for tests
 }
 
-// Store is the job registry: an in-memory map with a mutex, single-flight
-// per (domain, action), and a lazy sweep for old jobs. No database — the
-// registry exists so humans can audit a session, not to survive restarts.
+// Store is the job registry. It is a map in memory with a mutex. It runs
+// one job at a time for each (domain, action), and a lazy sweep removes
+// old jobs. There is
+// no database. The registry lets people audit a session; it does not keep
+// jobs after a restart.
 type Store struct {
 	cfg  Config
 	mu   sync.Mutex
 	jobs map[string]*Job
 
-	// frozen remembers which guests Pademelon froze during a snapshot
-	// job and when — the sweep force-thaws any entry that outlives
-	// FreezeHoldBound, so a stuck thaw can never leave a hung guest.
+	// frozen records which guests Pademelon froze during a snapshot
+	// job, and when. The sweep force-thaws an entry that is older
+	// than FreezeHoldBound, so a stuck thaw cannot leave a hung guest.
 	frozen map[string]time.Time
 }
 
@@ -369,8 +370,8 @@ func New(cfg Config) *Store {
 	return &Store{cfg: cfg, jobs: map[string]*Job{}, frozen: map[string]time.Time{}}
 }
 
-// newID is eight random bytes, hex — unique enough for a session audit and
-// short enough to read aloud over a phone call.
+// newID is eight random bytes in hex. It is unique enough for the audit of
+// a session, and short enough to read aloud on a phone call.
 func newID() string {
 	b := make([]byte, 8)
 	if _, err := rand.Read(b); err != nil {
@@ -381,10 +382,11 @@ func newID() string {
 	return hex.EncodeToString(b)
 }
 
-// allowedStates is the action ↔ state table. Checked against the poller's
-// last snapshot before anything reaches libvirt — a guest's real state may
-// have moved on since, but libvirt will say so and the job will fail with
-// the truth in its detail.
+// allowedStates is the table of actions and the states they need. The
+// store checks it against the poller's last snapshot before it calls
+// libvirt. The real state of a guest can change after that snapshot. If
+// it does, libvirt refuses the call, and the job fails with the real
+// reason in its detail.
 func allowedStates(a Action) map[string]bool {
 	switch a {
 	case ActionStart:
@@ -396,7 +398,7 @@ func allowedStates(a Action) map[string]bool {
 	case ActionShutdown, ActionReboot:
 		return map[string]bool{"running": true}
 	case ActionForceOff:
-		// Destroy works on a paused guest too — sometimes that is the
+		// Destroy also works on a paused guest. Sometimes that is the
 		// only way to stop a stuck guest.
 		return map[string]bool{"running": true, "paused": true}
 	case ActionSnapshot:
@@ -417,9 +419,9 @@ func (s *Store) register(domain string, action Action, build func() *Job) (*Job,
 	for _, j := range s.jobs {
 		if j.Domain == domain && j.Action == action &&
 			(j.State == StatePending || j.State == StateRunning) {
-			// clone, not a struct copy: the running job's steps are
-			// updated in place, and the returned copy must not alias
-			// them mid-encode.
+			// clone, not a struct copy. The runner updates the steps of
+			// a running job in place. The returned copy must not share
+			// them while the encoder reads them.
 			inflight := clone(j)
 			s.mu.Unlock()
 			return inflight, ErrInFlight
@@ -428,9 +430,10 @@ func (s *Store) register(domain string, action Action, build func() *Job) (*Job,
 	job := build()
 	stepsFor(job)
 	s.jobs[job.ID] = job
-	// Clone under the lock: the runner goroutine below writes job fields
-	// under this same mutex, and a clone made after releasing it would
-	// read them mid-write (the race the -race build caught on 2026-09-08).
+	// Clone under the lock. The runner goroutine below writes job fields
+	// under this mutex. A clone made after the unlock can read a field
+	// while the runner writes it. The -race build found this race on
+	// 2026-09-08.
 	out := clone(job)
 	s.mu.Unlock()
 
@@ -438,10 +441,9 @@ func (s *Store) register(domain string, action Action, build func() *Job) (*Job,
 	return out, nil
 }
 
-// Submit validates the request against the last snapshot, registers a job
-// and runs it. The bool return says whether the nudge should be expected
-// (callers don't care; the runner handles it). Errors are sentinel errors
-// for the web layer to map onto status codes.
+// Submit checks the request against the last snapshot, registers a job
+// and runs it. The errors are sentinel errors, which the web layer maps
+// to status codes.
 func (s *Store) Submit(domain string, action Action) (*Job, error) {
 	if _, err := ParseAction(string(action)); err != nil {
 		return nil, ErrUnknownAction
@@ -479,10 +481,10 @@ func (s *Store) Submit(domain string, action Action) (*Job, error) {
 	})
 }
 
-// SubmitScheduledSnapshot queues the snapshot job of a scheduled task:
-// the same freeze, snapshot and thaw sequence as a manual snapshot, on
-// the given zvols, with the given snapshot name. It shares the
-// single-flight check with manual snapshots, so a run never overlaps
+// SubmitScheduledSnapshot queues the snapshot job of a scheduled task.
+// The job uses the freeze, snapshot and thaw sequence of a manual
+// snapshot, on the given zvols, with the given snapshot name. It uses the
+// single-flight check of manual snapshots, so a run never overlaps
 // another snapshot of the same VM.
 func (s *Store) SubmitScheduledSnapshot(domain, name string, datasets []string) (*Job, error) {
 	if s.cfg.Truenas == nil {
@@ -524,12 +526,14 @@ func (s *Store) Job(id string) (Job, bool) {
 	return *clone(j), true
 }
 
-// SubmitRestore queues a snapshot restore. Validation happens here, on a
-// live middleware answer (see validateSnapshot): the snapshot must belong
-// to one of this VM's disk datasets, a direct restore of a running VM
-// needs the acknowledgement, and the mode must be one of the two known
-// paths. The job itself re-checks nothing — the registry owns it from
-// here. The context bounds the validation wait, not the job.
+// SubmitRestore queues a snapshot restore. This method does the checks,
+// on a live middleware answer (see validateSnapshot):
+//   - The snapshot must belong to one of the disk datasets of this VM.
+//   - A direct restore of a running VM needs the acknowledgement.
+//   - The mode must be one of the two known modes.
+//
+// The job does not check again: from here, the registry owns it. The
+// context limits the wait for the checks, not the job.
 func (s *Store) SubmitRestore(ctx context.Context, domain string, opts RestoreOpts) (*Job, error) {
 	if s.cfg.Truenas == nil {
 		return nil, ErrMiddlewareOff
@@ -584,12 +588,12 @@ func (s *Store) SubmitDelete(ctx context.Context, domain, snapshotID string) (*J
 	})
 }
 
-// validateSnapshot checks the id guard: the snapshot must be one the
-// middleware currently knows for this VM. The check runs at submit time
-// against the snapshot service — a clean held list answers instantly, a
-// missing or stale one costs a fresh middleware fetch — so a stale or
-// fabricated id is refused before a job exists. The wait is bounded by
-// ctx; the web layer hands in a bounded one.
+// validateSnapshot checks the id guard: the middleware must know the
+// snapshot for this VM now. The check runs at submit time against the
+// snapshot service. A current list in memory answers at once. A missing
+// or stale list costs a new middleware fetch. Thus the store refuses an
+// old or false id before a job exists. ctx limits the wait, and the web
+// layer gives a limited ctx.
 func (s *Store) validateSnapshot(ctx context.Context, domain, id string) error {
 	if s.cfg.Guard == nil {
 		return fmt.Errorf("%w: no snapshot guard is configured", ErrGuardUnavailable)
@@ -614,9 +618,9 @@ func (s *Store) List() []Job {
 	s.sweepLocked(s.cfg.Now())
 	out := make([]Job, 0, len(s.jobs))
 	for _, j := range s.jobs {
-		// clone, not a struct copy: the runner updates steps in place
-		// under the lock, and a shallow copy would alias that backing
-		// array into the caller's JSON encoding mid-write.
+		// clone, not a struct copy. The runner updates the steps in
+		// place under the lock. A shallow copy shares that array with the
+		// caller's JSON encoder, which could read it during a write.
 		out = append(out, *clone(j))
 	}
 	for i := 1; i < len(out); i++ {
@@ -628,11 +632,12 @@ func (s *Store) List() []Job {
 }
 
 // ShutdownAll plans a graceful shutdown for every running VM with a
-// connected agent, staggered so the storage does not see a simultaneous
-// load from every VM. The plan returns immediately (the HTTP handler must
-// not block on a VM-sized loop); the staggered submissions happen in a
-// goroutine. The plan is deliberately simple — the person at the keyboard
-// is the orchestrator (IDEAS-EXPLORED.md §3.3).
+// connected agent. The shutdowns start one after the other, so the
+// storage does not get the load of all VMs at the same time. The plan
+// returns at once, because the HTTP handler must not wait for a loop
+// over all VMs. A goroutine submits the shutdowns. The plan is simple on
+// purpose: the person at the keyboard is in control (IDEAS-EXPLORED.md
+// §3.3).
 func (s *Store) ShutdownAll() (planned []string, skipped []string) {
 	snap := s.cfg.Snapshot()
 	for _, vm := range snap.VMs {
@@ -668,9 +673,9 @@ func (s *Store) ShutdownAll() (planned []string, skipped []string) {
 	return planned, skipped
 }
 
-// run executes the job off the request path. Every exit updates the job,
-// and every exit nudges the poller so the UI reflects reality within a
-// poll nudge's time instead of a full interval.
+// run does the job outside the request path. Every exit updates the job
+// and nudges the poller. Thus the UI shows the real state after one
+// nudge interval, not after a full poll interval.
 func (s *Store) run(job *Job) {
 	s.mu.Lock()
 	job.State = StateRunning
@@ -680,9 +685,10 @@ func (s *Store) run(job *Job) {
 	detail := ""
 	go func() {
 		done <- s.cfg.Conn.WithConnection(func(doms libvirtsrc.Domains) error {
-			// A dynamic detail (the snapshot job's closing line) is
-			// written here and read after the channel send — the
-			// channel's happens-before makes that safe without a lock.
+			// This goroutine writes a dynamic detail, for example the
+			// closing line of a snapshot job. The runner reads it after
+			// the channel send. The channel's happens-before order makes
+			// that safe without a lock.
 			var err error
 			detail, err = s.execute(doms, job)
 			return err
@@ -690,16 +696,15 @@ func (s *Store) run(job *Job) {
 	}()
 
 	var err error
-	// A reboot includes the wait-for-shutdown phase. Its outer bound gets
-	// a minute of slack over the reboot's own deadline, so the specific
-	// "guest did not power off" message fires before this catch-all
-	// timer. A staged restore includes that same wait — its bound must
-	// cover it too, or the job would be marked timeout mid-sequence
-	// while the steps kept advancing. A snapshot job gets its own, longer
-	// bound: freeze, one create per dataset and the thaw are one
-	// sequence, and even a timed-out job keeps running it — the thaw
-	// still lands. A direct restore is a quick rollback and keeps the
-	// default.
+	// A reboot includes a wait for the shutdown. Its outer bound is one
+	// minute longer than the reboot's own deadline. Thus the specific
+	// "guest did not power off" message comes before this general timer.
+	// A staged restore includes the same wait, so its bound must cover
+	// it too. If not, the job gets a timeout while its steps continue. A
+	// snapshot job gets its own, longer bound. The freeze, one create
+	// for each dataset and the thaw are one sequence. A timed-out job
+	// continues that sequence, so the thaw still occurs. A direct restore
+	// is a quick rollback and keeps the default bound.
 	bound := s.cfg.Timeout
 	switch job.Action {
 	case ActionReboot:
@@ -722,9 +727,8 @@ func (s *Store) run(job *Job) {
 		s.mu.Lock()
 		job.State = StateTimeout
 		job.Detail = fmt.Sprintf("exceeded the %s action bound; the underlying call was abandoned and the next poll tells the truth", bound)
-		// Whichever phase the job was in when the bound fired is the
-		// phase that did not land — the pills must agree with the
-		// verdict.
+		// The active phase at the time limit is the phase that did not
+		// finish. The pills must agree with the result.
 		for i := range job.Steps {
 			if job.Steps[i].State == StepActive {
 				job.Steps[i].State = StepFailed
@@ -760,10 +764,10 @@ func (s *Store) finish(job *Job) {
 		"state", job.State, "detail", job.Detail)
 }
 
-// nudgePoller pokes the poll loop for an early poll. Mid-job callers use
-// it when a phase changes something the poller will report (the guest
-// turning off, starting again), so the row catches up in one nudge
-// interval instead of a full poll.
+// nudgePoller asks the poll loop for an early poll. A job calls it when
+// a phase changes something that the poller reports, for example when
+// the guest stops or starts. Thus the row shows the change after one
+// nudge interval, not after a full poll.
 func (s *Store) nudgePoller() {
 	if s.cfg.Nudge == nil {
 		return
@@ -794,10 +798,11 @@ func (s *Store) setStep(job *Job, name, state, detail string) {
 	job.Steps = append(job.Steps, JobStep{Name: name, State: state, Detail: detail})
 }
 
-// stepsFor pre-builds a job's step list, in execution order. Phases that
-// may not apply stay pending — the runner marks them skipped when they
-// don't (a guest already stopped, a guest already paused), which the
-// UI shows as a greyed pill rather than hiding the phase.
+// stepsFor makes the step list of a job, in the order of execution. A
+// phase that may not apply stays pending. If it does not apply, the
+// runner marks it skipped, for example for a guest that is already
+// stopped or paused. The UI shows a skipped phase as a grey pill and
+// does not hide it.
 func stepsFor(job *Job) {
 	switch job.Action {
 	case ActionRestore:
@@ -832,8 +837,8 @@ func stepsFor(job *Job) {
 // doms is a live connection. The string is an optional closing line for the
 // job's detail; empty falls back to detailFor's static text.
 func (s *Store) execute(doms libvirtsrc.Domains, job *Job) (string, error) {
-	// Delete never touches libvirt — a stopped or vanished VM still has
-	// snapshots worth deleting, so it must not depend on finding a domain.
+	// Delete never touches libvirt. A stopped VM, or a VM that is gone, can
+	// still have snapshots to delete. Thus delete must not need a domain.
 	if job.Action == ActionDelete {
 		return s.executeDelete(job)
 	}
@@ -851,8 +856,8 @@ func (s *Store) execute(doms libvirtsrc.Domains, job *Job) (string, error) {
 	case ActionReboot:
 		return "", s.reboot(doms, dom, job)
 	case ActionForceOff:
-		// Force off. The confirm dialog already made the user say it
-		// twice; the job just runs it.
+		// Force off. The confirm dialog asked the user two times, so the
+		// job runs it with no more checks.
 		return "", doms.DomainDestroy(dom)
 	case ActionShutdown:
 		return "", s.shutdown(doms, dom, job.Domain)
@@ -865,12 +870,15 @@ func (s *Store) execute(doms libvirtsrc.Domains, job *Job) (string, error) {
 	}
 }
 
-// restore is the §8.6 sequence. Staged: shut the guest down, wait until
-// libvirt agrees it is off, roll back, optionally start again. Direct:
-// roll back in place — the submit-time ack is the operator's signature on
-// the risks, and the recursive flag is how newer snapshots get destroyed
-// on the way. Each phase reports into the job's steps, so the UI can show
-// the guest being confirmed off before anything is rewound.
+// restore is the §8.6 sequence.
+//   - Staged: shut the guest down, wait until libvirt shows it is off,
+//     roll back, and start again if asked.
+//   - Direct: roll back in place. The ack at submit time is the
+//     operator's signature on the risks. The recursive flag destroys the
+//     newer snapshots during the rollback.
+//
+// Each phase reports into the steps of the job. Thus the UI can show that
+// the guest is off before the rollback starts.
 func (s *Store) restore(doms libvirtsrc.Domains, dom libvirt.Domain, job *Job) (string, error) {
 	dataset, name, ok := strings.Cut(job.Snapshot, "@")
 	if !ok {
@@ -969,9 +977,9 @@ func (s *Store) executeDelete(job *Job) (string, error) {
 // let it run again. The release runs on every path, because a guest held
 // still is a guest that cannot work.
 //
-// The hold is a filesystem freeze when the agent answers (the cleanest),
-// a pause for agentless or old-agent guests, and nothing at all for a
-// guest that is already paused or stopped — those need no hold.
+// The hold is a filesystem freeze when the agent answers, which is the
+// cleanest hold. A guest with no agent, or an old agent, gets a pause. A
+// guest that is already paused or stopped needs no hold and gets none.
 func (s *Store) snapshot(doms libvirtsrc.Domains, dom libvirt.Domain, job *Job) (string, error) {
 	if s.cfg.Truenas == nil {
 		return "", ErrMiddlewareOff
@@ -1013,8 +1021,8 @@ func (s *Store) snapshot(doms libvirtsrc.Domains, dom libvirt.Domain, job *Job) 
 				froze = true
 				s.frozenMark(job.Domain)
 			} else {
-				// An old agent without fsfreeze, or a transient fault —
-				// a pause holds the guest just as well.
+				// An old agent without fsfreeze, or a temporary fault.
+				// A pause holds the guest equally well.
 				s.logDebug("fsfreeze failed, the job pauses the guest instead", job.Domain, freezeErr)
 				s.setStep(job, StepPrepare, StepActive, "fsfreeze did not answer; the job pauses the guest instead")
 			}
@@ -1040,9 +1048,9 @@ func (s *Store) snapshot(doms libvirtsrc.Domains, dom libvirt.Domain, job *Job) 
 	}
 
 	// --- snapshot phase -------------------------------------------------
-	// One create per dataset; a partial failure keeps going so the
-	// datasets that made it are reported rather than secretly dropped —
-	// no surprise deletions to "clean up".
+	// One create for each dataset. After a failure, the loop continues,
+	// and the detail names the snapshots that the job made. The job does
+	// not delete them to "clean up".
 	s.setStep(job, StepSnapshot, StepActive,
 		fmt.Sprintf("creating %q on %d dataset(s)", name, len(datasets)))
 	var created, failed []string
@@ -1062,7 +1070,7 @@ func (s *Store) snapshot(doms libvirtsrc.Domains, dom libvirt.Domain, job *Job) 
 			fmt.Sprintf("created %q on %d dataset(s)", name, len(created)))
 	}
 
-	// --- release phase — runs on every path below -----------------------
+	// --- release phase: runs on every path below -----------------------
 	var releaseErrs []string
 	if froze {
 		s.setStep(job, StepResume, StepActive, "thawing the guest's filesystems")
@@ -1109,10 +1117,10 @@ func (s *Store) snapshot(doms libvirtsrc.Domains, dom libvirt.Domain, job *Job) 
 	return detail + resumeNote, nil
 }
 
-// thaw unfreezes the guest's filesystems, retrying once — the guest's
-// agent may be busy with its own shutdown the first time. It clears the
-// sweep marker only on success, so a persistent failure keeps the
-// sweep's attention.
+// thaw unfreezes the filesystems of the guest. It tries again one time,
+// because the agent can be busy with its own shutdown the first time. It
+// clears the sweep marker only on success. Thus the sweep continues to
+// watch a guest whose thaw continues to fail.
 func (s *Store) thaw(doms libvirtsrc.Domains, dom libvirt.Domain, domain string) error {
 	_, err := rawAgentCall(doms, dom, int32(s.cfg.AgentTimeout/time.Second), `{"execute":"guest-fsfreeze-thaw"}`)
 	if err == nil {
@@ -1138,9 +1146,9 @@ func (s *Store) lookupVM(snap model.Snapshot, domain string) *model.VM {
 	return nil
 }
 
-// truenasDatasets maps a VM's disks to middleware dataset names. Anything
-// that is not a zvol (ISOs, file-backed images) is skipped — there is no
-// zvol to snapshot.
+// truenasDatasets maps the disks of a VM to middleware dataset names. It
+// skips a disk that is not a zvol, for example an ISO or a file image,
+// because there is no zvol to snapshot.
 func truenasDatasets(vm *model.VM) []string {
 	var out []string
 	for _, d := range vm.Disks {
@@ -1151,10 +1159,10 @@ func truenasDatasets(vm *model.VM) []string {
 	return out
 }
 
-// snapshotName builds the middleware snapshot name: pademelon-<vm>-<ts>.
-// The prefix is what makes these snapshots recognisable — and filterable —
-// in both the TrueNAS UI and Pademelon's own list. Characters that ZFS
-// rejects are folded to dashes.
+// snapshotName makes the middleware snapshot name: pademelon-<vm>-<ts>.
+// With the prefix, you can find and filter these snapshots in the TrueNAS
+// UI and in Pademelon's own list. The function changes the characters
+// that ZFS refuses to dashes.
 func snapshotName(vm *model.VM, at time.Time) string {
 	base := vm.Name
 	if base == "" {
@@ -1186,12 +1194,12 @@ func (s *Store) frozenClear(domain string) {
 	s.mu.Unlock()
 }
 
-// SweepFrozenOnce is the startup sweep: every running guest with a
-// connected agent is asked for its fsfreeze status, and anything found
-// frozen gets thawed. It covers the crash case — a freeze succeeded, the
-// process died before the thaw, and the in-memory marker died with it; the
-// guest did not. Called from main in a goroutine; waits briefly for the
-// first poll so the agent states are known.
+// SweepFrozenOnce is the startup sweep. It asks every running guest with
+// a connected agent for its fsfreeze status, and thaws each frozen guest.
+// It covers a crash: a freeze worked, then the process stopped before the
+// thaw. The process lost its marker, but the guest stayed frozen. Main
+// calls it in a goroutine. It waits a short time for the first poll, so
+// that the agent states are known.
 func (s *Store) SweepFrozenOnce(ctx context.Context) {
 	for i := 0; i < 12; i++ {
 		if len(s.cfg.Snapshot().VMs) > 0 {
@@ -1206,9 +1214,9 @@ func (s *Store) SweepFrozenOnce(ctx context.Context) {
 	s.sweepAgents(ctx, nil)
 }
 
-// SweepLoop force-thaws any guest whose frozen marker outlives
-// FreezeHoldBound — a second guard behind the job's own guaranteed thaw.
-// It runs until ctx is done; main starts it alongside the other loops.
+// SweepLoop force-thaws each guest whose frozen marker is older than
+// FreezeHoldBound. The job always thaws the guest; this is a second
+// guard. It runs until ctx is done. main starts it with the other loops.
 func (s *Store) SweepLoop(ctx context.Context) {
 	ticker := time.NewTicker(clocks.FreezeHoldBound)
 	defer ticker.Stop()
@@ -1232,9 +1240,9 @@ func (s *Store) SweepLoop(ctx context.Context) {
 	}
 }
 
-// forceThaw thaws one tracked guest no matter what — the sweep's direct
-// thaw. The marker clears on success; a persistent failure keeps it and
-// the next sweep tries again.
+// forceThaw thaws one tracked guest in all cases. It is the direct thaw
+// of the sweep. A success clears the marker. After a failure, the marker
+// stays, and the next sweep tries again.
 func (s *Store) forceThaw(ctx context.Context, domain string) {
 	s.cfg.Log.Warn("guest frozen longer than the hold bound; force-thawing", "domain", domain)
 	err := s.cfg.Conn.WithConnection(func(doms libvirtsrc.Domains) error {
@@ -1289,13 +1297,13 @@ func (s *Store) sweepAgents(ctx context.Context, only map[string]bool) {
 	}
 }
 
-// waitStopped polls libvirt until the guest is actually off, bounded by
-// RebootTimeout. Shared by the reboot and the staged restore — the same
-// patience, the same honest timeout, the same "left untouched" outcome.
-// Some guests ignore the first shutdown request (an Alpine test guest
-// needed a second), so resend fires every ShutdownRetryInterval while
-// waiting: attempt 1 is the original request, attempt 2 the first
-// re-send. A nil resend just waits.
+// waitStopped polls libvirt until the guest is off, within RebootTimeout.
+// The reboot and the staged restore both use it, so they have the same
+// wait, the same timeout and the same "left untouched" result. Some
+// guests ignore the first shutdown request; an Alpine test guest needed
+// a second one. Thus, during the wait, resend runs every
+// ShutdownRetryInterval. Attempt 1 is the first request, and attempt 2
+// is the first resend. With a nil resend, the function only waits.
 func (s *Store) waitStopped(doms libvirtsrc.Domains, dom libvirt.Domain, hint string, resend func(attempt int)) error {
 	deadline := s.cfg.Now().Add(s.cfg.RebootTimeout)
 	lastSent := s.cfg.Now()
@@ -1319,14 +1327,13 @@ func (s *Store) waitStopped(doms libvirtsrc.Domains, dom libvirt.Domain, hint st
 	}
 }
 
-// reboot is the only reliable "restart" there is: there is no guest-agent
-// reboot command, and the ACPI power button means whatever the guest's OS
-// decides it means (Windows defaults to shut down; the Alpine test guest
-// ignored it entirely). So the code does what TrueNAS middleware itself
-// does — shut down gracefully, wait for the guest to actually stop, then
-// start it again. If the guest never stops, the job ends as a timeout
-// with instructions and the VM is left untouched rather than
-// half-rebooted.
+// reboot is the only reliable restart. The guest agent has no reboot
+// command. The guest's OS decides what the ACPI power button does:
+// Windows shuts down by default, and the Alpine test guest ignored it.
+// Thus the code does what the TrueNAS middleware does. It shuts the
+// guest down gracefully, waits until the guest stops, and starts it
+// again. If the guest does not stop, the job ends as a timeout with
+// instructions. The VM stays as it was, not half-rebooted.
 func (s *Store) reboot(doms libvirtsrc.Domains, dom libvirt.Domain, job *Job) error {
 	s.setStep(job, StepStop, StepActive, "shutdown request sent")
 	if err := s.shutdown(doms, dom, job.Domain); err != nil {
@@ -1359,9 +1366,10 @@ func (s *Store) reboot(doms libvirtsrc.Domains, dom libvirt.Domain, job *Job) er
 	return nil
 }
 
-// middlewareStart gives the TrueNAS VM id to start through vm.start, or
-// 0 when the start must go to libvirt: no starter, a key that may not
-// call vm.start, or a VM without a TrueNAS id.
+// middlewareStart gives the TrueNAS VM id for a start through vm.start.
+// It gives 0 when the start must go to libvirt. That occurs if there is
+// no starter, if the key may not call vm.start, or if the VM has no
+// TrueNAS id.
 func (s *Store) middlewareStart(domain string) int {
 	if s.cfg.Starter == nil || s.cfg.StartActive == nil || !s.cfg.StartActive() {
 		return 0
@@ -1397,12 +1405,12 @@ func (s *Store) startDomain(doms libvirtsrc.Domains, dom libvirt.Domain, domain 
 	return "", nil
 }
 
-// shutdown is graceful, with the fallback ladder from the live tests:
-// agent path first (cleanest), ACPI second. guest-shutdown never replies
-// on success — the agent exits as its first act — so both an empty reply
-// and the "agent disappeared" error mean "requested, very likely working".
-// Only something else counts as an agent-path failure that deserves the
-// ACPI fallback.
+// shutdown is graceful. It uses the order from the live tests: the agent
+// first, because it is the cleanest, then ACPI. guest-shutdown never
+// replies on success, because the agent exits first. Thus an empty reply
+// and the "agent disappeared" error both mean that the request arrived
+// and very probably works. Only a different error is an agent failure
+// that needs the ACPI fallback.
 func (s *Store) shutdown(doms libvirtsrc.Domains, dom libvirt.Domain, domain string) (err error) {
 	if s.agentConnected(domain) {
 		_, callErr := rawAgentCall(doms, dom, int32(s.cfg.AgentTimeout/time.Second), `{"execute":"guest-shutdown"}`)
@@ -1428,9 +1436,9 @@ func (s *Store) agentConnected(domain string) bool {
 	return false
 }
 
-// rawAgentCall sends one agent command and tolerates an empty reply — for
-// guest-shutdown, empty is the success case. (The read-side caller in the
-// poller rejects empties; here the semantics are different.)
+// rawAgentCall sends one agent command and accepts an empty reply. For
+// guest-shutdown, an empty reply means success. The read caller in the
+// poller refuses empty replies, because there the meaning is different.
 func rawAgentCall(doms libvirtsrc.Domains, d libvirt.Domain, timeoutSecs int32, cmd string) (string, error) {
 	res, err := doms.QEMUDomainAgentCommand(d, cmd, timeoutSecs, 0)
 	if err != nil {
@@ -1442,11 +1450,11 @@ func rawAgentCall(doms libvirtsrc.Domains, d libvirt.Domain, timeoutSecs int32, 
 	return res[0], nil
 }
 
-// isAgentGoneErr is the success signature discovered by the live tests:
+// isAgentGoneErr finds the success signature from the live tests:
 // "guest agent command timed out: Guest agent disappeared while executing
-// command" — near-instant on Linux, ~4s on Windows, and the guest shuts
-// down either way. Matched on the message because libvirt's error type
-// does not distinguish it structurally.
+// command". It comes almost at once on Linux and after about 4s on
+// Windows. In both cases, the guest shuts down. The function matches the
+// message, because libvirt's error type has no field for this case.
 func isAgentGoneErr(err error) bool {
 	if err == nil {
 		return false

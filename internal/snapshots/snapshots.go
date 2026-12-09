@@ -1,9 +1,10 @@
 // Package snapshots fetches zvol snapshot lists from the TrueNAS
-// middleware on demand. Nothing here runs on a timer: a fetch starts when
-// a panel opens, when the refresh button asks, or when the action layer
-// needs to verify a snapshot id. The middleware answers one VM at a time
-// — its per-dataset queries are the expensive part (a dataset with years
-// of auto-* snapshots), so concurrent fetches would stack that cost.
+// middleware when something asks. Nothing in this package runs on a
+// timer. A fetch starts when a panel opens, when you click the refresh
+// button, or when the action layer must check a snapshot id. The
+// middleware answers for one VM at a time. Its query for each dataset is
+// slow, for example for a dataset with years of auto- snapshots. Fetches
+// at the same time would add these costs together.
 package snapshots
 
 import (
@@ -26,9 +27,9 @@ type Lister interface {
 	Snapshots(ctx context.Context, dataset string) ([]truenas.Snapshot, error)
 }
 
-// Waker pokes the middleware client into dialling now instead of waiting
-// out its reconnect backoff. Optional: nil just means a fetch after a
-// dropout fails and the next one tries again.
+// Waker tells the middleware client to dial now, and not to wait for the
+// end of its reconnect backoff. It is optional. With nil, a fetch after a
+// dropout fails, and the next fetch tries again.
 type Waker interface {
 	Wake()
 }
@@ -132,12 +133,12 @@ func New(cfg Config) *Service {
 	}
 }
 
-// Request returns one VM's snapshot list. A force request starts a fetch
-// unless one is already coming or the last one finished within the
-// refetch floor; a non-force request never starts anything and answers
-// from what is already held. The middleware is never contacted on this
-// goroutine — the fetch runs in its own goroutine, and the caller polls
-// (or repaints on the next tick) until Fetching turns false.
+// Request returns the snapshot list of one VM. A force request starts a
+// fetch, except when a fetch runs or when the last one finished within
+// the refetch floor. A request without force never starts a fetch. It
+// answers from the list in memory. This goroutine never calls the
+// middleware. The fetch runs in its own goroutine, and the caller polls
+// until Fetching is false.
 func (s *Service) Request(domain string, force bool) State {
 	s.mu.Lock()
 	st := s.states[domain]
@@ -157,11 +158,11 @@ func (s *Service) Request(domain string, force bool) State {
 	return out
 }
 
-// RefreshAll queues one fetch for every VM the poller knows and returns
-// how many it queued. The fetches run one VM at a time, in order; VMs
-// already mid-fetch are skipped, and a sweep that is still running makes
-// a second call a no-op. State for VMs the poller no longer reports is
-// dropped.
+// RefreshAll queues one fetch for every VM that the poller knows, and
+// returns the number that it queued. The fetches run for one VM at a
+// time, in order. RefreshAll skips a VM with a fetch that runs. While a
+// sweep runs, a second call does nothing. It drops the state of a VM that
+// the poller does not report now.
 func (s *Service) RefreshAll() int {
 	vms := s.cfg.VMs()
 	known := make(map[string]bool, len(vms))
@@ -187,7 +188,7 @@ func (s *Service) RefreshAll() int {
 				continue // already coming
 			}
 			// A clean fetch inside the refetch floor is fresh enough;
-			// re-sweeping it would only hammer the middleware.
+			// re-sweeping it would only load the middleware.
 			if st.err == "" && !st.fetchedAt.IsZero() && time.Since(st.fetchedAt) < s.floor {
 				continue
 			}
@@ -217,12 +218,12 @@ func (s *Service) RefreshAll() int {
 	return len(queued)
 }
 
-// ValidateKnown answers whether the middleware knows this snapshot id for
-// this VM right now. A clean held list that contains the id answers
-// immediately; otherwise it starts a fetch and waits (bounded by ctx) for
-// the answer, so restore and delete submissions are checked against live
-// middleware state, not a stale cache. A failed fetch is an error, never
-// a silent "unknown" — the caller refuses the submission either way.
+// ValidateKnown tells if the middleware knows this snapshot id for this VM
+// now. If a current list in memory has the id, it answers at once. If
+// not, it starts a fetch and waits for the answer, within ctx. Thus the
+// checks for restore and delete use the live middleware state, not an
+// old cache. A failed fetch is an error, never a silent "unknown". In both
+// cases, the caller refuses the submission.
 func (s *Service) ValidateKnown(ctx context.Context, domain, id string) (bool, error) {
 	s.mu.Lock()
 	st := s.states[domain]
@@ -273,13 +274,13 @@ func containsID(list []model.ZfsSnapshot, id string) bool {
 	return false
 }
 
-// fetch runs one VM's fetch. The caller has set fetching under the lock;
-// fetch always clears it. It serializes on fetchMu, re-reads the poller's
-// VM list (it may have refreshed while this fetch waited for its turn),
-// queries each zvol dataset in sequence, and pours the rows into the
-// state. The fetch context comes from Background, not from any request:
-// the result belongs to the service, and a browser closing its connection
-// must not kill a fetch other readers are waiting on.
+// fetch runs the fetch of one VM. The caller set fetching under the lock,
+// and fetch always clears it. Only one fetch runs at a time (fetchMu).
+// fetch reads the poller's VM list again, because it can change during
+// the wait. It queries each zvol dataset in turn and puts the rows into
+// the state. The context of the fetch comes from Background, not from a
+// request. The result belongs to the service. A browser that closes its
+// connection must not stop a fetch that other readers wait for.
 func (s *Service) fetch(domain string) {
 	s.fetchMu.Lock()
 	defer s.fetchMu.Unlock()
@@ -301,8 +302,8 @@ func (s *Service) fetch(domain string) {
 	s.mu.Lock()
 	st := s.states[domain]
 	if st == nil || !found {
-		// The VM vanished, or the state was dropped while this fetch
-		// waited. Nothing to fill.
+		// The VM went away, or the service dropped its state during the
+		// wait. There is nothing to fill.
 		delete(s.states, domain)
 		s.mu.Unlock()
 		return

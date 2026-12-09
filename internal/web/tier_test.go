@@ -10,8 +10,8 @@ import (
 )
 
 // TestTierAndFullAdminGate checks the tier in /api/capabilities and the
-// server-side gate on a tier-3 route: a key without FULL_ADMIN gets 403
-// with the reason, a FULL_ADMIN key gets through.
+// server guard on a tier-3 route. A key without FULL_ADMIN gets 403 with
+// the reason. A FULL_ADMIN key passes.
 func TestTierAndFullAdminGate(t *testing.T) {
 	newServer := func(tn TruenasStatusProvider) *Server {
 		return New(Config{Cache: model.NewCache(), Log: discardLogger(), Theme: DefaultTheme, Token: "a-long-enough-token",

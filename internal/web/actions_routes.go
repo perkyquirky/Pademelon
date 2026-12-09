@@ -1,9 +1,9 @@
 package web
 
-// actions_routes.go is the HTTP face of internal/actions: submit a verb,
-// list the jobs, bulk shutdown. Every route here sits behind requireToken
-// AND csrfGuard, and the whole tier only exists when -allow-actions is on —
-// a read-only deployment does not just hide these routes, it never
+// actions_routes.go is the HTTP side of internal/actions. It submits a
+// verb, lists the jobs, and shuts down all VMs. Every route here is behind
+// requireToken AND csrfGuard. The tier exists only when -allow-actions is
+// on. A read-only deployment does not hide these routes; it never
 // registers them.
 
 import (
@@ -19,20 +19,19 @@ import (
 	"pademelon/internal/truenas"
 )
 
-// The proof-of-origin header action POSTs must carry, and the value the
-// page sends with it. Named once here so the guard, the tests and the JS
-// pin test all reference the same definition instead of copy-pasted
-// literals that can drift apart quietly.
+// The origin header that an action POST must carry, and the value that
+// the page sends. This is the only definition. The guard, the tests and
+// the JS check test all use it, so no copies can become different.
 const (
 	CSRFHeaderName  = "X-Requested-With"
 	CSRFHeaderValue = "pademelon"
 )
 
-// csrfGuard is the second lock on the action routes. The session cookie is
-// SameSite=Lax, which already keeps it off cross-site POSTs; requiring a
-// custom header as well means a drive-by needs a CORS preflight, and
-// Pademelon never answers preflights. The page's fetches set the header;
-// nothing else sends it.
+// csrfGuard is the second lock on the action routes. The session cookie
+// is SameSite=Lax, so the browser does not send it with a cross-site POST.
+// The custom header also makes a cross-site request need a CORS preflight,
+// and Pademelon never answers a preflight. The page's fetches set the
+// header, and nothing else sends it.
 func csrfGuard(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get(CSRFHeaderName) == "" {
@@ -44,9 +43,9 @@ func csrfGuard(next http.Handler) http.Handler {
 	})
 }
 
-// handleSubmitAction validates the verb and hands the request to the job
-// store. It never talks to libvirt itself: by the time this returns, the
-// job is queued (or refused) and the runner owns the rest.
+// handleSubmitAction checks the verb and gives the request to the job
+// store. It never calls libvirt. When it returns, the store queued or
+// refused the job, and the runner does the rest.
 func (s *Server) handleSubmitAction(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
 	action, err := actions.ParseAction(r.PathValue("action"))
@@ -66,13 +65,13 @@ func (s *Server) handleSubmitAction(w http.ResponseWriter, r *http.Request) {
 		s.actionJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
 		return
 	case errors.Is(err, actions.ErrInFlight):
-		// 409 with the job that is already running — the caller can
-		// watch that one instead of starting a twin.
+		// 409 with the job that runs now. The caller can watch it,
+		// and does not start a second one.
 		s.actionJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "job": job})
 		return
 	case errors.Is(err, actions.ErrMiddlewareOff):
-		// The integration is off; the page should not have offered the
-		// button, so this is "service unavailable", not a client error.
+		// The integration is off, so the page must not show the button.
+		// Thus this is "service unavailable", not a client error.
 		s.actionJSON(w, http.StatusServiceUnavailable, map[string]string{"error": err.Error()})
 		return
 	default:
@@ -100,9 +99,9 @@ func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// The id guard may need a fresh middleware fetch, bounded so the
-	// submit cannot hang: it waits behind at most one in-flight fetch,
-	// then runs its own.
+	// The id guard can need a new middleware fetch. A limit keeps the
+	// submit from a hang: it waits for one running fetch at most, then
+	// runs its own.
 	vctx, cancel := context.WithTimeout(r.Context(), clocks.SnapshotFetchBudget)
 	defer cancel()
 	job, err := s.actions.SubmitRestore(vctx, name, actions.RestoreOpts{
@@ -114,8 +113,8 @@ func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case err == nil:
 	case errors.Is(err, actions.ErrGuardUnavailable):
-		// The id could not be checked against the middleware — "try
-		// again", not "no such snapshot".
+		// The store could not check the id against the middleware.
+		// This means "try again", not "no such snapshot".
 		s.actionJSON(w, http.StatusServiceUnavailable, map[string]string{"error": err.Error()})
 		return
 	case errors.Is(err, actions.ErrUnknownDomain), errors.Is(err, actions.ErrUnknownSnapshot):
@@ -184,7 +183,7 @@ func (s *Server) handleCreateVM(w http.ResponseWriter, r *http.Request) {
 	var opts actions.CreateVMOpts
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20))
 	if err := dec.Decode(&opts); err != nil {
-		s.actionJSON(w, http.StatusBadRequest, map[string]string{"error": "create needs a JSON body: {name, memoryMiB, vcpus, ...}"})
+		s.actionJSON(w, http.StatusBadRequest, map[string]string{"error": "create needs a JSON body with name, memoryMiB, vcpus and the other create fields"})
 		return
 	}
 
@@ -216,11 +215,11 @@ func (s *Server) handleCreateVM(w http.ResponseWriter, r *http.Request) {
 	s.actionJSON(w, http.StatusAccepted, job)
 }
 
-// vmIDFor resolves the middleware VM id for a domain the poller
-// reported. The second return is a refusal reason: a name the
-// poller never saw, or a domain whose name carries no TrueNAS id —
-// only VMs the middleware created can be edited, and the request
-// can never name an id itself.
+// vmIDFor finds the middleware VM id of a domain that the poller
+// reported. The second value is the reason for a refusal: a name
+// that the poller did not see, or a domain name without a TrueNAS
+// id. You can edit only VMs that the middleware made, and a request
+// can never give an id itself.
 func (s *Server) vmIDFor(name string) (int, string) {
 	for _, vm := range s.cache.Get().VMs {
 		if vm.Domain == name {
@@ -267,7 +266,7 @@ func (s *Server) handleVMUpdate(w http.ResponseWriter, r *http.Request) {
 		s.actionJSON(w, http.StatusNotFound, map[string]string{"error": why})
 		return
 	}
-	// The body speaks UpdateVMOpts' camelCase tags. Domain and ID come
+	// The body uses the camelCase tags of UpdateVMOpts. Domain and ID come
 	// from the cache, never from the request.
 	var body actions.UpdateVMOpts
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20))
@@ -300,8 +299,8 @@ func (s *Server) handleDeviceUpdate(w http.ResponseWriter, r *http.Request) {
 		s.actionJSON(w, http.StatusBadRequest, map[string]string{"error": "device update needs a JSON body: {device, attributes}"})
 		return
 	}
-	// The device id is guarded live at submit; the context bounds
-	// that guard wait, never the job.
+	// The submit checks the device id live. The context limits the
+	// wait for that check, never the job.
 	vctx, cancel := context.WithTimeout(r.Context(), clocks.SnapshotFetchBudget)
 	defer cancel()
 	job, err := s.vms.SubmitDeviceUpdate(vctx, actions.DeviceUpdateOpts{
@@ -443,15 +442,14 @@ func (s *Server) handleVMDelete(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// handleISOUpload streams one ISO from the browser into the
-// settings' image location. The write is a middleware call, but
-// unlike every other write here it is not a VM state change: it is
-// one streaming pass-through whose lifecycle is the request itself,
-// so a job registry entry would buy nothing — the browser's upload
-// progress is the progress. Token and CSRF still gate it like every
-// write. The body is a file, not a field, so a byte cap would only
-// turn a big ISO into a smaller-disk error with extra steps; the
-// middleware client's own upload bound is the timeout that applies.
+// handleISOUpload streams one ISO from the browser into the image
+// location of the settings. The write is a middleware call. But it does
+// not change a VM, as the other writes here do. It is one stream that
+// lives as long as the request, so a job in the registry gives no
+// advantage. The upload progress of the browser is the progress. The
+// token and CSRF guards still apply, as for every write. The body is a
+// file, not a field, so the route sets no size limit. The upload limit of
+// the middleware client is the timeout that applies.
 func (s *Server) handleISOUpload(w http.ResponseWriter, r *http.Request) {
 	if s.isos == nil {
 		http.Error(w, "middleware integration is off", http.StatusServiceUnavailable)
@@ -478,9 +476,9 @@ func (s *Server) handleISOUpload(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		if part.FormName() == "file" {
-			// The dataset must be settled before the file streams:
-			// the uploader re-validates it, and a bad target must
-			// fail before gigabytes move.
+			// The dataset must be known before the file streams. The
+			// uploader checks it again, and a bad target must fail
+			// before gigabytes move.
 			if err := truenas.ValidDatasetName(dataset); err != nil {
 				s.actionJSON(w, http.StatusBadRequest, map[string]string{"error": "the request carries no image location — pick one in settings"})
 				return
@@ -501,22 +499,22 @@ func (s *Server) handleISOUpload(w http.ResponseWriter, r *http.Request) {
 	s.actionJSON(w, http.StatusBadRequest, map[string]string{"error": "the multipart body carried no file"})
 }
 
-// handleShutdownAll plans the staggered graceful shutdown and returns the
-// plan immediately — the staggered submissions happen in the background.
+// handleShutdownAll plans the graceful shutdowns, one after the other, and
+// returns the plan at once. The submissions run in the background.
 func (s *Server) handleShutdownAll(w http.ResponseWriter, r *http.Request) {
 	planned, skipped := s.actions.ShutdownAll()
 	s.log.Info("bulk shutdown planned", "planned", planned, "skipped", skipped)
 	s.actionJSON(w, http.StatusOK, map[string]any{"planned": planned, "skipped": skipped})
 }
 
-// handleJobs is the audit view: every job still in the registry, oldest
-// first. Nothing here is authoritative about the guests — the poller is —
-// but it answers "what did I just ask for, and did it land?".
+// handleJobs is the audit view. It lists every job in the registry, the
+// oldest first. The poller, not this list, is the source of truth about
+// the guests. The list tells you what you asked for and what occurred.
 func (s *Server) handleJobs(w http.ResponseWriter, r *http.Request) {
 	s.actionJSON(w, http.StatusOK, map[string]any{"jobs": s.actions.List()})
 }
 
-// actionJSON writes the small JSON envelope every action route speaks.
+// actionJSON writes the small JSON envelope of every action route.
 func (s *Server) actionJSON(w http.ResponseWriter, code int, body any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")

@@ -1,11 +1,12 @@
 #!/bin/sh
-# update-novnc.sh — replace the vendored noVNC tree with an upstream
-# release, verbatim, and rewrite PROVENANCE with the new tree hash so
-# the integrity test passes. Deliberately not a CI step: pulling new
-# third-party code into the tree is an author's act, reviewed in the
-# diff — a green build should never do it quietly.
+# update-novnc.sh replaces the vendored noVNC tree with an upstream
+# release, with no changes. It writes PROVENANCE again with the new tree
+# hash, so that the integrity test passes. It is not a CI step, on
+# purpose. A person must add new third-party code and review the diff.
+# A green build must never do it silently.
 #
-# Usage: scripts/update-novnc.sh <tag>     e.g. scripts/update-novnc.sh v1.6.0
+# Usage: scripts/update-novnc.sh <tag>
+# For example: scripts/update-novnc.sh v1.6.0
 set -eu
 
 tag="${1:?usage: scripts/update-novnc.sh <tag>, e.g. v1.6.0}"
@@ -32,9 +33,9 @@ cp -r "$src/vendor/pako" "$dest/vendor/pako"
 cp "$src/LICENSE.txt" "$src/AUTHORS" "$dest/"
 cp "$src/docs/LICENSE.MPL-2.0" "$src/docs/LICENSE.BSD-2-Clause" "$src/docs/LICENSE.BSD-3-Clause" "$dest/"
 
-# The same recipe the Go test recomputes: every file but PROVENANCE,
-# sorted by path (byte order — LC_ALL=C), one digest line per file,
-# the whole list hashed again.
+# The Go test calculates the same hash. Take every file except
+# PROVENANCE, sorted by path in byte order (LC_ALL=C). Make one digest
+# line for each file. Then hash the whole list again.
 hash="$(cd "$dest" && find . -type f ! -name PROVENANCE | cut -c3- | LC_ALL=C sort |
 	while read -r f; do sha256sum "$f"; done | sha256sum | cut -d' ' -f1)"
 

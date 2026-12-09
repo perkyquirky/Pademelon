@@ -1,22 +1,20 @@
-// Package libvirtsrc talks to libvirt on the TrueNAS host and turns what it
+// Package libvirtsrc connects to libvirt on the TrueNAS host and turns what it
 // finds into model.Snapshot values.
 //
-// Everything in here is read-only. There are no calls that create, destroy,
-// define, undefine or otherwise change a domain, and there must never be.
-// The container holds a read-write libvirt handle purely because guest
-// agent commands are classed as writes, not because it needs to change
+// Everything in this package is read-only. No call creates, destroys,
+// defines, undefines or changes a domain, and no call must ever do that.
+// The container holds a read-write libvirt handle only because libvirt
+// classes guest agent commands as writes. The container does not change
 // anything.
 //
-// The one deliberate hand-off: WithConnection lends the live connection to
-// a callback, which is how the action layer (internal/actions) reaches
-// libvirt when -allow-actions is on. No write verbs exist in this package;
-// the interface below only declares names. The CI allowlist keeps it that
-// way.
+// There is one hand-off: WithConnection lends the live connection to a
+// callback. The action layer (internal/actions) reaches libvirt through it
+// when -allow-actions is on. This package has no write verbs; the
+// interface below only declares names. The CI allowlist keeps it so.
 //
-// Event subscriptions are pure reads: libvirt reports when a guest-agent
-// channel changes state, which is information it already watches on
-// Pademelon's behalf. The package uses that to nudge the poll loop, never
-// to write anything.
+// An event subscription is a read. libvirt reports when a guest-agent
+// channel changes state; libvirt watches that state already. The package
+// uses the event to nudge the poll loop, and never to write.
 package libvirtsrc
 
 import (
@@ -38,9 +36,9 @@ import (
 	"pademelon/internal/model"
 )
 
-// Memory stat tags from libvirt-domain.h. The package spells the numbers
-// out instead of using the generated constants, so the meaning is visible
-// at the point of use — these numbers are stable libvirt ABI.
+// Memory stat tags from libvirt-domain.h. The package writes the numbers
+// instead of the generated constants, so you can see the meaning where the
+// code uses them. These numbers are part of the stable libvirt ABI.
 const (
 	memStatUnused     int32 = 4 // MemFree in the guest
 	memStatAvailable  int32 = 5 // MemTotal in the guest
@@ -65,11 +63,11 @@ type Config struct {
 	// one stuck guest cannot stall a poll.
 	AgentTimeout time.Duration
 
-	// StatsPeriod is how often QEMU re-collects balloon stats from the
-	// guest. QEMU only collects while its poll timer runs, and TrueNAS's
-	// domain XML never sets one, so without it every reading is a
-	// single snapshot taken at guest boot. 0 disables and keeps that
-	// boot-snapshot behaviour (with stale readings rejected).
+	// StatsPeriod is how often QEMU collects balloon stats from the
+	// guest again. QEMU collects only while its poll timer runs, and
+	// the TrueNAS domain XML never sets one. Without it, every reading
+	// is one snapshot from the guest boot. 0 turns it off and keeps
+	// that behaviour; the poller then refuses stale readings.
 	StatsPeriod time.Duration
 
 	// Concurrency caps how many VMs the poller interrogates at once. 0 (or
@@ -77,12 +75,12 @@ type Config struct {
 	// positive value caps the parallelism instead.
 	Concurrency int
 
-	// Notify is called whenever libvirt reports a guest-agent channel state
-	// change for any domain. libvirt pushes what it already watches,
-	// instead of Pademelon waiting for the next poll. It must not block:
-	// main wires it to the poll loop's one-slot nudge channel. The poll
-	// stays the only writer of the cache; the event just makes the next
-	// poll happen sooner. Nil disables event subscription entirely.
+	// Notify runs each time libvirt reports a state change of a
+	// guest-agent channel on a domain. libvirt sends what it watches
+	// already, so Pademelon does not wait for the next poll. Notify must
+	// not block: main connects it to the one-slot nudge channel of the
+	// poll loop. The poll stays the only writer of the cache; the event
+	// only makes the next poll come sooner. Nil turns events off.
 	Notify func()
 
 	Log *slog.Logger
@@ -101,10 +99,9 @@ type Source struct {
 	// turn libvirt's cumulative nanosecond counter into a percentage.
 	prevCPU map[string]cpuSample
 
-	// prevBlock and prevNet hold the previous poll's cumulative byte
-	// counters per disk and NIC, keyed by domain and device — the same
-	// difference-between-polls method that the CPU column uses, applied to
-	// throughput.
+	// prevBlock and prevNet hold the total byte counters of the last
+	// poll for each disk and NIC, by domain and device. The throughput
+	// uses the difference between two polls, as the CPU column does.
 	prevBlock map[string]blockSample
 	prevNet   map[string]netSample
 
@@ -122,14 +119,14 @@ type Source struct {
 	// balloon stats poll timer during this boot of each VM.
 	statsPeriodSet map[string]bool
 
-	// agentEvents holds one pending agent-lifecycle hint per libvirt domain
-	// ID: a record of the channel state change that libvirt reported,
-	// waiting for the next poll to confirm it and clear it. One entry per
-	// domain — an agent that starts and stops during a guest boot
-	// overwrites, it never accumulates.
+	// agentEvents holds one pending agent hint for each libvirt domain
+	// ID. A hint records a channel state change that libvirt reported.
+	// The next poll confirms it and clears it. There is one entry for
+	// each domain: an agent that starts and stops during a guest boot
+	// replaces its entry and does not add more.
 	agentEvents map[int32]time.Time
 
-	// subscribe opens the guest-agent event stream. A seam for tests; New
+	// subscribe opens the guest-agent event stream. A test hook; New
 	// points it at the real libvirt subscription.
 	subscribe eventSubscriber
 
@@ -137,9 +134,9 @@ type Source struct {
 	// running; the drain goroutine exits on its own once it fires.
 	eventCancel context.CancelFunc
 
-	// eventsUnavailable remembers whether the poller already warned about
-	// a failed subscription, so a libvirt that does not support events
-	// does not write a fresh warning on every reconnect.
+	// eventsUnavailable records if the poller warned about a failed
+	// subscription. Thus a libvirt without events does not cause a new
+	// warning at each reconnect.
 	eventsUnavailable bool
 }
 
@@ -158,8 +155,8 @@ type netSample struct {
 	at               time.Time
 }
 
-// New builds a Source. It does not connect — Poll does that on demand and
-// reconnects if the socket goes away.
+// New makes a Source. It does not connect. Poll connects when necessary,
+// and connects again if the socket goes away.
 func New(cfg Config) *Source {
 	if cfg.AgentTimeout <= 0 {
 		cfg.AgentTimeout = clocks.DefaultAgentTimeout
@@ -169,12 +166,12 @@ func New(cfg Config) *Source {
 	if cfg.Log == nil {
 		cfg.Log = slog.Default()
 	}
-	// A balloon reading is roughly one to two collection periods old by the
-	// time the poller reads it — QEMU collects on its own timer, and the
-	// poll reads whenever it fires. Once 2× the period reaches the
-	// staleness threshold, the poller rejects most readings as too old and
-	// the memory column shows "allocated". That is a config mistake worth
-	// one warning.
+	// When the poller reads a balloon reading, the reading is one to two
+	// collection periods old. QEMU collects on its own timer, and the poll
+	// reads when its own timer fires. If 2× the period reaches the stale
+	// limit, the poller refuses most readings as too old. The memory column
+	// then shows "allocated". That is a configuration mistake, so the
+	// poller logs one warning.
 	if cfg.StatsPeriod > 0 && 2*cfg.StatsPeriod >= clocks.BalloonStaleAfter {
 		cfg.Log.Warn("stats period close to staleness threshold, most memory readings will be rejected",
 			"stats_period", cfg.StatsPeriod,
@@ -204,10 +201,10 @@ type ConnSource interface {
 	WithConnection(fn func(Domains) error) error
 }
 
-// Domains is the slice of the libvirt connection the action layer is
-// allowed to use. *Libvirt satisfies it. It is declared here, next to the
-// connection it borrows, so the borrow stays limited to these verbs — the
-// verbs are enumerated, reviewed and grepped.
+// Domains is the part of the libvirt connection that the action layer may
+// use. *Libvirt satisfies it. This package declares it next to the
+// connection that it lends, so the loan stays limited to these verbs. The
+// CI lists, reviews and greps the verbs.
 type Domains interface {
 	DomainCreate(d libvirt.Domain) error
 	DomainShutdownFlags(d libvirt.Domain, flags libvirt.DomainShutdownFlagValues) error
@@ -219,11 +216,11 @@ type Domains interface {
 	ConnectListAllDomains(need int32, flags libvirt.ConnectListAllDomainsFlags) ([]libvirt.Domain, uint32, error)
 }
 
-// WithConnection lends the live connection to fn. Like Poll, it grabs the
-// connection under the lock and then runs fn without it — so a long-running
-// fn (a slow shutdown) does not stall the poll loop. The usual race applies:
-// if libvirt restarts mid-fn the calls fail, which the action layer reports
-// as a failed job. Retrying is the fix, not locking.
+// WithConnection lends the live connection to fn. Like Poll, it gets the
+// connection under the lock and then runs fn without the lock. Thus a slow
+// fn, for example a slow shutdown, does not stop the poll loop. If libvirt
+// restarts while fn runs, the calls fail, and the action layer reports a
+// failed job. The fix for that is a retry, not a lock.
 func (s *Source) WithConnection(fn func(Domains) error) error {
 	conn, err := s.connect()
 	if err != nil {
@@ -248,19 +245,19 @@ func (s *Source) Close() {
 // real libvirt subscription.
 type eventSubscriber func(ctx context.Context, l *libvirt.Libvirt) (<-chan interface{}, error)
 
-// subscribeAgentLifecycle opens libvirt's guest-agent lifecycle event
-// stream for every domain. A subscription changes nothing on the daemon or
-// in any domain — it is libvirt sharing what it already watches — so this
-// is a read-side call and lives here, not in internal/actions.
+// subscribeAgentLifecycle opens libvirt's stream of guest-agent events for
+// every domain. A subscription changes nothing on the daemon or in a
+// domain; libvirt only shares what it watches already. Thus this is a read
+// call, and it is in this package, not in internal/actions.
 func subscribeAgentLifecycle(ctx context.Context, l *libvirt.Libvirt) (<-chan interface{}, error) {
 	return l.SubscribeEvents(ctx, libvirt.DomainEventIDAgentLifecycle, nil)
 }
 
-// startAgentEvents subscribes and spawns the drain goroutine. The caller
-// holds the mutex, straight after a successful (re)connect: a subscription
-// belongs to one connection and dies with it. Failures degrade, they do
-// not kill the poll — without events, the poll interval is simply the only
-// source of agent state, exactly as before this feature existed.
+// startAgentEvents subscribes and starts the drain goroutine. The caller
+// holds the mutex, directly after a connect that worked. A subscription
+// belongs to one connection and ends with it. A failure does not stop the
+// poll. Without events, the poll interval is the only source of the agent
+// state, as it was before this feature.
 func (s *Source) startAgentEvents(l *libvirt.Libvirt) {
 	if s.cfg.Notify == nil {
 		return // feature not wired up; the poll ticker is the whole story
@@ -278,7 +275,7 @@ func (s *Source) startAgentEvents(l *libvirt.Libvirt) {
 }
 
 // stopAgentEvents cancels the live subscription. The drain goroutine exits
-// on its own: the event channel closes when the context is cancelled.
+// on its own: the event channel closes when the context ends.
 func (s *Source) stopAgentEvents() {
 	if s.eventCancel != nil {
 		s.eventCancel()
@@ -286,10 +283,10 @@ func (s *Source) stopAgentEvents() {
 	}
 }
 
-// drainAgentEvents turns delivered events into hints and nudges until the
-// stream ends — either the source cancelled it because the connection
-// died, or libvirt closed it. Losing an event costs at most one poll
-// interval of freshness, never correctness.
+// drainAgentEvents turns each event into a hint and a nudge, until the
+// stream ends. The stream ends when the source cancels it because the
+// connection died, or when libvirt closes it. A lost event makes the data
+// one poll interval older at most. It never makes the data wrong.
 func (s *Source) drainAgentEvents(ctx context.Context, ch <-chan interface{}) {
 	for {
 		select {
@@ -325,9 +322,9 @@ func (s *Source) handleAgentEvent(msg *libvirt.DomainEventCallbackAgentLifecycle
 	}
 }
 
-// consumeAgentEvent returns and clears the pending agent-lifecycle hint for
-// one domain. The hint is bookkeeping, never state: the poll that consumes
-// it still reads the channel state out of the XML and writes the truth.
+// consumeAgentEvent returns and clears the pending agent hint for one
+// domain. The hint is a record, never the state. The poll that uses it
+// still reads the channel state from the XML and writes the real state.
 func (s *Source) consumeAgentEvent(id int32) (time.Time, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -338,9 +335,9 @@ func (s *Source) consumeAgentEvent(id int32) (time.Time, bool) {
 	return at, ok
 }
 
-// warnEventsUnavailable logs a failed event subscription — once at warn
-// level per process, at debug level afterwards, so a libvirt that does not
-// support events does not write a warning on every reconnect.
+// warnEventsUnavailable logs a failed event subscription. It logs at warn
+// level one time for each process, and at debug level after that. Thus a
+// libvirt without events does not cause a warning at each reconnect.
 func (s *Source) warnEventsUnavailable(err error) {
 	s.mu.Lock()
 	first := !s.eventsUnavailable
@@ -354,12 +351,12 @@ func (s *Source) warnEventsUnavailable(err error) {
 	s.log.Debug("guest agent lifecycle events still unavailable", "err", err)
 }
 
-// connect returns a live libvirt handle, dialling if needed.
+// connect returns a live libvirt handle. It dials if necessary.
 //
-// /run is tmpfs, so the socket directory is rebuilt at boot and libvirtd
-// recreates the socket when it restarts. Reconnecting rather than assuming
-// the handle stays good is what lets the container survive a NAS reboot
-// without needing a restart itself.
+// /run is tmpfs, so the host makes the socket directory again at boot,
+// and libvirtd makes the socket again when it restarts. The function
+// connects again and does not trust an old handle. Thus the container
+// continues after a NAS reboot and does not need a restart.
 func (s *Source) connect() (*libvirt.Libvirt, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -368,7 +365,7 @@ func (s *Source) connect() (*libvirt.Libvirt, error) {
 		return s.conn, nil
 	}
 	if s.conn != nil {
-		// Kill the event subscription before the connection it rides on,
+		// Kill the event subscription before the connection that it uses,
 		// so the drain goroutine never outlives the socket it reads from.
 		s.stopAgentEvents()
 		_ = s.conn.Disconnect()
@@ -452,14 +449,14 @@ func (s *Source) Poll() (model.Snapshot, error) {
 	}, nil
 }
 
-// inspect gathers everything about one domain. It never returns an error —
-// a VM that the poller cannot fully read still gets a row with whatever
-// it did manage, because "this VM exists and is running but the agent is
-// quiet" is useful information, not a failure.
+// inspect collects all data about one domain. It never returns an error.
+// A VM that the poller cannot read fully still gets a row with the data
+// that the poller read. "This VM exists and runs, but the agent does not
+// answer" is useful information, not a failure.
 func (s *Source) inspect(conn *libvirt.Libvirt, d libvirt.Domain) model.VM {
-	// Consume any pending agent-lifecycle hint for this domain up front, so
-	// a hint can never outlive its poll — domain IDs get reused by libvirt.
-	// The confirmation is logged at the end, where the poll knows the truth.
+	// Take the pending agent hint of this domain first, so that a hint
+	// never lives longer than its poll. libvirt uses domain IDs again. The
+	// poll logs the confirmation at the end, when it knows the real state.
 	eventAt, hadAgentEvent := s.consumeAgentEvent(d.ID)
 
 	vm := model.VM{
@@ -521,9 +518,9 @@ func (s *Source) inspect(conn *libvirt.Libvirt, d libvirt.Domain) model.VM {
 	vm.Display = displayShape(&dx)
 
 	if !vm.Running {
-		// A stopped VM has nothing else to report, but it still belongs in
-		// the list — a VM that vanishes on shutdown makes an in-guest
-		// monitoring tool useless for this job.
+		// A stopped VM has no more data, but it stays in the list. A
+		// monitoring tool is useless here if a VM goes away when it shuts
+		// down.
 		s.forgetCPU(d.Name)
 		s.forgetDomainSamples(d.Name)
 		s.forgetStatsPeriod(d.Name)
@@ -553,10 +550,10 @@ func (s *Source) inspect(conn *libvirt.Libvirt, d libvirt.Domain) model.VM {
 		s.fillNicLive(conn, d, &vm.Nics[i], now)
 	}
 
-	// Read the channel state out of the XML before calling the agent. A VM
-	// without qemu-guest-agent installed shows state='disconnected'.
-	// Skipping it here means a poll that costs nothing; calling the agent
-	// anyway costs the full agent timeout on every agentless VM.
+	// Read the channel state from the XML before the agent call. A VM
+	// without qemu-guest-agent shows state='disconnected'. If the poll
+	// skips such a VM here, the poll costs nothing. An agent call costs the
+	// full agent timeout on every VM without an agent.
 	switch agentChannelState(&dx) {
 	case "":
 		vm.Agent = model.AgentAbsent
@@ -616,11 +613,11 @@ func (s *Source) fillDiskLive(conn *libvirt.Libvirt, d libvirt.Domain, disk *mod
 	disk.RatesKnown = okRd && okWr
 }
 
-// fillNicLive is fillDiskLive's network twin: receive/send throughput for
-// one tap device across the last two polls.
+// fillNicLive does for the network what fillDiskLive does for disks:
+// receive/send throughput for one tap device across the last two polls.
 func (s *Source) fillNicLive(conn *libvirt.Libvirt, d libvirt.Domain, nic *model.Nic, now time.Time) {
 	if nic.Device == "" {
-		// No tap device in the XML — libvirt has no counter for it.
+		// No tap device in the XML, so libvirt has no counter for it.
 		return
 	}
 	key := d.Name + "\x00" + nic.Device
@@ -650,10 +647,10 @@ func (s *Source) fillNicLive(conn *libvirt.Libvirt, d libvirt.Domain, nic *model
 	nic.RatesKnown = okRx && okTx
 }
 
-// bytesPerSecond differences two samples of a cumulative byte counter.
-// ok=false when the counter went backwards — the VM restarted and the old
-// sample belongs to the previous QEMU process (the same rule cpuPercent
-// uses).
+// bytesPerSecond calculates the rate from two samples of a total byte
+// counter. ok=false when the counter went down. Then the VM restarted,
+// and the old sample belongs to the previous QEMU process. cpuPercent
+// uses the same rule.
 func bytesPerSecond(prev, nowv uint64, elapsed time.Duration) (uint64, bool) {
 	if elapsed <= 0 || nowv < prev {
 		return 0, false
@@ -716,9 +713,9 @@ func (s *Source) fillFromAgent(conn *libvirt.Libvirt, d libvirt.Domain, vm *mode
 		s.log.Debug("fsinfo failed", "domain", d.Name, "err", err)
 	}
 
-	// The version line answers "why doesn't this VM show X?" in one
-	// glance. The clock drift flags paused or restored VMs, whose guest
-	// clock lags until NTP catches up. Both are best-effort.
+	// The version line quickly answers "why does this VM not show X?".
+	// The clock drift marks paused or restored VMs, whose guest clock is
+	// late until NTP corrects it. The poller reads both if it can.
 	if version, _, err := agent.Info(call); err == nil {
 		vm.AgentVersion = version
 	} else {
@@ -772,14 +769,14 @@ func (s *Source) memory(conn *libvirt.Libvirt, d libvirt.Domain) (used, total ui
 	return used, total, ok
 }
 
-// balloonMemory turns raw balloon stats into used/total KiB. ok=false means
-// the guest gave nothing usable — the caller then shows the VM as
-// "allocated" rather than inventing a used value. stale is a special case
-// of !ok: the stats are a dated snapshot from a guest whose balloon driver
-// stopped answering, not a live reading.
+// balloonMemory turns raw balloon stats into used and total KiB. ok=false
+// means that the guest gave no usable data. The caller then shows the VM
+// as "allocated", and does not make up a used value. stale is a special
+// case of !ok: the stats are an old snapshot from a guest whose balloon
+// driver stopped. They are not a live reading.
 //
-// QEMU stamps the stats with the host clock when the guest driver answers,
-// so guest clock skew is not a concern.
+// QEMU marks the stats with the host clock when the guest driver answers,
+// so the guest clock does not matter.
 func balloonMemory(stats []libvirt.DomainMemoryStat, now time.Time) (used, total uint64, ok, stale bool) {
 	var available, unused, usable uint64
 	var haveAvailable, haveUnused, haveUsable bool
@@ -854,20 +851,19 @@ func (s *Source) forgetCPU(domain string) {
 // enableStatsPeriod starts QEMU's internal balloon stats polling for a
 // running VM, once per boot of that VM.
 //
-// QEMU only re-collects balloon stats while its poll timer runs. That
-// timer exists only when the domain XML sets <memballoon><stats period> or
-// a caller makes this call. TrueNAS never sets one, so without it every
-// query — from Pademelon, virsh, or anything else — returns the single
-// snapshot the guest pushed at boot, and the memory column shows numbers
-// from boot time forever.
+// QEMU collects balloon stats again only while its poll timer runs. That
+// timer exists only if the domain XML sets <memballoon><stats period> or
+// a caller makes this call. TrueNAS never sets one. Without it, every
+// query returns the one snapshot that the guest sent at boot, from
+// Pademelon, virsh or any other tool. The memory column then shows the
+// numbers from the boot time for all time.
 //
-// This is the one deliberate exception to "only read APIs". It sets no
-// memory, adds no devices and enters no guest: it turns on a polling
-// timer inside QEMU so the guest's balloon driver starts answering stats
-// requests. It is privileged but harmless, in the same class as the
-// guest agent queries this tool already makes. The CI grep whitelists
-// this call name and nothing else, and README2.md "About the permissions"
-// documents it.
+// This is the one exception to "only read APIs", and it is on purpose.
+// It sets no memory, adds no devices and enters no guest. It turns on a
+// poll timer inside QEMU, so that the guest's balloon driver answers
+// stats requests. It needs privilege, but it does no harm, like the
+// guest agent queries of this tool. The CI grep allows this call name
+// and nothing else. README2.md "About the permissions" gives the details.
 func (s *Source) enableStatsPeriod(conn *libvirt.Libvirt, d libvirt.Domain) {
 	if s.cfg.StatsPeriod <= 0 {
 		return
@@ -948,7 +944,7 @@ func (s *Source) logMemoryStale(domain string, stale bool) {
 	}
 }
 
-// domainXML is the slice of a domain's XML that this package actually uses.
+// domainXML is the slice of a domain's XML that this package uses.
 type domainXML struct {
 	XMLName xml.Name `xml:"domain"`
 	UUID    string   `xml:"uuid"`
@@ -1014,10 +1010,10 @@ func agentChannelState(dx *domainXML) string {
 	return ""
 }
 
-// diskShapes turns the XML disk list into model.Disks. Everything that is
-// not real storage gets dropped — cdroms and floppies report through the
-// same list and would fill the disk table, the way squashfs mounts fill
-// and hide real filesystems in the storage column.
+// diskShapes turns the XML disk list into model.Disks. It drops each entry
+// that is not real storage. CD-ROMs and floppies are in the same list and
+// would fill the disk table. Squashfs mounts do the same to the storage
+// column and hide the real filesystems.
 func diskShapes(dx *domainXML) []model.Disk {
 	out := make([]model.Disk, 0, len(dx.Devices.Disks))
 	for _, xd := range dx.Devices.Disks {
@@ -1057,13 +1053,13 @@ func nicShapes(dx *domainXML) []model.Nic {
 	return out
 }
 
-// displayShape turns the XML graphics list into the one console device
-// the VNC dialog shows first. A TrueNAS VM can carry more than one
-// display, for example VNC and SPICE. The first VNC device wins,
-// because the browser console speaks VNC only; with no VNC device the
-// first SPICE device is used. Types that are not remote consoles (sdl)
-// are skipped, and an empty list stays nil: "no console" is a fact the
-// dialog must be able to show.
+// displayShape turns the XML graphics list into the console device that
+// the VNC dialog shows first. A TrueNAS VM can have more than one display,
+// for example VNC and SPICE. The function picks the first VNC device,
+// because the browser console uses only VNC. With no VNC device, it picks
+// the first SPICE device. It skips types that are not remote consoles,
+// for example sdl. An empty list gives nil, because the dialog must be
+// able to show "no console".
 func displayShape(dx *domainXML) *model.Display {
 	var spice *model.Display
 	for _, xg := range dx.Devices.Graphics {

@@ -52,9 +52,9 @@ func loadSchema(t *testing.T) (vm schemaProps, devices map[string]deviceSchema) 
 	return file.VMCreate, devices
 }
 
-// missingFrom lists the schema fields that neither the wizard's payload
-// nor the reviewed skip list covers, and the skip entries that no
-// longer name a schema field.
+// missingFrom lists the schema fields that are not in the wizard's
+// payload and not in the reviewed skip list. It also lists the skip
+// entries that do not name a schema field.
 func missingFrom(schema map[string]json.RawMessage, sent map[string]any, skip map[string]string) (uncovered, stale []string) {
 	for name := range schema {
 		_, isSent := sent[name]
@@ -142,8 +142,8 @@ func TestWizardCoversTheMiddlewareSchema(t *testing.T) {
 		}
 	}
 
-	// A device type the wizard cannot build must be listed here on
-	// purpose, so a new type shows up as a failure and not as silence.
+	// List here, on purpose, each device type that the wizard cannot
+	// make. Thus a new type causes a failure, not silence.
 	notBuilt := map[string]string{
 		"VMRAWDevice": "raw file disks are not built; the wizard makes zvol disks",
 		"VMPCIDevice": "PCI passthrough needs host device selection that the wizard does not offer",
@@ -162,9 +162,9 @@ func TestWizardCoversTheMiddlewareSchema(t *testing.T) {
 	}
 }
 
-// TestVMCreateOmitsUnsetOptions pins the other half of the contract: a
-// field the operator left alone stays out of the payload, so the
-// middleware default applies and the wizard never pins a stale one.
+// TestVMCreateOmitsUnsetOptions checks the other half of the rule. A
+// field that the operator did not change stays out of the payload. Thus
+// the middleware default applies, and the wizard never sends an old one.
 func TestVMCreateOmitsUnsetOptions(t *testing.T) {
 	f := newFake(t, false)
 	c, cancel := connectFake(t, f)
@@ -216,9 +216,10 @@ func TestVMCreateSendsSetOptions(t *testing.T) {
 }
 
 // TestDeviceOptionsReachTheWire checks the optional device fields and
-// the defaults that must not change: the web listener stays on for
-// SPICE, it is always off for VNC (25.10 refuses it there), and a
-// sector size is never sent unless the operator picked one.
+// the defaults that must not change:
+//   - The web listener stays on for SPICE.
+//   - The web listener is always off for VNC, because 25.10 refuses it.
+//   - The client sends a sector size only if the operator picks one.
 func TestDeviceOptionsReachTheWire(t *testing.T) {
 	f := newFake(t, false)
 	c, cancel := connectFake(t, f)
@@ -255,7 +256,7 @@ func TestDeviceOptionsReachTheWire(t *testing.T) {
 	if tuned["web"] != false || tuned["resolution"] != "1280x720" || tuned["wait"] != true || tuned["bind"] != "127.0.0.1" {
 		t.Errorf("display options = %v", tuned)
 	}
-	// A web port without web access means nothing, so it is not sent.
+	// A web port without web access means nothing, so do not send it.
 	if _, has := tuned["web_port"]; has {
 		t.Errorf("display with web off carries a web port: %v", tuned)
 	}

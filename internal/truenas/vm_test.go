@@ -61,7 +61,7 @@ func TestVMCreateSendsSafetyFlags(t *testing.T) {
 		t.Errorf("create payload description = %v, want carried", got["description"])
 	}
 	// The two flags the provision flow depends on: no implicit
-	// display device, no autostart before the devices land.
+	// display device, no autostart before the devices attach.
 	if ensure, _ := got["ensure_display_device"].(bool); ensure {
 		t.Error("create payload sets ensure_display_device; the wizard attaches its own display")
 	}
@@ -287,7 +287,7 @@ func TestVMDevicesAndGuard(t *testing.T) {
 	}
 }
 
-// TestVMDeviceDecodesNestedDtype pins the 25.10 row shape, where dtype
+// TestVMDeviceDecodesNestedDtype checks the 25.10 row shape, where dtype
 // sits inside attributes and not at the top of the row.
 func TestVMDeviceDecodesNestedDtype(t *testing.T) {
 	raw := `[{"id": 13, "order": 1002, "vm": 4, "attributes": {"dtype": "DISPLAY", "port": 5900, "web_port": 5907, "web": false, "type": "VNC"}}]`

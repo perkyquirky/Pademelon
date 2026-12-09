@@ -13,9 +13,11 @@ import (
 	"pademelon/internal/model"
 )
 
-// TestThemesSyncWithPage checks the three places theme names live against
-// each other: the Go allowlist in theme.go, the THEMES map in the page's
-// head script, the picker <option>s, and the CSS palette blocks.
+// TestThemesSyncWithPage compares the places that hold theme names:
+//   - the Go allowlist in theme.go
+//   - the THEMES map in the head script of the page
+//   - the <option>s of the picker
+//   - the CSS palette blocks
 func TestThemesSyncWithPage(t *testing.T) {
 	page := string(indexHTML)
 

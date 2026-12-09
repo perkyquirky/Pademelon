@@ -8,7 +8,7 @@
 //     user-facing and flag-configurable; the constants here are the flag
 //     defaults.
 //   - Failure bounds cap how long one bad thing can stall the process.
-//     They are operational constants, deliberately not flags.
+//     They are operational constants, not flags, on purpose.
 package clocks
 
 import "time"
@@ -17,8 +17,8 @@ import "time"
 // -stats-period.
 const (
 	// DefaultPollInterval is how often the poller queries libvirt. It is
-	// also the CPU sampling window — CPU% is measured across consecutive
-	// polls, so the first poll always says "measuring…".
+	// also the CPU sample window. The poller calculates CPU% between two
+	// polls, so the first poll always shows "measuring".
 	DefaultPollInterval = 30 * time.Second
 
 	// DefaultAgentTimeout is how long one guest agent command may take.
@@ -28,25 +28,27 @@ const (
 	// each guest. 0 disables the collection timer.
 	DefaultStatsPeriod = 10 * time.Second
 
-	// DefaultConcurrency is the -concurrency default: 0 means auto — one
-	// worker per VM, so a poll interrogates every guest in a single wave
-	// instead of arbitrary waves of 8. A positive value caps that, for a
-	// very large fleet or slow storage.
+	// DefaultConcurrency is the default of -concurrency. 0 means one
+	// worker for each VM, so a poll queries every guest at the same time,
+	// not in groups of 8. A positive value sets a limit, for a very large
+	// number of VMs or for slow storage.
 	DefaultConcurrency = 0
 )
 
-// UIRefresh is how often the browser re-fetches /api/vms. The real value
-// lives as REFRESH_MS in internal/web/index.html — the page is embedded
-// statically and cannot read Go constants — so this constant mirrors it and
-// TestUIRefreshMatchesEmbeddedHTML in the web package fails if the two drift
-// apart.
+// UIRefresh is how often the browser fetches /api/vms again. The real
+// value is REFRESH_MS in internal/web/index.html. The page is a static
+// embedded file and cannot read Go constants. Thus this constant copies
+// the value, and TestUIRefreshMatchesEmbeddedHTML in the web package
+// fails if the two are different.
 //
-// It should stay far below DefaultPollInterval: the page re-reads cached
-// data, so refreshing faster than the poll just makes the UI feel live.
+// Keep it much lower than DefaultPollInterval. The page reads the cached
+// data again, so a refresh faster than the poll only makes the UI feel
+// live.
 const UIRefresh = 1500 * time.Millisecond
 
-// Auth bounds. The token is compared on every request; these shape the
-// browser-facing side of that. Deliberately not flags.
+// Auth limits. The server compares the token on every request. These
+// values control the browser side of that check. They are not flags, on
+// purpose.
 const (
 	// SessionCookieMaxAge is how long the pademelon_session cookie stays
 	// valid in the browser. The cookie value is the token itself, so token
@@ -60,10 +62,10 @@ const (
 	// Backoff doubles per consecutive failure.
 	AuthBackoffBase = 500 * time.Millisecond
 
-	// AuthBackoffMax caps the failed-attempt delay. It must stay low enough
-	// that a legitimate user who mistypes the token a few times is not
-	// locked out for minutes, and high enough that a brute-forcer gains
-	// nothing from repeated attempts.
+	// AuthBackoffMax is the maximum delay after failed attempts. It must
+	// be low, so that a real user who types the token wrong a few times
+	// does not wait for minutes. It must also be high, so that an
+	// attacker who tries many tokens gets no advantage.
 	AuthBackoffMax = 30 * time.Second
 )
 
@@ -77,8 +79,8 @@ const (
 // warns at startup when -stats-period gets within 2× of this threshold.
 const BalloonStaleAfter = 5 * time.Minute
 
-// Failure bounds — deliberately not flags. One comment each, saying what
-// breaks if the value moves.
+// Failure limits. They are not flags, on purpose. Each comment tells what
+// breaks if the value changes.
 const (
 	// ProbeTimeout is the HTTP client timeout for the binary's self-probe
 	// (the Dockerfile's HEALTHCHECK runs `/pademelon -healthcheck`). It must
@@ -96,19 +98,19 @@ const (
 	// requests before it returns.
 	ShutdownTimeout = 5 * time.Second
 
-	// NudgeInterval is the minimum gap between poll nudges. The refresh
-	// button (and, in a later phase, a just-finished action) asks the poll
-	// loop for an out-of-band poll through a debounced channel. A nudge
-	// that arrives sooner than this after the previous poll is dropped, so
-	// a browser that refreshes rapidly cannot flood libvirt.
+	// NudgeInterval is the minimum time between poll nudges. The refresh
+	// button and a finished action ask the poll loop for an extra poll
+	// through a channel. The loop drops a nudge that comes sooner than
+	// this after the last poll. Thus a browser that refreshes quickly
+	// cannot flood libvirt.
 	NudgeInterval = 5 * time.Second
 
-	// ActionTimeout is the hard wall-clock bound for one submitted action.
-	// Most verbs answer in well under a second; the known slow case is
-	// libvirt's own agent-mode shutdown, which blocked ~58s against a real
-	// Windows guest. The timeout abandons the job (marked timeout) rather
-	// than the request — the underlying libvirt call finishes on its own,
-	// and the next poll tells the truth about the guest either way.
+	// ActionTimeout is the hard time limit for one submitted action. Most
+	// verbs answer in much less than a second. The known slow case is
+	// libvirt's own agent-mode shutdown, which blocked for about 58s on a
+	// real Windows guest. At the limit, the store marks the job as a
+	// timeout and stops its wait. The libvirt call finishes on its own, and
+	// the next poll shows the real state of the guest.
 	ActionTimeout = 10 * time.Second
 
 	// JobRetention is how long finished jobs stay in the registry before
@@ -116,27 +118,26 @@ const (
 	// working session; short enough that the map cannot grow without bound.
 	JobRetention = time.Hour
 
-	// RebootTimeout bounds the wait phase of a reboot job: after the
-	// shutdown request, the job polls the guest state until it is actually
-	// off before starting it again. Real guests vary wildly here — a
-	// Windows guest once sat "in shutdown" for two whole minutes — so the
-	// bound is generous. A job that exceeds it ends as timeout with
-	// instructions rather than leaving a half-rebooted VM.
+	// RebootTimeout limits the wait phase of a reboot job. After the
+	// shutdown request, the job polls the guest state until the guest is
+	// off. Then it starts the guest again. Real guests are very different
+	// here: a Windows guest stayed "in shutdown" for two minutes. Thus the
+	// limit is long. A job that goes past it ends as a timeout with
+	// instructions, and does not leave a half-rebooted VM.
 	RebootTimeout = 3 * time.Minute
 
-	// ShutdownRetryInterval is how often the wait-for-stopped loop
-	// re-sends the shutdown request. Some guests ignore the first one —
-	// an Alpine test guest needed a second command — and without the
-	// retry the job would sit out the whole wait bound before giving up.
-	// Must stay well above the 2s state-poll gap and well under
-	// RebootTimeout.
+	// ShutdownRetryInterval is how often the loop that waits for the stop
+	// sends the shutdown request again. Some guests ignore the first one;
+	// an Alpine test guest needed a second command. Without the retry, the
+	// job would wait for the full limit and then stop. Keep it much higher
+	// than the 2s state poll and much lower than RebootTimeout.
 	ShutdownRetryInterval = 20 * time.Second
 )
 
-// TrueNAS middleware bounds (internal/truenas). The client runs on its own
-// background loop — dial, login, keepalive — and these bound each part of
-// it. Deliberately not flags: a homelab NAS that needs different values
-// here has bigger problems.
+// TrueNAS middleware limits (internal/truenas). The client runs on its own
+// background loop, which dials, logs in and sends keepalives. These values
+// limit each part. They are not flags, on purpose. A home lab NAS that
+// needs different values here has larger problems.
 const (
 	// MiddlewareTimeout caps one middleware request, dial included. It
 	// must be generous enough for login plus version on a busy NAS, short
@@ -155,10 +156,10 @@ const (
 	// wait.
 	MiddlewareReconnectBackoff = 30 * time.Second
 
-	// MiddlewareRetryFloor is the minimum pause before reconnecting after
-	// a live connection dies — short, so a transient close costs seconds
-	// not the full backoff, but long enough that a server which closes
-	// every connection immediately cannot drive a rapid retry loop.
+	// MiddlewareRetryFloor is the minimum pause before a reconnect after
+	// a live connection dies. It is short, so a short outage costs seconds
+	// and not the full backoff. It is long enough that a server that
+	// closes every connection at once cannot cause a fast retry loop.
 	MiddlewareRetryFloor = 5 * time.Second
 
 	// SnapshotFetchBudget bounds one VM's whole snapshot fetch: every
@@ -168,17 +169,17 @@ const (
 	// stuck middleware from holding the slot forever.
 	SnapshotFetchBudget = 30 * time.Second
 
-	// SnapshotRefetchFloor is the minimum gap between two middleware
-	// fetches for the same VM. A force request (panel open, refresh
-	// button) inside the floor serves the cached copy, so rapid
-	// open/close cycles and multiple tabs cannot hammer the middleware
-	// with its expensive per-dataset queries.
+	// SnapshotRefetchFloor is the minimum time between two middleware
+	// fetches for the same VM. A force request inside this time gets the
+	// cached copy, for example from a panel that opens or the refresh
+	// button. Thus fast open and close cycles and many tabs cannot flood
+	// the middleware with its slow queries for each dataset.
 	SnapshotRefetchFloor = 5 * time.Second
 
 	// SnapshotConnectGrace is how long a fetch waits for the middleware
-	// connection to come back after poking it with Wake. A fresh dial
-	// takes well under a second; the grace turns "open the panel right
-	// after a dropout" from one failed fetch into one short wait.
+	// connection after it calls Wake. A new dial takes much less than a
+	// second. Thus a panel that opens directly after a dropout gets a
+	// short wait, not a failed fetch.
 	SnapshotConnectGrace = 3 * time.Second
 
 	// SnapshotAutoRefreshFloor is the smallest interval the
@@ -187,20 +188,20 @@ const (
 	// middleware's expensive queries continuously; below it, refuse.
 	SnapshotAutoRefreshFloor = 30 * time.Second
 
-	// SnapshotActionTimeout is the hard bound for one snapshot job: the
-	// freeze, one middleware create per disk dataset, and the thaw. The
-	// freeze itself is quick on a healthy guest; the bound is generous so
-	// that a busy guest still answers fsfreeze after it syncs its disks.
-	// The thaw/resume still runs even when the job times out — the
-	// goroutine finishes its sequence.
+	// SnapshotActionTimeout is the hard limit for one snapshot job: the
+	// freeze, one middleware create for each disk dataset, and the thaw.
+	// The freeze is quick on a good guest. The limit is long, so that a busy
+	// guest can answer fsfreeze after it syncs its disks. The thaw or the
+	// resume still runs after a timeout, because the goroutine finishes its
+	// sequence.
 	SnapshotActionTimeout = 90 * time.Second
 
-	// ProvisionTimeout is the hard bound for one VM create or clone
-	// job. Each middleware call in the sequence is bounded by
-	// MiddlewareTimeout, but zvol provisioning on a busy HDD pool can
-	// be slow, and the job is a whole sequence of calls. Like the
-	// snapshot bound: a timed-out job keeps running its sequence in
-	// the background — the poller reports what actually landed.
+	// ProvisionTimeout is the hard limit for one VM create or clone
+	// job. MiddlewareTimeout limits each middleware call in the job.
+	// But a new zvol on a busy HDD pool can be slow, and the job is a
+	// sequence of calls. As with the snapshot limit, a timed-out job
+	// continues its sequence in the background. The poller reports
+	// the result.
 	ProvisionTimeout = 120 * time.Second
 
 	// ZvolMoveTimeout bounds a zvol move. A copy to another pool sends
@@ -219,10 +220,10 @@ const (
 	// uploads mid-file.
 	ISOUploadTimeout = time.Hour
 
-	// FreezeHoldBound is how long a guest may stay frozen between the
-	// freeze and thaw of one snapshot job before the sweep force-thaws
-	// it. A frozen guest is a hung guest. This bound is a second guard
-	// behind the job's own guaranteed thaw: if the thaw step sticks or
-	// the process loses track, the sweep unfreezes within one bound.
+	// FreezeHoldBound is how long a guest can stay frozen in one snapshot
+	// job before the sweep force-thaws it. A frozen guest is a hung
+	// guest. The job always thaws the guest; this limit is a second
+	// guard. If the thaw step sticks or the process loses its record,
+	// the sweep thaws the guest within this time.
 	FreezeHoldBound = 60 * time.Second
 )

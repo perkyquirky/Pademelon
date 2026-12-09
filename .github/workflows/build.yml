@@ -33,14 +33,14 @@ jobs:
         run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
       - name: Write calls stay inside internal/actions
         run: |
-          # Actions exist now, so the old "no write calls anywhere" rule
-          # became a zone rule: libvirt write verbs are only allowed inside
+          # Pademelon has actions, so the old rule "no write calls anywhere"
+          # is now a zone rule. libvirt write verbs are allowed only in
           # internal/actions, where every verb is on a reviewed allowlist.
-          # guest-exec is still banned everywhere, no exceptions.
-          # 1. Outside internal/actions: every write verb fails, except the
-          #    balloon-stats switch (DomainSetMemoryStatsPeriod), which sets
-          #    no memory and enters no guest — see README2 "About the
-          #    permissions".
+          # The CI forbids guest-exec everywhere, with no exceptions.
+          # 1. Outside internal/actions, every write verb fails. The one
+          #    exception is the balloon stats switch
+          #    (DomainSetMemoryStatsPeriod). It sets no memory and enters no
+          #    guest; see README2 "About the permissions".
           if grep -rnE '\.Domain(Create|Destroy|Undefine|Shutdown|Reboot|Suspend|Resume|SetMemory|AttachDevice|DetachDevice)[A-Za-z]*\(' \
                --include='*.go' . | grep -v './internal/actions/' | grep -vF 'DomainSetMemoryStatsPeriod' ; then
             echo "::error::found a libvirt write call outside internal/actions"

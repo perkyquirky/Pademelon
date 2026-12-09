@@ -27,7 +27,7 @@ const (
 // ErrBadMove marks a move request that fails validation.
 var ErrBadMove = errors.New("bad move request")
 
-// ZvolMover is the middleware surface for zvol moves.
+// ZvolMover is the set of middleware calls for zvol moves.
 type ZvolMover interface {
 	Dataset(ctx context.Context, id string) (truenas.DatasetInfo, error)
 	RenameDataset(ctx context.Context, id, newName string) error
@@ -52,10 +52,10 @@ func pool(dataset string) string {
 	return p
 }
 
-// SubmitZvolMove moves a VM disk's zvol to another dataset. The VM must
-// be stopped. Within one pool the zvol is renamed; to another pool it
-// is copied with its snapshots, and the old zvol is kept until the user
-// destroys it. The snapshot tasks of the old zvol follow it.
+// SubmitZvolMove moves the zvol of a VM disk to another dataset. The VM
+// must be stopped. In the same pool, the job renames the zvol. To another
+// pool, the job copies the zvol with its snapshots, and keeps the old zvol
+// until the user destroys it. The snapshot tasks of the old zvol follow.
 func (s *Store) SubmitZvolMove(ctx context.Context, opts MoveOpts) (*Job, error) {
 	if s.cfg.Mover == nil || s.cfg.Provisioner == nil {
 		return nil, ErrMiddlewareOff
@@ -208,9 +208,9 @@ func (s *Store) moveZvol(ctx context.Context, job *Job, device int, old, parent,
 	return detail, nil
 }
 
-// moveTasks points the snapshot tasks of the old zvol at the new one,
-// and names the tasks that covered the old zvol through a parent and
-// do not cover the new one.
+// moveTasks points the snapshot tasks of the old zvol at the new zvol.
+// Some tasks covered the old zvol through a parent dataset and do not
+// cover the new zvol. moveTasks names these tasks.
 func (s *Store) moveTasks(ctx context.Context, old, dst string) (string, error) {
 	if s.cfg.Tasks == nil {
 		return "no task access; check the snapshot tasks by hand", nil

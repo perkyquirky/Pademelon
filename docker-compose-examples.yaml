@@ -1,5 +1,5 @@
-# The following is for explaining the compose options:
-# Illustrative example only! — copy docker-compose.yaml from the repo as your starting point.
+# This file explains the compose options. It is only an example.
+# Copy docker-compose.yaml from the repo as your starting point.
 
 services:
   pademelon:
@@ -23,16 +23,16 @@ services:
     # you know why you would.
       - "-listen=:8088"
 
-    # Caps how many VMs are polled at once. 0 (the default) uses one
-    # worker per VM — all guests in a single wave — so most setups need
-    # nothing here. Set a number only to cap a very large fleet or slow
-    # storage.
+    # Sets the maximum number of VMs that one poll reads at the same time.
+    # 0 (the default) uses one worker for each VM, so the poll reads all
+    # guests at the same time. Most setups need nothing here. Set a number
+    # only for a very large number of VMs or for slow storage.
     # - "-concurrency=0"
 
-    # This sets the polling rate for all stats. The data must be read
-    # from the libvirt socket for fresh values, so set this timer.
-    # CPU usage, memory usage, network info, drive data, agent status,
-    # and more all follow this timer.
+    # Sets the poll interval for all stats. Pademelon reads new values from
+    # the libvirt socket at each poll. The CPU use, the memory use, the
+    # network data, the drive data, the agent status and more all follow
+    # this interval.
       - "-interval=30s"
 
     # Caps each guest agent command at 5 seconds, so if one command hangs
@@ -49,86 +49,89 @@ services:
     # Sets the logging output format: `text` or `json`
       - "-log-format=text"
 
-    # Sets the path for the libvirt socket. This will not need changing
-    # unless TrueNAS changes the location of the socket. If the socket
-    # ever moves, change the host
-    # side (left) of the mount to the new directory — the container side can stay
-    # /run/truenas_libvirt:
+    # Sets the path of the libvirt socket. Do not change it, unless
+    # TrueNAS moves the socket. If the socket moves, change the host side
+    # (left) of the mount to the new directory. The container side can
+    # stay /run/truenas_libvirt:
     #   volumes:
     #     - /new/host/dir:/run/truenas_libvirt
-    # Only if the socket file name changes too do you need to point -socket at the
-    # new file. Always mount the directory, not the socket file: libvirtd deletes
-    # and recreates the socket when it restarts, and a mounted file goes dead.
+    # Change -socket only if the name of the socket file also changes.
+    # Always mount the directory, not the socket file. libvirtd deletes
+    # and makes the socket again when it restarts, and a mounted file
+    # then stops working.
       - "-socket=/run/truenas_libvirt/libvirt-sock"
 
 # ---------------------------------------------------------------
-# Token auth — required for the VM power actions, optional otherwise.
-# This stops anyone on the local network from making changes to VMs
-# without authentication. This is NOT a valid security measure for
-# internet-facing traffic.
+# Token auth. The VM power actions and tier 3 need it. Otherwise it is
+# optional. The token stops other people on the local network from
+# changing VMs. It is NOT a sufficient security measure for traffic
+# from the internet.
 #
-# Generate a token with:  openssl rand -hex 32
-# or use a password of your choosing.
+# Make a token with:  openssl rand -hex 32
+# The token must have at least 16 characters.
 #
-# Two ways to hand it to the container:
+# There are two ways to give it to the container:
 #
-# 1) Environment variable (simple, but visible in `docker inspect`):
+# 1) An environment variable. This is simple, but `docker inspect`
+#    shows the value:
 #    environment:
 #      - PADAMELON_TOKEN=<your generated token>
 #
-# 2) Docker secrets file (keeps the value out of compose and inspect):
+# 2) A Docker secrets file. This keeps the value out of compose and
+#    inspect:
 #    environment:
 #      - PADAMELON_TOKEN_FILE=/run/secrets/pademelon_token
 #    secrets:
 #      - pademelon_token
 #
-# With a token set, a "log in" button appears on the page. Enter it once
-# per browser (password managers can save it); you stay logged in for 30
-# days via a HttpOnly, SameSite=Lax cookie. "log out" clears it. Rotating
-# the token logs every browser out at once.
+# With a token, the page shows a "log in" button. Enter the token one
+# time in each browser; a password manager can save it. You stay logged
+# in for 30 days through an HttpOnly, SameSite=Lax cookie. "log out"
+# clears it. A new token logs every browser out at once.
 # ---------------------------------------------------------------
 #
 # ---------------------------------------------------------------
-# VM power actions — start, shutdown, reboot, force off, pause,
-# resume, and a bulk "shut down all". These need BOTH the token
-# above AND the switch below:
+# VM power actions: start, shutdown, reboot, force off, pause, resume,
+# and "shut down all". They need BOTH the token above AND the switch
+# below:
 #
 #    - PADAMELON_ALLOW_ACTIONS=true
 #
-# The container refuses to start with actions enabled and no token —
-# buttons that stop VMs never exist unauthenticated. Without the switch,
-# the dashboard is fully read-only (no action routes exist at all).
-# Actions are queued as jobs and run in the background; the dashboard
-# says "requested", and the poller confirms the result.
+# The container does not start with actions on and no token. Thus a
+# button that stops VMs never exists without a login. Without the
+# switch, the dashboard is read-only, and no action routes exist.
+# Pademelon queues each action as a job and runs it in the background.
+# The dashboard says "requested", and the poller confirms the result.
 # ---------------------------------------------------------------
 
 # ---------------------------------------------------------------
-# TrueNAS middleware — OPTIONAL. The dashboard works fully without it;
-# this only powers the snapshot features (list, snapshot now, restore,
-# delete). You need:
+# TrueNAS middleware. OPTIONAL. Without it, the dashboard is tier 1.
+# documentation/truenas-service-account.md gives the three tiers:
+#   - Tier 2 (snapshots): a service account with SNAPSHOT_READ,
+#     SNAPSHOT_WRITE and SNAPSHOT_DELETE.
+#   - Tier 3 (create, edit, delete, VNC, tasks, zvol moves): an API key
+#     of an account with FULL_ADMIN, and a login token.
 #
-#   1. A dedicated TrueNAS service account with an API key —
-#      setup recipe: documentation/truenas-service-account.md
-#      (three roles: SNAPSHOT_READ, SNAPSHOT_WRITE, SNAPSHOT_DELETE)
+# You need:
+#   1. A TrueNAS account with an API key for the tier that you want.
 #   2. The NAS address below.
 #
-# With a host set but no key, the container REFUSES to start — a
-# half-configured integration is a config error, not a degraded mode.
-# The service account needs snapshot privileges only. Snapshots that
-# Pademelon makes are ordinary ZFS snapshots, and they appear in the
-# TrueNAS UI too.
+# With a host but no key, the container DOES NOT start. An incomplete
+# integration is a configuration error. Snapshots that Pademelon makes
+# are ordinary ZFS snapshots, and they also show in the TrueNAS UI.
 #
-# Snapshot lists are fetched on demand — when a VM panel opens, when the
-# refresh button is pressed, and (optionally) on a timer for open panels
-# only:
+# Pademelon fetches the snapshot lists only when necessary. It fetches
+# when a VM panel opens and when you click the refresh button. You can
+# also set a timer for open panels. For example:
 #
 #    environment:
 #      - TRUENAS_HOST=192.168.1.100
-#      # Visible in `docker inspect` — the file form keeps it out:
+#      # `docker inspect` shows an inline key. The file form hides it:
 #      - TRUENAS_API_KEY_FILE=/run/secrets/truenas_api_key
-#      # Optional: how often an OPEN panel refetches its snapshot list,
-#      # e.g. 60s. Default is 0s (off): fetch on panel open and refresh
-#      # button only. Values below 30s are refused.
+#      # Optional: how often an OPEN panel fetches its snapshot list
+#      # again, for example 60s. The default is 0s (off): fetch when
+#      # the panel opens and on the refresh button only. Pademelon
+#      # refuses values below 30s.
 #      # - PADAMELON_SNAPSHOT_AUTO_REFRESH=60s
 #    secrets:
 #      - truenas_api_key
@@ -139,8 +142,8 @@ services:
 #     file: ./truenas-api-key.txt
 # ---------------------------------------------------------------
 
-# Full example with actions enabled — copy these lines into your
-# service block if you want the power buttons:
+# A full example with actions on. To get the power buttons, copy
+# these lines into your service block:
 
 # services:
 #   pademelon:

@@ -1,27 +1,27 @@
-// Package truenas speaks the TrueNAS middleware's websocket API: JSON-RPC
-// 2.0 over wss, the only supported surface since the removal of the REST
-// API (IDEAS-EXPLORED.md §8). Everything here is read-only in spirit —
-// the snapshot calls are typed methods; the write-side orchestration
-// lives behind internal/actions like every other write.
+// Package truenas uses the websocket API of the TrueNAS middleware:
+// JSON-RPC 2.0 over wss. TrueNAS removed the REST API, so this is the only
+// supported API (IDEAS-EXPLORED.md §8). This package gives typed methods
+// for the calls. The jobs that change things are in internal/actions, as
+// for every other write.
 //
-// Shapes settled by live recon against 25.10.5, and enforced by tests:
+// Live tests against 25.10.5 found these shapes, and the tests keep them:
 //
-//   - params is ALWAYS an array, even for zero-argument methods. Go's nil
-//     slice marshals to null and the server rejects that with -32600.
-//   - auth.login_ex with mechanism "API_KEY_PLAIN" takes username + api_key
-//     and answers {"response_type": "SUCCESS", ...}.
-//   - the server may send unsolicited notifications at any time; the read
-//     loop consumes them, never fatally.
-//   - a refused call comes back as -32001 with errno 13 (EACCES) — the
-//     service account's privilege is the scope, so the client surfaces the
-//     error verbatim rather than rewording it.
+//   - params is ALWAYS an array, also for methods with no arguments. A nil
+//     Go slice becomes null, and the server refuses that with -32600.
+//   - auth.login_ex with mechanism "API_KEY_PLAIN" takes username and
+//     api_key. It answers {"response_type": "SUCCESS"} and more fields.
+//   - The server can send notifications that nobody asked for, at any
+//     time. The read loop reads them and continues.
+//   - A refused call returns -32001 with errno 13 (EACCES). The privilege
+//     of the service account sets the scope. Thus the client shows the
+//     error as the server wrote it.
 //
-// Connection design, from a failure seen in live use: one reader
-// goroutine owns all reads for the life of the connection. It answers
-// control frames (the server closes a session with no reader),
-// consumes unsolicited messages, and dispatches replies to waiting calls
-// by id. Call timeouts bound the wait for a reply, never the read — a
-// slow reply costs one timed-out call, not the connection.
+// The connection design comes from a failure in live use. One reader
+// goroutine does all reads while the connection lives. It answers control
+// frames, because the server closes a session with no reader. It reads
+// the notifications and sends each reply to the waiting call by id. A
+// call timeout limits the wait for a reply, never the read. Thus a slow
+// reply costs one call, not the connection.
 package truenas
 
 import (
@@ -44,20 +44,21 @@ import (
 	"pademelon/internal/clocks"
 )
 
-// apiPath is the websocket endpoint. The legacy /websocket path speaks the
+// apiPath is the websocket endpoint. The legacy /websocket path uses the
 // pre-JSON-RPC protocol; /api/current is the current one.
 const apiPath = "/api/current"
 
-// ErrNotConnected is returned by Call when the background loop has no live
-// connection yet — middleware down, NAS rebooting, or Run not started.
+// Call returns ErrNotConnected when the background loop has no live
+// connection. The middleware can be down, the NAS can be in a reboot, or
+// Run did not start.
 var ErrNotConnected = errors.New("middleware not connected")
 
 // Config is what New needs. Zero-value durations fall back to the clocks
 // constants, the same pattern the actions store uses.
 type Config struct {
-	// Host is the NAS address, "nas.local" or "nas.local:444". A value
-	// containing a scheme is used as-is — that is the test seam for plain
-	// ws:// fakes; production always builds wss://.
+	// Host is the NAS address, "nas.local" or "nas.local:444". The
+	// client uses a value with a scheme with no change. Tests use that
+	// for plain ws:// fakes. Production always makes wss://.
 	Host string
 
 	// Username is the service account that owns the API key
@@ -67,9 +68,9 @@ type Config struct {
 	// APIKey is the service account's key. Never logged.
 	APIKey string
 
-	// CAFile is an optional CA bundle to verify the middleware's
-	// certificate. Empty means skip-verify — the documented trade for a
-	// NAS shipping a self-signed cert (IDEAS-EXPLORED.md §8.2).
+	// CAFile is an optional CA bundle that checks the middleware's
+	// certificate. Empty turns the check off. That is the documented
+	// choice for a NAS with a self-signed cert (IDEAS-EXPLORED.md §8.2).
 	CAFile string
 
 	// Timeout, Keepalive, Backoff and RetryFloor override the clocks
@@ -83,9 +84,9 @@ type Config struct {
 	Log *slog.Logger
 }
 
-// Status is the human-readable connection state: what the status line and
-// /api/truenas render. Version survives a disconnect — the last known
-// release is more useful than a blank.
+// Status is the connection state for people: the status line and
+// /api/truenas show it. Version stays after a disconnect, because the
+// last known release is more useful than an empty field.
 type Status struct {
 	Connected bool      `json:"connected"`
 	Version   string    `json:"version,omitempty"`
@@ -113,10 +114,10 @@ type callResult struct {
 	err  error
 }
 
-// Client owns the one middleware connection. The background Run loop dials,
-// logs in and keeps the connection proven; Call rides that connection.
-// Writes are serialized (one writer at a time on a websocket); reads belong
-// exclusively to the per-connection read loop.
+// Client owns the one middleware connection. The background Run loop
+// dials, logs in and keeps the connection alive. Call uses that
+// connection. Only one writer at a time writes to the websocket. Only the
+// read loop of the connection reads from it.
 type Client struct {
 	cfg Config
 	log *slog.Logger
@@ -133,22 +134,23 @@ type Client struct {
 	// dead carries one signal per lost connection; Run waits on it.
 	dead chan struct{}
 
-	// wake interrupts a reconnect backoff so the next dial attempt
-	// starts now. One slot, non-blocking: a wake that arrives while the
-	// connection is healthy is dropped, not queued.
+	// wake stops a reconnect backoff, so the next dial starts now. It
+	// has one slot and does not block. The loop drops a wake that comes
+	// while the connection is good, and does not queue it.
 	wake chan struct{}
 
-	// linkHost is the configured host reduced to what a desktop client
-	// dials — scheme, middleware port and path stripped.
+	// linkHost is the configured host that a desktop client dials,
+	// without the scheme, the middleware port and the path.
 	linkHost string
 
 	stateMu sync.RWMutex
 	state   Status
 }
 
-// New validates config that can be checked without dialling — a CAFile
-// that cannot be read is a config error and should refuse startup, not
-// wait until the first connect. It does not dial; Run does that.
+// New checks the configuration that it can check without a dial. A
+// CAFile that it cannot read is a configuration error. Pademelon must
+// refuse to start, and not wait for the first connect. New does not
+// dial; Run does that.
 func New(cfg Config) (*Client, error) {
 	if cfg.Host == "" {
 		return nil, fmt.Errorf("middleware host is empty")
@@ -197,11 +199,11 @@ func dialURL(host string) string {
 	return "wss://" + host + apiPath
 }
 
-// linkHost reduces the configured address to the bare host a desktop
-// console client dials: scheme and path off a test-seam URL, middleware
-// port off a "nas.local:444" form. The middleware port is not the
-// console port, and a vnc:// link that carried it would try to speak
-// RFB to JSON-RPC.
+// linkHost makes the configured address into the host that a desktop
+// console client dials. It removes the scheme and path of a test URL,
+// and the middleware port of a "nas.local:444" form. The middleware port
+// is not the console port. A vnc:// link with that port would send RFB
+// to the JSON-RPC server.
 func linkHost(host string) string {
 	if i := strings.Index(host, "://"); i >= 0 {
 		host = host[i+3:]
@@ -229,10 +231,9 @@ func (c *Client) Status() Status {
 	return c.state
 }
 
-// Wake asks the Run loop to stop waiting out a reconnect backoff and dial
-// now. It is a hint for on-demand callers (a snapshot fetch after a
-// dropout): when the connection is healthy it does nothing, and a wake
-// that lands during a healthy stretch is consumed as a harmless no-op.
+// Wake asks the Run loop to stop the reconnect backoff and dial now. A
+// caller that needs the middleware now uses it, for example a snapshot
+// fetch after a dropout. When the connection is good, Wake does nothing.
 func (c *Client) Wake() {
 	select {
 	case c.wake <- struct{}{}:
@@ -240,8 +241,8 @@ func (c *Client) Wake() {
 	}
 }
 
-// setState records a transition. Version is kept across failures — the
-// last known release is better than a blank when the NAS is mid-reboot.
+// setState records a change of state. It keeps Version after a failure,
+// because during a NAS reboot the last known release is better than none.
 func (c *Client) setState(connected bool, version, errMsg string) {
 	c.stateMu.Lock()
 	defer c.stateMu.Unlock()
@@ -292,10 +293,10 @@ func parseRoles(me json.RawMessage) ([]string, error) {
 	return nil, fmt.Errorf("auth.me privilege.roles has an unknown shape: %.120s", raw)
 }
 
-// Run maintains the connection until ctx is done: dial, login, keepalive
-// pings, and a reconnect loop with a pause between attempts for the
-// times the NAS is down or rebooting. It owns the connection lifecycle;
-// Call borrows the connection, and the read loop owns its reads.
+// Run keeps the connection until ctx is done. It dials, logs in, sends
+// keepalive pings, and connects again after a pause when the NAS is down
+// or in a reboot. Run owns the life of the connection. Call borrows the
+// connection, and the read loop owns its reads.
 func (c *Client) Run(ctx context.Context) {
 	keepalive := c.cfg.Keepalive
 	if keepalive <= 0 {
@@ -337,12 +338,12 @@ func (c *Client) Run(ctx context.Context) {
 			c.drop(errors.New("client shut down"))
 			return
 		case <-c.dead:
-			// The read loop lost the connection. Tear the dead
-			// connection down so nothing writes to it again, then
-			// recover quickly — a transient close should cost seconds,
-			// not the full backoff — but keep the floor so a server
-			// that closes connections immediately cannot drive a
-			// rapid retry loop.
+			// The read loop lost the connection. Close the dead
+			// connection, so that nothing writes to it again. Then
+			// connect again soon: a short outage must cost seconds,
+			// not the full backoff. Keep the minimum pause, so that a
+			// server that closes each connection at once cannot cause
+			// a fast retry loop.
 			c.drop(errors.New("connection lost"))
 			c.log.Info("middleware connection lost; reconnecting")
 			select {
@@ -360,12 +361,12 @@ func (c *Client) Run(ctx context.Context) {
 			_, err := c.Call(pctx, "core.ping")
 			cancel()
 			if err != nil && ctx.Err() == nil {
-				// Only dead-socket evidence drops the connection. A
-				// timeout with the read loop still alive means a busy
-				// server, not a dead socket — dropping then would tear
-				// down healthy in-flight traffic. If the socket is
-				// really gone, the read loop reports it and the dead
-				// channel fires.
+				// Drop the connection only for a dead socket. A
+				// timeout while the read loop is alive means a busy
+				// server, not a dead socket. A drop then would stop
+				// good calls that wait for replies. If the socket is
+				// dead, the read loop reports it, and the dead channel
+				// fires.
 				if isDeadSocketErr(err) {
 					c.log.Warn("middleware keepalive failed; reconnecting", "err", err)
 					c.drop(err)
@@ -377,8 +378,8 @@ func (c *Client) Run(ctx context.Context) {
 	}
 }
 
-// ensureConnected dials, logs in and fills in the version — or records the
-// failure in the status for the UI to show.
+// ensureConnected dials, logs in and sets the version. If that fails, it
+// records the failure in the status, and the UI shows it.
 func (c *Client) ensureConnected(ctx context.Context) error {
 	c.connMu.Lock()
 	if c.conn != nil {
@@ -393,10 +394,10 @@ func (c *Client) ensureConnected(ctx context.Context) error {
 		return err
 	}
 
-	// The read loop starts before the login: it delivers the login's
-	// reply. Reads never carry a deadline — a per-call timeout must not
-	// corrupt the framing — so the loop lives on a connection-scoped
-	// context that drop() cancels.
+	// The read loop starts before the login, because it delivers
+	// the reply of the login. Reads never have a deadline, because a
+	// call timeout must not break the framing. Thus the loop uses a
+	// context of the connection, which drop() cancels.
 	rctx, cancel := context.WithCancel(ctx)
 	c.connMu.Lock()
 	c.readerCancel = cancel
@@ -420,8 +421,8 @@ func (c *Client) ensureConnected(ctx context.Context) error {
 	default:
 	}
 
-	// The version round-trip doubles as the first proof the session is
-	// really good; a failure here drops back into the retry loop.
+	// The version call is also the first proof that the session is
+	// good. If it fails, the retry loop starts again.
 	vctx, cancel := context.WithTimeout(ctx, c.timeout())
 	defer cancel()
 	res, err := c.Call(vctx, "system.version")
@@ -476,9 +477,9 @@ func (c *Client) login(ctx context.Context, conn *websocket.Conn) error {
 	return nil
 }
 
-// drop tears the connection down and records why. The read loop dies with
-// the socket; anything waiting for a reply gets the reason. Nothing here
-// retries — Run's loop is the retry.
+// drop closes the connection and records why. The read loop stops with
+// the socket, and each call that waits for a reply gets the reason. drop
+// does not try again; the loop of Run does that.
 func (c *Client) drop(err error) {
 	c.connMu.Lock()
 	conn := c.conn
@@ -532,9 +533,9 @@ type rpcError struct {
 }
 
 func (e *rpcError) Error() string {
-	// The live server wraps most failures in a data object whose "reason"
-	// is the readable part; the trace block is debug-grade noise and must
-	// not end up in a status line or a log at info.
+	// The live server puts most failures in a data object. Its "reason"
+	// is the part for people. The trace block is debug data and must not
+	// go into a status line or into a log at info level.
 	var d struct {
 		Errname string `json:"errname"`
 		Reason  string `json:"reason"`
@@ -601,10 +602,10 @@ func (c *Client) request(ctx context.Context, conn *websocket.Conn, method strin
 	}
 }
 
-// readLoop owns the connection's reads until the context is cancelled or
-// the socket dies. It answers control frames (the server closes sessions
-// that never read), consumes unsolicited messages, and dispatches replies
-// to waiting calls by id.
+// readLoop owns the reads of the connection until the context ends or
+// the socket dies. It answers control frames, because the server closes
+// a session that never reads. It reads the notifications and sends each
+// reply to the waiting call by id.
 func (c *Client) readLoop(ctx context.Context, conn *websocket.Conn) {
 	for {
 		_, data, err := conn.Read(ctx)
@@ -637,8 +638,8 @@ func (c *Client) readLoop(ctx context.Context, conn *websocket.Conn) {
 		}
 		c.connMu.Unlock()
 		if !ok {
-			// A reply for a call that already timed out: the connection
-			// is healthy, the caller just stopped waiting.
+			// A reply for a call that timed out. The connection is
+			// good; the caller stopped its wait.
 			c.log.Debug("late middleware reply, no caller waiting", "id", id)
 			continue
 		}
@@ -658,8 +659,8 @@ func (c *Client) removePending(id int64) {
 	c.connMu.Unlock()
 }
 
-// failPending hands every waiting call the connection's reason. Called
-// when the read loop dies or the connection is dropped.
+// failPending gives every waiting call the reason of the connection.
+// The client calls it when the read loop dies or the connection drops.
 func (c *Client) failPending(err error) {
 	c.connMu.Lock()
 	c.failPendingLocked(err)
@@ -673,10 +674,10 @@ func (c *Client) failPendingLocked(err error) {
 	}
 }
 
-// Snapshot is one zvol snapshot as the middleware reports it — the fields
-// the dashboard shows, nothing more. Created is epoch seconds; Used is the
-// copy-on-write divergence (usually tiny); Referenced is the size the
-// snapshot restores to.
+// Snapshot is one zvol snapshot as the middleware reports it. It has only
+// the fields that the dashboard shows. Created is in epoch seconds. Used is
+// the copy-on-write difference, which is usually small. Referenced is the
+// size after a restore of the snapshot.
 type Snapshot struct {
 	ID         string
 	Dataset    string
@@ -693,8 +694,9 @@ type zfsProp struct {
 	Rawvalue string `json:"rawvalue"`
 }
 
-// Snapshots lists one dataset's snapshots with a server-side filter —
-// one filtered call per dataset, never one unfiltered pool-wide query.
+// Snapshots lists the snapshots of one dataset with a filter on the
+// server. It makes one call for each dataset, never one query for the
+// whole pool.
 func (c *Client) Snapshots(ctx context.Context, dataset string) ([]Snapshot, error) {
 	res, err := c.Call(ctx, "pool.snapshot.query", [][]any{{"dataset", "=", dataset}}, map[string]any{})
 	if err != nil {
@@ -712,9 +714,9 @@ func (c *Client) Snapshots(ctx context.Context, dataset string) ([]Snapshot, err
 	out := make([]Snapshot, 0, len(items))
 	for _, it := range items {
 		s := Snapshot{ID: it.ID, Dataset: it.Dataset, Name: it.SnapshotName}
-		// ZFS reports creation as an epoch-seconds string and space as a
-		// plain byte count — both in rawvalue, both fine to zero when a
-		// property is missing.
+		// ZFS gives the creation time as a string of epoch seconds, and
+		// the space as a byte count. Both are in rawvalue. If a property
+		// is missing, zero is correct for both.
 		if p, ok := it.Properties["creation"]; ok {
 			s.Created, _ = strconv.ParseInt(p.Rawvalue, 10, 64)
 		}
@@ -729,12 +731,12 @@ func (c *Client) Snapshots(ctx context.Context, dataset string) ([]Snapshot, err
 	return out, nil
 }
 
-// Datasets lists the pool datasets the settings dialog offers as defaults
-// for ISO storage and new zvols. One unfiltered call, because the managed
-// rows must not reach the page at all: a saved setting naming ".system"
-// or ".ix-virt" would only surface later as a middleware refusal inside
-// the wizard. Zvols are dropped for the same reason — they are disks, not
-// places to put things.
+// Datasets lists the pool datasets that the settings dialog offers for
+// ISO storage and new zvols. It makes one call with no filter and drops
+// the rows that TrueNAS manages, so they never reach the page. A saved
+// setting with ".system" or ".ix-virt" would cause a middleware refusal
+// later, in the wizard. It drops zvols for the same reason: a zvol is a
+// disk, not a place for files.
 func (c *Client) Datasets(ctx context.Context) ([]string, error) {
 	res, err := c.Call(ctx, "pool.dataset.query")
 	if err != nil {
@@ -757,9 +759,9 @@ func (c *Client) Datasets(ctx context.Context) ([]string, error) {
 	return out, nil
 }
 
-// isManagedDataset reports whether a dataset name carries a dot-prefixed
-// component — the middleware's own bookkeeping (".system", ".ix-virt"),
-// which it refuses to let a caller write into.
+// isManagedDataset tells if a dataset name has a part that starts with a
+// dot. These are the middleware's own datasets (".system", ".ix-virt"),
+// and the middleware does not let a caller write into them.
 func isManagedDataset(name string) bool {
 	for _, part := range strings.Split(name, "/") {
 		if strings.HasPrefix(part, ".") {
@@ -770,9 +772,9 @@ func isManagedDataset(name string) bool {
 }
 
 // CreateSnapshot takes one snapshot on one dataset. The middleware call is
-// fast (copy-on-write); the caller owns the sequencing — this method
-// deliberately knows nothing about freezing guests. The returned id is the
-// full "dataset@name" handle.
+// fast, because of copy-on-write. The caller controls the sequence. This
+// method knows nothing about the guest freeze, on purpose. The returned id
+// is the full "dataset@name" name.
 func (c *Client) CreateSnapshot(ctx context.Context, dataset, name string) (string, error) {
 	res, err := c.Call(ctx, "pool.snapshot.create", map[string]any{
 		"dataset": dataset,
@@ -793,9 +795,9 @@ func (c *Client) CreateSnapshot(ctx context.Context, dataset, name string) (stri
 	return r.ID, nil
 }
 
-// RollbackSnapshot rewinds one dataset to one snapshot. When recursive is
-// true the middleware destroys any newer snapshots on the way — that flag
-// is the caller's acknowledgement of exactly that, never a silent default
+// RollbackSnapshot rolls one dataset back to one snapshot. When recursive
+// is true, the middleware also destroys all newer snapshots. The caller
+// sets that flag to accept this. It is never a silent default
 // (IDEAS-EXPLORED.md §8.6).
 func (c *Client) RollbackSnapshot(ctx context.Context, dataset, name string, recursive bool) error {
 	opts := map[string]any{}
@@ -809,9 +811,9 @@ func (c *Client) RollbackSnapshot(ctx context.Context, dataset, name string, rec
 	return nil
 }
 
-// DeleteSnapshot removes one snapshot. A snapshot that is already gone is
-// not an error — the bool says whether this call actually deleted
-// something, and false with nil error means "already gone".
+// DeleteSnapshot removes one snapshot. A snapshot that does not exist is
+// not an error. The bool tells if this call deleted a snapshot. False
+// with a nil error means that the snapshot did not exist.
 func (c *Client) DeleteSnapshot(ctx context.Context, dataset, name string) (bool, error) {
 	id := dataset + "@" + name
 	_, err := c.Call(ctx, "pool.snapshot.delete", id)
@@ -826,7 +828,7 @@ func (c *Client) DeleteSnapshot(ctx context.Context, dataset, name string) (bool
 
 // isNotFoundErr recognises the middleware's "no such snapshot" answer:
 // a -32602 carrying InstanceNotFound and reason "[ENOENT] ... not found"
-// (captured live in recon and pinned in the error-shape tests).
+// (captured in the live tests and checked in the error-shape tests).
 func isNotFoundErr(err error) bool {
 	if err == nil {
 		return false
@@ -852,11 +854,11 @@ func isDeadSocketErr(err error) bool {
 		strings.Contains(msg, "connection reset by peer")
 }
 
-// DatasetFromDiskSource converts a domain XML disk source to the
+// DatasetFromDiskSource changes a domain XML disk source to the
 // middleware's dataset name: "/dev/zvol/pool/vms/x" → "pool/vms/x".
-// ok is false for anything that is not a zvol — file-backed disks, ISOs
-// and qcow2 images have no zvol to snapshot, and pretending otherwise
-// would send the middleware a dataset name that does not exist.
+// ok is false for a source that is not a zvol. A file disk, an ISO or a
+// qcow2 image has no zvol to snapshot. A dataset name for it would not
+// exist on the middleware.
 func DatasetFromDiskSource(source string) (string, bool) {
 	const prefix = "/dev/zvol/"
 	if !strings.HasPrefix(source, prefix) {

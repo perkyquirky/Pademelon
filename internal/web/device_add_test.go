@@ -42,9 +42,9 @@ func (f *fakeVMs) SubmitDeviceAdd(_ context.Context, opts actions.DeviceAddOpts)
 	return &actions.Job{ID: "add1", Domain: opts.Domain, Action: actions.ActionDeviceAdd}, nil
 }
 
-// TestDeviceAddRoute checks the route's wiring: the VM id comes from the
-// cache, the body reaches the store, the token gates it, and a refusal
-// from the store is a 400.
+// TestDeviceAddRoute checks the route. The VM id comes from the cache, and
+// the body reaches the store. The token guards the route. A refusal from
+// the store gives a 400.
 func TestDeviceAddRoute(t *testing.T) {
 	cache := model.NewCache()
 	cache.Set(model.Snapshot{VMs: []model.VM{{Domain: "4_alpine", ID: 4}, {Domain: "manual"}}})
@@ -75,9 +75,9 @@ func TestDeviceAddRoute(t *testing.T) {
 	}
 }
 
-// TestVMDeleteRoute checks the VM delete wiring: the VM id comes from
-// the cache, the typed name and the zvols choice reach the store, the
-// login gates it, and a VM that is not stopped is a 409.
+// TestVMDeleteRoute checks the VM delete route. The VM id comes from the
+// cache. The typed name and the zvols choice reach the store. The login
+// guards the route. A VM that is not stopped gives a 409.
 func TestVMDeleteRoute(t *testing.T) {
 	cache := model.NewCache()
 	cache.Set(model.Snapshot{VMs: []model.VM{{Domain: "7_testvm", ID: 7}}})
@@ -122,7 +122,7 @@ func (f *fakeZvols) SubmitZvolDestroy(_ context.Context, domain, ds string) (*ac
 	return &actions.Job{ID: "d1"}, nil
 }
 
-// TestZvolRoutes checks the move and destroy wiring: the VM id comes
+// TestZvolRoutes checks the move and destroy routes: the VM id comes
 // from the cache, the login gates them, and a running VM is a 409.
 func TestZvolRoutes(t *testing.T) {
 	cache := model.NewCache()

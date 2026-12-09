@@ -55,7 +55,7 @@ func TestInterfacesFiltersNoise(t *testing.T) {
 		}
 	}
 
-	// Loopback is dropped by address as well as being flagged virtual.
+	// The parser drops loopback by its address, and also marks it virtual.
 	for _, i := range got {
 		if i.Name == "lo" && (len(i.IPv4) != 0 || len(i.IPv6) != 0) {
 			t.Errorf("lo kept addresses %v %v, want none", i.IPv4, i.IPv6)
@@ -107,7 +107,7 @@ func TestOSInfo(t *testing.T) {
 }
 
 func TestAgentErrorIsReported(t *testing.T) {
-	// What an agent that doesn't know a command sends back.
+	// The reply of an agent that does not know a command.
 	const reply = `{"error":{"class":"CommandNotFound","desc":"The command guest-get-osinfo has not been found"}}`
 
 	if _, _, err := OSInfo(staticCaller(reply)); err == nil {
@@ -145,10 +145,10 @@ func TestFilesystemsDropsWindowsNoise(t *testing.T) {
 	}
 }
 
-// realWindowsInterfaceReply is an actual guest-network-get-interfaces reply
-// from a Windows Server 2022 VM, plus a vEthernet entry of the kind WSL2 and
-// Hyper-V create — Windows names its virtual adapters in a way the Linux
-// prefix list never matched.
+// realWindowsInterfaceReply is a real guest-network-get-interfaces reply
+// from a Windows Server 2022 VM. It also has a vEthernet entry, as WSL2 and
+// Hyper-V make. Windows names its virtual adapters in a way that the Linux
+// prefix list did not match.
 const realWindowsInterfaceReply = `{"return":[
 {"name":"Ethernet","ip-addresses":[{"ip-address-type":"ipv6","ip-address":"fe80::3a11:dfb6:9b8f:8241%6","prefix":64},{"ip-address-type":"ipv4","ip-address":"192.168.1.81","prefix":24}],"hardware-address":"00:a0:98:63:a7:d1"},
 {"name":"Loopback Pseudo-Interface 1","ip-addresses":[{"ip-address-type":"ipv6","ip-address":"::1","prefix":128},{"ip-address-type":"ipv4","ip-address":"127.0.0.1","prefix":8}]},
@@ -170,8 +170,8 @@ func TestInterfacesWindowsNoise(t *testing.T) {
 		t.Errorf("want only Ethernet treated as real, got %v", real)
 	}
 
-	// Ethernet keeps its routable v4. The v6 carries a Windows zone
-	// suffix ("%6") and is dropped as link-local either way.
+	// Ethernet keeps its routable v4. The v6 has a Windows zone suffix
+	// ("%6"). The parser drops it as link-local in both cases.
 	for _, i := range got {
 		if i.Name != "Ethernet" {
 			continue

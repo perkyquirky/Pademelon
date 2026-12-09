@@ -79,9 +79,9 @@ func Parse(s Schedule) (*Matcher, error) {
 	return m, nil
 }
 
-// Due tells if the task runs in the minute that holds t. Seconds are
-// ignored. As in cron, when both day of month and day of week are
-// limited, a match on either one is enough.
+// Due tells if the task runs in the minute that holds t. It ignores the
+// seconds. As in cron, if the day of month and the day of week both have
+// limits, a match on one of them is sufficient.
 func (m *Matcher) Due(t time.Time) bool {
 	if !m.minute[t.Minute()] || !m.hour[t.Hour()] || !m.month[int(t.Month())] {
 		return false

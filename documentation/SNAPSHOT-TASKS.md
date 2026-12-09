@@ -10,7 +10,7 @@ has no task database. A task that you make in Pademelon shows in the
 TrueNAS UI (Data Protection → Periodic Snapshot Tasks), and a task that
 you make in TrueNAS shows in Pademelon.
 
-The **tasks…** button in the top bar shows every task and every
+The **tasks** button in the top bar shows every task and every
 replication task. The **scheduled snapshots** block in a VM panel shows
 the tasks that cover that VM's disks.
 
@@ -19,7 +19,7 @@ the tasks that cover that VM's disks.
 | Kind | Who runs it | Guest freeze | Shown in TrueNAS as |
 |---|---|---|---|
 | TrueNAS | TrueNAS | no | enabled |
-| Pademelon (freeze) | Pademelon | yes | disabled, naming schema `pademelon-…` |
+| Pademelon (freeze) | Pademelon | yes | disabled, naming schema that starts with `pademelon-` |
 
 TrueNAS cannot run a command before or after a periodic snapshot, so it
 cannot freeze a guest. A freeze task is stored disabled in TrueNAS, so
@@ -42,7 +42,7 @@ snapshots under one freeze.
   The tasks dialog shows the last run, so a gap is visible.
 - Pademelon removes the old snapshots of a freeze task. It deletes only
   snapshots whose names the task's naming schema made, and only after a
-  run that worked. It never deletes manual snapshots or `auto-…`
+  run that worked. It never deletes manual snapshots or `auto-`
   snapshots.
 - The schedule uses the container's clock. Set `TZ` in the compose file
   to the NAS's time zone, for example `TZ=Europe/London`.
@@ -59,7 +59,7 @@ the task made:
 
 ## Move a disk's zvol
 
-Open **edit…** on a VM, open **devices**, then click **move…** on a disk.
+Open **edit** on a VM, open **devices**, then click **move** on a disk.
 
 1. Stop the VM. A disk in use cannot move.
 2. Pick the target dataset and the zvol name.
@@ -84,7 +84,7 @@ Replication tasks are not changed. Check them in TrueNAS.
 CAUTION: The next step deletes data. Start the VM from the new disk and
 make sure that it works before you continue.
 
-After a move to another pool, click **destroy old zvol…** to delete the
+After a move to another pool, click **destroy old zvol** to delete the
 old zvol and its snapshots.
 
 If a step fails, Pademelon stops and deletes nothing. For a same-pool

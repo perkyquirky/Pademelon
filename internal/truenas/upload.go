@@ -1,12 +1,11 @@
 package truenas
 
-// upload.go is the one middleware call that is not JSON-RPC:
-// pushing a file into the NAS. The intake is the /_upload HTTP
-// endpoint feeding filesystem.put, authenticated with the same API
-// key the websocket logs in with — the flow the official MCP
-// reference proved against 25.10. It lives with the client because
-// the key and the TLS settings are the client's; callers hand over
-// a validated stream and never see the NAS.
+// upload.go has the one middleware call that is not JSON-RPC: it sends
+// a file to the NAS. The file goes to the /_upload HTTP endpoint, which
+// feeds filesystem.put. The request uses the API key of the websocket
+// login. The official MCP reference showed this flow on 25.10. The code
+// is in the client, because the key and the TLS settings belong to the
+// client. A caller gives a checked stream and never sees the NAS.
 
 import (
 	"context"
@@ -21,11 +20,11 @@ import (
 	"pademelon/internal/clocks"
 )
 
-// UploadISO streams one ISO file into a dataset. The multipart body
-// is piped straight through — an ISO is gigabytes, and buffering one
-// would cap the dashboard at the container's RAM. The call then waits
-// for the middleware's filesystem job, so the caller hears the real
-// verdict, not just "bytes sent". name is the file's plain name.
+// UploadISO streams one ISO file into a dataset. The multipart body goes
+// through without a buffer. An ISO has gigabytes, and a buffer would
+// limit the file size to the RAM of the container. The call then waits
+// for the filesystem job of the middleware. Thus the caller gets the
+// real result, not only "bytes sent". name is the plain file name.
 func (c *Client) UploadISO(ctx context.Context, dataset, name string, size int64, body io.Reader) error {
 	if err := ValidDatasetName(dataset); err != nil {
 		return fmt.Errorf("upload target: %w", err)
@@ -95,21 +94,21 @@ func (c *Client) UploadISO(ctx context.Context, dataset, name string, size int64
 	if reply.JobID == 0 {
 		return fmt.Errorf("upload finished but the middleware sent no job id")
 	}
-	// The multipart landing is not the verdict: filesystem.put runs as
-	// a middleware job, and only its state says the file is there.
-	// WaitJob polls the job, so a slow write is not cut off by the
-	// timeout of one call.
+	// The end of the multipart body is not the result. filesystem.put
+	// runs as a middleware job, and only its state tells if the file is
+	// there. WaitJob polls the job, so the timeout of one call does not
+	// stop a slow write.
 	if err := c.WaitJob(ctx, reply.JobID, time.Second); err != nil {
 		return fmt.Errorf("uploaded, but the write did not finish: %w", err)
 	}
 	return nil
 }
 
-// uploadURL is the /_upload endpoint's address. A scheme-ful host is
-// the test seam — and it arrives as ws:// or wss://, the websocket
-// dial's form, because the fake serves both faces from one
-// server. Translate to the HTTP scheme the upload face speaks;
-// production (a bare host) always dials https.
+// uploadURL is the address of the /_upload endpoint. A host with a
+// scheme comes from a test. It has the ws:// or wss:// form of the
+// websocket dial, because the fake serves both from one server.
+// Change it to the HTTP scheme of the upload. In production, the host
+// has no scheme, and the upload always uses https.
 func (c *Client) uploadURL() string {
 	host := c.cfg.Host
 	if i := strings.Index(host, "://"); i >= 0 {
@@ -120,7 +119,7 @@ func (c *Client) uploadURL() string {
 		case "wss":
 			scheme = "https"
 		}
-		// The seam host carries the websocket path; the upload face
+		// The test host carries the websocket path; the upload endpoint
 		// sits at the server root.
 		if i := strings.Index(rest, "/"); i >= 0 {
 			rest = rest[:i]

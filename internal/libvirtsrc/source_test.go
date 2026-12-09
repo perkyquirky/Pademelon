@@ -107,10 +107,10 @@ func TestBalloonMemory(t *testing.T) {
 			wantOK:    true,
 		},
 		{
-			// Real values from a TrueNAS VM whose balloon driver was
-			// silent for two days — the dashboard used to display
-			// "138 MiB / 1.3 GiB" from them, numbers that matched
-			// nothing inside the guest.
+			// Real values from a TrueNAS VM whose balloon driver did not
+			// report for two days. From these values, the dashboard once
+			// showed "138 MiB / 1.3 GiB", which matched nothing in the
+			// guest.
 			name: "stale stats are rejected",
 			stats: []libvirt.DomainMemoryStat{
 				stat(memStatAvailable, 1355684),
@@ -169,8 +169,8 @@ func TestBalloonMemory(t *testing.T) {
 			wantOK:    true,
 		},
 		{
-			// No MemTotal at all — a balloon driver that never reported.
-			// Not stale, just unknown.
+			// No MemTotal: a balloon driver that never reported. The value
+			// is unknown, not stale.
 			name: "no available tag",
 			stats: []libvirt.DomainMemoryStat{
 				stat(memStatUnused, 300),
@@ -218,9 +218,9 @@ func TestLogMemoryStaleWarnsOnce(t *testing.T) {
 }
 
 func TestNewWarnsWhenStatsPeriodNearStaleness(t *testing.T) {
-	// A collection period of 3m means readings are 3–6m old at poll time,
-	// while anything older than clocks.BalloonStaleAfter (5m) is rejected —
-	// so the poller would reject most readings. That deserves one warning.
+	// With a collection period of 3m, readings are 3–6m old at the poll.
+	// The poller refuses a reading older than clocks.BalloonStaleAfter
+	// (5m), so it would refuse most readings. That needs one warning.
 	tests := []struct {
 		name        string
 		statsPeriod time.Duration
@@ -273,9 +273,9 @@ func TestHandleAgentEventHintsAndNotifies(t *testing.T) {
 	var calls int32
 	s := New(Config{Notify: func() { atomic.AddInt32(&calls, 1) }})
 
-	// Two events for the same domain: the hint map must hold one entry
-	// (overwrite, never accumulate) while every event gets its nudge — the
-	// poll loop's debounce is what caps the rate, not this bookkeeping.
+	// Two events for the same domain. The hint map must hold one entry:
+	// the second event replaces the first. Every event gets its nudge. The
+	// minimum interval of the poll loop limits the rate, not this map.
 	s.handleAgentEvent(agentEventMsg(7, libvirt.ConnectDomainEventAgentLifecycleStateConnected))
 	s.handleAgentEvent(agentEventMsg(7, libvirt.ConnectDomainEventAgentLifecycleStateDisconnected))
 
@@ -291,8 +291,8 @@ func TestHandleAgentEventHintsAndNotifies(t *testing.T) {
 }
 
 func TestHandleAgentEventWithoutNotify(t *testing.T) {
-	// A Source built without Notify must not panic on an event — the drain
-	// goroutine can deliver one before main wires anything, in principle.
+	// A Source without Notify must not panic on an event. In theory, the
+	// drain goroutine can deliver one before main connects anything.
 	s := New(Config{})
 	s.handleAgentEvent(agentEventMsg(3, libvirt.ConnectDomainEventAgentLifecycleStateConnected))
 }
@@ -332,8 +332,8 @@ func TestStartAgentEventsDeliversAndStopSilences(t *testing.T) {
 
 	s.stopAgentEvents()
 	// cancel() closes the context before it returns, so the drain
-	// goroutine certainly sees the stop before these sleeps end; the
-	// point is "no deliveries after stop", not a timing guarantee.
+	// goroutine sees the stop before these sleeps end. The test checks
+	// that nothing arrives after the stop, not a time limit.
 	time.Sleep(100 * time.Millisecond)
 	ch <- agentEventMsg(5, libvirt.ConnectDomainEventAgentLifecycleStateDisconnected)
 	time.Sleep(100 * time.Millisecond)

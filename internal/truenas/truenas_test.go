@@ -17,9 +17,9 @@ import (
 	"github.com/coder/websocket"
 )
 
-// fakeMiddleware is an in-process TrueNAS middleware: just enough JSON-RPC
-// for the client tests, with switches for the failure modes the live
-// recon found.
+// fakeMiddleware is a TrueNAS middleware in the test process. It has the
+// JSON-RPC that the client tests need, and switches for the failures that
+// the live tests found.
 type fakeMiddleware struct {
 	srv *httptest.Server
 	url string // what a client dials
@@ -130,10 +130,10 @@ func newFake(t *testing.T, tls bool) *fakeMiddleware {
 				return
 			}
 
-			// The contract under test: params is always a JSON array —
-			// and for known zero-arg methods, exactly an empty one. The
-			// live server caught a params-in-a-params bug that a simple
-			// "starts with [" check would have let through.
+			// The rule under test: params is always a JSON array, and an
+			// empty one for known methods with no arguments. The live
+			// server found a bug with params inside params. A simple
+			// "starts with [" check would not find that bug.
 			p := strings.TrimSpace(string(req.Params))
 			f.mu.Lock()
 			if p == "" || p[0] != '[' {
@@ -149,8 +149,8 @@ func newFake(t *testing.T, tls bool) *fakeMiddleware {
 			var result any
 			switch req.Method {
 			case "auth.login_ex":
-				// params is [{mechanism, username, api_key}] — an array
-				// wrapping the login object, per the login_ex schema.
+				// params is [{mechanism, username, api_key}]: an array
+				// with the login object, as the login_ex schema says.
 				var logins []map[string]any
 				_ = json.Unmarshal(req.Params, &logins)
 				if len(logins) > 0 {
@@ -164,9 +164,9 @@ func newFake(t *testing.T, tls bool) *fakeMiddleware {
 					result = map[string]any{"response_type": "SUCCESS"}
 				}
 			case "system.version":
-				// Post-login calls can be made to stall, for the timeout
-				// test — but never the handshake's own version call, or
-				// the client could never reach Connected in the first place.
+				// The timeout test can make calls after the login stall.
+				// The version call of the handshake never stalls, because
+				// the client must reach Connected first.
 				f.mu.Lock()
 				f.versionReplies++
 				d := f.delay
@@ -197,8 +197,8 @@ func newFake(t *testing.T, tls bool) *fakeMiddleware {
 				}
 				continue
 			case "pool.snapshot.query":
-				// params: [[[dataset, =, name]], {options}] — the query
-				// shape the middleware documents and Pademelon sends.
+				// params: [[[dataset, =, name]], {options}]. This is the query shape
+				// that the middleware documents and Pademelon sends.
 				var wrapper []json.RawMessage
 				_ = json.Unmarshal(req.Params, &wrapper)
 				var filters [][]any
@@ -220,7 +220,7 @@ func newFake(t *testing.T, tls bool) *fakeMiddleware {
 				}
 				result = items
 			case "pool.snapshot.create":
-				// params: [{dataset, name}] — the shape live recon proved.
+				// params: [{dataset, name}], the shape from the live tests.
 				var creates []struct {
 					Dataset string `json:"dataset"`
 					Name    string `json:"name"`
@@ -481,9 +481,9 @@ func (f *fakeMiddleware) replyError(conn *websocket.Conn, id json.RawMessage) {
 	_ = conn.Write(context.Background(), websocket.MessageText, body)
 }
 
-// dropConnections closes every live fake connection directly —
-// httptest's CloseClientConnections does not reach hijacked websocket
-// sockets, so tests that simulate a NAS restart call this.
+// dropConnections closes every live fake connection directly. The
+// CloseClientConnections of httptest does not reach hijacked websocket
+// sockets. Thus the tests that act out a NAS restart call this.
 func (f *fakeMiddleware) dropConnections() {
 	f.mu.Lock()
 	conns := f.conns
@@ -553,7 +553,7 @@ func TestConnectLoginAndStatus(t *testing.T) {
 		t.Errorf("login params = %v", logins[0])
 	}
 
-	// A direct call rides the maintained connection.
+	// A direct call uses the connection that Run keeps.
 	res, err := c.Call(context.Background(), "system.version")
 	if err != nil {
 		t.Fatalf("Call: %v", err)
@@ -565,7 +565,7 @@ func TestConnectLoginAndStatus(t *testing.T) {
 }
 
 func TestCallAlwaysSendsParamsArray(t *testing.T) {
-	// The recon trap, pinned: a Go nil slice marshals to null and the
+	// The trap from the live tests: a Go nil slice marshals to null and the
 	// server rejects it. Call with no params must still send [].
 	f := newFake(t, false)
 	c, _ := New(testConfig(f))
@@ -597,8 +597,8 @@ func TestSkipsUnsolicitedMessages(t *testing.T) {
 }
 
 func TestCallTimesOut(t *testing.T) {
-	// A stuck middleware must cost the caller one bounded wait, not a
-	// hang — the whole reason actions became jobs in phase 2.
+	// A stuck middleware must cost the caller one limited wait, not a
+	// hang. This is why the actions became jobs in phase 2.
 	f := newFake(t, false)
 	f.delay = 2 * time.Second
 	c, _ := New(testConfig(f))
@@ -618,8 +618,8 @@ func TestCallTimesOut(t *testing.T) {
 }
 
 func TestReconnectsAfterDrop(t *testing.T) {
-	// The NAS reboots; the client must notice on the next keepalive,
-	// redial and come back — without a nudge from anyone.
+	// The NAS reboots. The client must see that at the next keepalive,
+	// dial again and connect, with no nudge.
 	f := newFake(t, false)
 	f.closeAfterPing = true
 	c, _ := New(testConfig(f))
@@ -655,9 +655,9 @@ func TestLoginFailureRecordsError(t *testing.T) {
 }
 
 func TestTLSWithSkipVerify(t *testing.T) {
-	// The production path: wss against a self-signed cert. httptest's TLS
-	// server is exactly that, so the default (skip-verify) config must
-	// connect to it.
+	// The production path: wss with a self-signed cert. The TLS server of
+	// httptest is that, so the default configuration, with no certificate
+	// check, must connect to it.
 	f := newFake(t, true)
 	c, _ := New(testConfig(f))
 	ctx, cancel := context.WithCancel(context.Background())
@@ -725,8 +725,8 @@ func TestDatasetFromDiskSource(t *testing.T) {
 }
 
 func TestSnapshotsQueryAndParsing(t *testing.T) {
-	// The live recon shapes, canned: one filtered call per dataset, ZFS
-	// properties riding along in rawvalue, and nothing else needed.
+	// The shapes from the live tests, as set answers: one filtered call per
+	// dataset, ZFS properties in rawvalue, and nothing else needed.
 	f := newFake(t, false)
 	f.snapshots = map[string][]Snapshot{
 		"nvme/vms/alpine_test-bxuwle": {
@@ -759,9 +759,9 @@ func TestSnapshotsQueryAndParsing(t *testing.T) {
 }
 
 func TestDatasetsQueryAndFilter(t *testing.T) {
-	// Rows in the shapes the recon reported: plain filesystems, one zvol
-	// (VOLUME) and two dot-prefixed bookkeeping datasets. Only the plain
-	// filesystems may come back, in the reply's order.
+	// Rows in the shapes that the live tests reported: plain filesystems,
+	// one zvol (VOLUME) and two dot-prefixed bookkeeping datasets. Only the
+	// plain filesystems may come back, in the reply's order.
 	f := newFake(t, false)
 	f.datasetRows = []map[string]any{
 		{"name": "nvme", "type": "FILESYSTEM"},
@@ -813,10 +813,10 @@ func TestCreateSnapshot(t *testing.T) {
 }
 
 // TestConnectionSurvivesSlowReply is the regression test for the live
-// failure of 2026-09-07 ("use of closed network connection"): a reply
-// slower than the call bound used to stop the read and kill the
-// connection. Now the timeout bounds the wait only — the next call on
-// the same connection works, and the late reply is skipped harmlessly.
+// failure of 2026-09-07 ("use of closed network connection"). Before the
+// fix, a reply slower than the call limit stopped the read and closed the
+// connection. Now the timeout limits only the wait. The next call on the
+// same connection works, and the client safely skips the late reply.
 func TestConnectionSurvivesSlowReply(t *testing.T) {
 	f := newFake(t, false)
 	f.delay = 2 * time.Second // slower than the 500ms call bound
@@ -834,7 +834,7 @@ func TestConnectionSurvivesSlowReply(t *testing.T) {
 
 	// The connection must survive the timeout. Clear the delay and keep
 	// calling: the fake finishes its one long sleep, after which replies
-	// are instant. The next call in the retry then rides the same
+	// are instant. The next call in the retry then uses the same
 	// session.
 	f.mu.Lock()
 	f.delay = 0
@@ -855,9 +855,9 @@ func TestConnectionSurvivesSlowReply(t *testing.T) {
 	}
 }
 
-// TestPendingFailedWhenConnectionDies: a call in flight when the socket
-// dies gets "connection lost" promptly — no caller waits out its full
-// timeout against a dead connection.
+// TestPendingFailedWhenConnectionDies: a call that waits when the socket
+// dies gets "connection lost" quickly. No caller waits for its full
+// timeout on a dead connection.
 func TestPendingFailedWhenConnectionDies(t *testing.T) {
 	f := newFake(t, false)
 	f.delay = 2 * time.Second
@@ -877,10 +877,10 @@ func TestPendingFailedWhenConnectionDies(t *testing.T) {
 	// the way a NAS restart would.
 	time.Sleep(50 * time.Millisecond)
 	f.dropConnections()
-	// The stall's job is done — the in-flight call learns "connection
-	// lost" from the client's own read-loop death, never from this fake's
-	// reply. Without resetting it, every reconnect's version proof stalls
-	// too, and the client could never come back within the test's wait.
+	// The stall did its work. The waiting call gets "connection lost"
+	// when the read loop of the client stops, never from a reply of this
+	// fake. Without a reset, the version call of every reconnect also
+	// stalls, and the client could not connect within the test's wait.
 	f.mu.Lock()
 	f.delay = 0
 	f.mu.Unlock()
@@ -898,11 +898,10 @@ func TestPendingFailedWhenConnectionDies(t *testing.T) {
 	waitFor(t, c, func(s Status) bool { return s.Connected })
 }
 
-// TestWakeInterruptsReconnectBackoff: a client dialling an unreachable
-// NAS retries on the backoff. A wake pulls the next attempt forward —
-// visible as a second recorded failure long before the backoff would
-// have elapsed. This is what makes an on-demand snapshot fetch able to
-// trigger the reconnect instead of waiting it out.
+// TestWakeInterruptsReconnectBackoff: a client that cannot reach the NAS
+// tries again after the backoff. A wake starts the next attempt sooner.
+// The test sees a second failure long before the end of the backoff.
+// Thus a snapshot fetch can start the reconnect, and does not wait.
 func TestWakeInterruptsReconnectBackoff(t *testing.T) {
 	c, err := New(Config{
 		Host:     "wss://127.0.0.1:1/api/current", // nothing listens: instant refusal
@@ -927,7 +926,7 @@ func TestWakeInterruptsReconnectBackoff(t *testing.T) {
 }
 
 // TestWakeDuringHealthyConnectionIsHarmless: the wake channel is a hint,
-// never a disruption — a healthy connection ignores it and stays up.
+// never an interruption. A good connection ignores it and stays up.
 func TestWakeDuringHealthyConnectionIsHarmless(t *testing.T) {
 	f := newFake(t, false)
 	c, _ := New(testConfig(f))

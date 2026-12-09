@@ -218,7 +218,7 @@ TrueNAS writes the display devices into the libvirt domain when it starts the VM
 
 At tier 3, Pademelon starts a VM through TrueNAS (`vm.start`), so TrueNAS writes the domain from its device list first. At tier 1 and tier 2, Pademelon starts the VM through libvirt, which boots the domain as it was at the last TrueNAS start. If a VM boots without its disk, NIC or display, start it once from the TrueNAS UI, or use a tier 3 key.
 
-An empty listen address in the create wizard becomes `0.0.0.0`. To change the listen address later, open **edit…**, open the display device, and set **listen address**. The change takes effect after the VM stops and starts.
+An empty listen address in the create wizard becomes `0.0.0.0`. To change the listen address later, open **edit**, open the display device, and set **listen address**. The change takes effect after the VM stops and starts.
 
 ### Middleware schemas for the VM calls
 

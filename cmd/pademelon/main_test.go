@@ -7,10 +7,10 @@ import (
 	"time"
 )
 
-// TestResolveSnapshotAutoRefresh pins the flag+env pair for the open-panel
-// snapshot refresh: the flag is the default, the environment overrides it,
-// and a garbage value is an error rather than a silent disable. The
-// refuses-below-the-floor rule lives in main, next to the flag wiring.
+// TestResolveSnapshotAutoRefresh checks the flag and the environment
+// variable of the snapshot refresh for open panels. The flag is the
+// default, and the environment variable overrides it. A bad value is an
+// error, not a silent "off". main has the minimum rule, next to the flag.
 func TestResolveSnapshotAutoRefresh(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -39,7 +39,7 @@ func TestResolveSnapshotAutoRefresh(t *testing.T) {
 	}
 }
 
-// TestResolveTokenPrecedence pins the resolution order: flag, then
+// TestResolveTokenPrecedence checks the order: flag, then
 // $PADAMELON_TOKEN, then the file named by $PADAMELON_TOKEN_FILE.
 func TestResolveTokenPrecedence(t *testing.T) {
 	tokenFile := filepath.Join(t.TempDir(), "token")
@@ -123,8 +123,8 @@ func TestResolveTokenRefusesWeakTokens(t *testing.T) {
 	}
 }
 
-// TestResolveTokenRejectsEmpty ensures a configured-but-empty value is an
-// error, not a silent disable of auth.
+// TestResolveTokenRejectsEmpty checks that a value that you set but that is
+// empty is an error. It must not silently turn auth off.
 func TestResolveTokenRejectsEmpty(t *testing.T) {
 	cases := []struct {
 		name      string
@@ -155,11 +155,11 @@ func TestResolveTokenRejectsEmpty(t *testing.T) {
 	})
 }
 
-// TestResolveAllowActions pins the flag+env combination for the action
-// switch: the flag is the default, the environment overrides, and a
-// garbage value is an error rather than a silent false. The
-// refuses-without-token rule lives in main and is exercised by the live
-// checklist, since it is two lines of os.Exit.
+// TestResolveAllowActions checks the flag and the environment variable of
+// the action switch. The flag is the default, and the environment variable
+// overrides it. A bad value is an error, not a silent false. main has the
+// rule that refuses actions without a token. The live checklist tests it,
+// because it is two lines of os.Exit.
 func TestResolveAllowActions(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -188,7 +188,7 @@ func TestResolveAllowActions(t *testing.T) {
 	}
 }
 
-// TestResolveTruenasKeyPrecedence pins the middleware key order: flag,
+// TestResolveTruenasKeyPrecedence checks the order of the middleware key: flag,
 // then $TRUENAS_API_KEY, then the file named by $TRUENAS_API_KEY_FILE.
 func TestResolveTruenasKeyPrecedence(t *testing.T) {
 	keyFile := filepath.Join(t.TempDir(), "key")

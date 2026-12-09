@@ -88,9 +88,8 @@ func (n *Naming) Name(t time.Time) string {
 	return t.Format(n.layout)
 }
 
-// Time reads the time back from a snapshot name. ok is false when the
-// name was not made by this schema; such a snapshot must never be pruned
-// by this task.
+// Time reads the time from a snapshot name. ok is false when this schema
+// did not make the name. This task must never prune such a snapshot.
 func (n *Naming) Time(name string, loc *time.Location) (time.Time, bool) {
 	if !n.re.MatchString(name) {
 		return time.Time{}, false

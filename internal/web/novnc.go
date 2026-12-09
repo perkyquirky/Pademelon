@@ -1,11 +1,10 @@
-// novnc.go embeds the vendored noVNC client (MPL-2.0 — the tree's
-// LICENSE.txt and PROVENANCE note carry the terms and the exact source)
-// and serves the standalone console page. This is the one deliberate
-// widening of the "one embedded page" contract, approved with the noVNC
-// integration: index.html stays the dashboard, console.html is the
-// second tab a browser opens, and the novnc/ tree is upstream code kept
-// verbatim — never edited in place, only replaced wholesale with a
-// newer release.
+// novnc.go embeds the vendored noVNC client and serves the console page.
+// noVNC is MPL-2.0. The LICENSE.txt and PROVENANCE files of the tree give
+// the terms and the exact source. This is the one change to the "one
+// embedded page" rule, approved with the noVNC integration. index.html
+// stays the dashboard, and console.html is the second tab that a browser
+// opens. The novnc/ tree is upstream code with no changes. Never edit it.
+// Replace all of it with a newer release.
 
 package web
 
@@ -33,10 +32,9 @@ var novncSub = func() fs.FS {
 //go:embed console.html
 var consoleHTML []byte
 
-// handleConsole serves the console page. It is deliberately outside
-// the theme system: the tab renders one canvas and a status line, and
-// coupling a standalone page to the dashboard's palettes would buy
-// nothing.
+// handleConsole serves the console page. It does not use the theme
+// system, on purpose. The tab shows one canvas and a status line. The
+// palettes of the dashboard would give it no advantage.
 func (s *Server) handleConsole(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
