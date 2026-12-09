@@ -821,6 +821,24 @@ select:disabled { opacity: 0.55; cursor: not-allowed; }
 .task-runner.off { color: var(--muted); }
 dialog#tasks-dialog { max-width: 720px; max-height: calc(100vh - 60px); overflow-y: auto; }
 dialog#move-dialog { max-width: 570px; }
+/* The delete dialog: one row per field, label on the left. */
+dialog#delete-dialog { max-width: 540px; }
+#delete-dialog .del-row { display: flex; align-items: center; gap: 10px; margin: 10px 0; font-size: 12px; }
+#delete-dialog .del-row > span:first-child { flex: 0 0 200px; color: var(--muted); font-weight: 650; }
+#delete-dialog .del-row select, #delete-dialog .del-row input[type="text"] { flex: 1; min-width: 0; }
+#delete-dialog .del-check { display: flex; align-items: center; gap: 8px; margin: 10px 0; font-size: 12px; }
+#delete-disks { margin: 0 0 0 210px; overflow-wrap: anywhere; }
+@media (max-width: 560px) {
+  #delete-dialog .del-row { flex-wrap: wrap; gap: 4px; }
+  #delete-dialog .del-row > span:first-child { flex-basis: 100%; }
+  #delete-disks { margin-left: 0; }
+}
+/* The job dialog: the item on the left, its status on the right. */
+dialog#job-dialog { max-width: 520px; }
+#job-dialog .auth-actions { justify-content: flex-end; }
+.jb-row { display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  margin: 12px 0 6px; padding: 8px 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); font-size: 13px; }
+#jb-note { overflow-wrap: anywhere; }
 #move-dialog .ctl { display: grid; grid-template-columns: 1fr 1fr; column-gap: 16px; align-items: center; margin: 6px 0; text-align: left; }
 #move-dialog .ctl > :is(select, input) { box-sizing: border-box; width: 100%; min-width: 0; }
 #move-dialog input[type="text"] { font: inherit; color: var(--text); background: var(--card2); border: 1px solid var(--border); border-radius: 0; padding: 4px 8px; }
@@ -1327,14 +1345,14 @@ dialog#edit-dialog { max-width: 570px; max-height: calc(100vh - 60px); overflow-
 <dialog id="delete-dialog">
   <h2 class="card-title">delete a virtual machine</h2>
   <p class="auth-hint">removes the VM from TrueNAS. You cannot undo this. The list shows stopped VMs only: shut a VM down before you delete it.</p>
-  <label class="ctl" title="only stopped VMs can be deleted">VM
+  <label class="del-row" title="only stopped VMs can be deleted"><span>VM</span>
     <select id="delete-vm" aria-label="VM to delete"></select>
   </label>
   <p class="auth-hint" id="delete-disks"></p>
-  <label class="ctl" title="also destroy the VM's disk zvols and all their snapshots; without this, the zvols stay on the pool">
-    <span><input type="checkbox" id="delete-zvols"> also destroy the disks and their snapshots</span>
+  <label class="del-check" title="also destroy the VM's disk zvols and all their snapshots; without this, the zvols stay on the pool">
+    <input type="checkbox" id="delete-zvols"> <span>also destroy the disks and their snapshots</span>
   </label>
-  <label class="ctl">type the VM name to confirm
+  <label class="del-row"><span>type the VM name to confirm</span>
     <input type="text" id="delete-confirm" spellcheck="false" autocomplete="off">
   </label>
   <div class="auth-row">
@@ -1652,6 +1670,7 @@ dialog#edit-dialog { max-width: 570px; max-height: calc(100vh - 60px); overflow-
 <dialog id="job-dialog">
   <h2 class="card-title" id="jb-title"></h2>
   <p class="auth-hint" id="jb-sub"></p>
+  <div class="jb-row" id="jb-row" hidden></div>
   <div class="stepper" id="jb-steps"></div>
   <p class="auth-hint" id="jb-note"></p>
   <div class="auth-actions">
@@ -4183,7 +4202,10 @@ function trackJob(job) {
 function openJobDialog(job) {
   trackJob(job);
   jbJobId = job.id;
-  document.getElementById("jb-title").textContent = `${job.action} → ${job.domain}`;
+  // A job without steps shows its name in the status row, so the title
+  // does not repeat it.
+  document.getElementById("jb-title").textContent = (job.steps && job.steps.length)
+    ? `${STEP_LABELS[job.action] || job.action} → ${job.domain}` : "job status";
   // Show the dialog first, then paint: paintJobDialog refuses to run
   // while the dialog is closed, so painting first left the dialog blank
   // until the next tick.
@@ -4201,9 +4223,24 @@ function paintJobDialog() {
   }
   const steps = job.steps || [];
   document.getElementById("jb-steps").innerHTML = steps.map(stepPillHtml).join("");
+  // A job without steps (a VM delete, a device change) gets one row:
+  // what the job works on at the left, its status at the right.
+  const row = document.getElementById("jb-row");
+  row.hidden = steps.length > 0;
+  if (!steps.length) {
+    const pill = { ok: "done", failed: "failed", timeout: "failed" }[job.state] || "active";
+    const word = { ok: "done", failed: "failed", timeout: "timed out" }[job.state] || "running…";
+    row.innerHTML = `<span>${esc((STEP_LABELS[job.action] || job.action) + " — " + job.domain)}</span>` +
+      `<span class="step ${pill}">${esc(word)}</span>`;
+  }
   const focus = steps.find(s => s.state === "failed") || steps.find(s => s.state === "active");
-  document.getElementById("jb-note").textContent = (focus && focus.detail) || jobStateLine(job);
-  document.getElementById("jb-sub").textContent = jobStateLine(job);
+  // The note carries the detail: the active or failed step's, else the
+  // job's closing line. The sub line carries the state, so the two
+  // never repeat each other.
+  let note = (focus && focus.detail) || "";
+  if (!note && TERMINAL_STATES.has(job.state)) note = job.detail || "";
+  document.getElementById("jb-note").textContent = note;
+  document.getElementById("jb-sub").textContent = steps.length ? jobStateLine(job) : "";
 }
 
 document.getElementById("jb-close").addEventListener("click", () => {
