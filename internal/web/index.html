@@ -910,7 +910,12 @@ dialog#create-dialog > #create-fresh-fields { flex: 1 1 auto; min-height: 0; ove
 /* The name row lines up with the fields under it, left of the scroll bar. */
 dialog#create-dialog > label.ctl { margin-right: 22px; }
 /* The edit dialog is 50% wider than the default 380px dialog. */
-dialog#edit-dialog { max-width: 570px; max-height: calc(100vh - 60px); overflow-y: auto; }
+dialog#edit-dialog { max-width: 570px; height: 80vh; max-height: 80vh; overflow: hidden; }
+/* Like the create dialog: one height, 4/5 of the window. The title and
+   the close button stay put, and the body scrolls between them. */
+dialog#edit-dialog[open] { display: flex; flex-direction: column; }
+dialog#edit-dialog > * { flex: none; }
+dialog#edit-dialog > #edit-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; padding-right: 6px; }
 /* One device: the summary on the left, the buttons on the right. */
 .edit-dev {
   display: grid;
