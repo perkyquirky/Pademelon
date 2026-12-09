@@ -153,12 +153,18 @@ func TestDescribe(t *testing.T) {
 		"every weekday at 02:00":                        {Minute: "0", Hour: "2", Dow: "1-5"},
 		"every Monday and Friday at 02:00":              {Minute: "0", Hour: "2", Dow: "mon,fri"},
 		"every Sunday, Wednesday and Saturday at 04:15": {Minute: "15", Hour: "4", Dow: "7,3,sat"},
-		"0 2 * * x": {Minute: "0", Hour: "2", Dow: "x"},
 	}
 	for want, s := range cases {
 		if got := Describe(s); got != want {
 			t.Errorf("Describe(%+v) = %q, want %q", s, got, want)
 		}
+	}
+	// A field that the describer cannot read gives the cron fields. This
+	// case is outside the map: its short key made gofmt 1.26 and 1.27
+	// align the map in two different ways.
+	odd := Schedule{Minute: "0", Hour: "2", Dow: "x"}
+	if got := Describe(odd); got != "0 2 * * x" {
+		t.Errorf("Describe(%+v) = %q, want the cron fields", odd, got)
 	}
 	if got := DescribeLifetime(2, "WEEK"); got != "2 weeks" {
 		t.Errorf("DescribeLifetime = %q", got)
