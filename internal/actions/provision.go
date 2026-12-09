@@ -65,8 +65,13 @@ type CreateVMOpts struct {
 
 	// CloneOf > 0 makes the request a clone of that VM id. The
 	// middleware copies its configuration, devices and zvol contents.
-	// The job ignores all other fields.
+	// The job ignores all other fields, but CloneDisks.
 	CloneOf int `json:"cloneOf"`
+	// CloneDisks gives a name for the new zvol of each source zvol:
+	// the key is the source zvol (pool/path/disk), the value is the new
+	// name in the same parent dataset. A missing key keeps the name that
+	// the middleware gives, <source zvol>_<clone name>.
+	CloneDisks map[string]string `json:"cloneDisks"`
 }
 
 // CreateDisk provisions a zvol under the settings' zvol location.
@@ -115,7 +120,7 @@ type CreateDisplay struct {
 // at submit time.
 type VMProvisioner interface {
 	VMCreate(ctx context.Context, p truenas.VMCreateParams) (int, error)
-	VMClone(ctx context.Context, id int, name string) error
+	VMClone(ctx context.Context, id int, name string) (int, error)
 	VMDelete(ctx context.Context, id int, zvols bool) error
 	VMSetAutostart(ctx context.Context, id int, on bool) error
 	VMAttachDisk(ctx context.Context, vmID, order int, d truenas.DiskDevice) error
@@ -157,13 +162,28 @@ func (s *Store) SubmitCreateVM(opts CreateVMOpts) (*Job, error) {
 }
 
 // SubmitCloneVM queues a clone: one middleware call that copies the
-// source VM's config, devices and zvol contents under a new name.
-func (s *Store) SubmitCloneVM(sourceID int, name string) (*Job, error) {
+// source VM's config, devices and zvol contents under a new name. disks
+// gives new names for the zvols of the clone (see CreateOpts.CloneDisks).
+// The job checks that each name is free before the clone. After the
+// clone, it renames each zvol and points the disk device at the new
+// name.
+func (s *Store) SubmitCloneVM(sourceID int, name string, disks map[string]string) (*Job, error) {
 	if s.cfg.Provisioner == nil {
 		return nil, ErrMiddlewareOff
 	}
 	if err := validVMName(name); err != nil {
 		return nil, err
+	}
+	targets, err := cloneTargets(name, disks)
+	if err != nil {
+		return nil, err
+	}
+	if len(targets) > 0 && s.cfg.Mover == nil {
+		return nil, fmt.Errorf("%w: a disk name needs the zvol rename calls", ErrMiddlewareOff)
+	}
+	steps := []JobStep{{Name: StepClone, State: StepPending}}
+	if len(targets) > 0 {
+		steps = append([]JobStep{{Name: StepCheck, State: StepPending}}, append(steps, JobStep{Name: StepDiskNames, State: StepPending})...)
 	}
 	job := &Job{
 		ID:        s.cfg.NewID(),
@@ -171,17 +191,146 @@ func (s *Store) SubmitCloneVM(sourceID int, name string) (*Job, error) {
 		Action:    ActionClone,
 		State:     StatePending,
 		Requested: s.cfg.Now(),
-		Steps:     []JobStep{{Name: StepClone, State: StepPending}},
+		Steps:     steps,
 	}
 	return s.registerProvision(job, func(ctx context.Context) (string, error) {
-		s.setStep(job, StepClone, StepActive, "")
-		if err := s.cfg.Provisioner.VMClone(ctx, sourceID, name); err != nil {
-			s.setStep(job, StepClone, StepFailed, err.Error())
-			return "", err
-		}
-		s.setStep(job, StepClone, StepDone, fmt.Sprintf("from vm id %d", sourceID))
-		return fmt.Sprintf("%s cloned from vm id %d", name, sourceID), nil
+		return s.cloneVM(ctx, job, sourceID, name, targets)
 	})
+}
+
+// StepDiskNames is the clone step that renames the new zvols.
+const StepDiskNames = "disk names"
+
+// zfsNameRE is a zvol name that the clone accepts: a plain ZFS name
+// part, with no path.
+var zfsNameRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.:-]{0,199}$`)
+
+// parentDataset gives the parent of a dataset path.
+func parentDataset(dataset string) string {
+	i := strings.LastIndex(dataset, "/")
+	if i < 0 {
+		return ""
+	}
+	return dataset[:i]
+}
+
+// cloneTargets checks the requested disk names. It returns a map from
+// each source zvol to its new full path. A name that is the same as the
+// default name of the middleware needs no rename, so the map leaves it
+// out.
+func cloneTargets(name string, disks map[string]string) (map[string]string, error) {
+	out := map[string]string{}
+	seen := map[string]string{}
+	for src, leaf := range disks {
+		leaf = strings.TrimSpace(leaf)
+		if err := truenas.ValidDatasetName(src); err != nil || !strings.Contains(src, "/") {
+			return nil, fmt.Errorf("%w: source zvol %q is not a dataset under a pool", ErrBadCreate, src)
+		}
+		if !zfsNameRE.MatchString(leaf) {
+			return nil, fmt.Errorf("%w: disk name %q: use letters, digits, _ . : and -, and start with a letter or digit", ErrBadCreate, leaf)
+		}
+		dst := parentDataset(src) + "/" + leaf
+		if other, dup := seen[dst]; dup {
+			return nil, fmt.Errorf("%w: the disks of %s and %s get the same name %s", ErrBadCreate, other, src, dst)
+		}
+		seen[dst] = src
+		if dst == src {
+			return nil, fmt.Errorf("%w: the new disk name %s is the name of the source disk", ErrBadCreate, dst)
+		}
+		if dst != src+"_"+name {
+			out[src] = dst
+		}
+	}
+	return out, nil
+}
+
+// cloneVM runs the clone job. With new disk names, it checks that the
+// names are free before the clone, and renames the zvols after it.
+func (s *Store) cloneVM(ctx context.Context, job *Job, sourceID int, name string, targets map[string]string) (string, error) {
+	if len(targets) > 0 {
+		s.setStep(job, StepCheck, StepActive, "")
+		for _, dst := range targets {
+			if _, err := s.cfg.Mover.Dataset(ctx, dst); err == nil {
+				err := fmt.Errorf("%s exists already; choose another disk name", dst)
+				s.setStep(job, StepCheck, StepFailed, err.Error())
+				return "", err
+			} else if !errors.Is(err, truenas.ErrNoDataset) {
+				s.setStep(job, StepCheck, StepFailed, err.Error())
+				return "", err
+			}
+		}
+		s.setStep(job, StepCheck, StepDone, "the disk names are free")
+	}
+
+	s.setStep(job, StepClone, StepActive, "")
+	newID, err := s.cfg.Provisioner.VMClone(ctx, sourceID, name)
+	if err != nil {
+		s.setStep(job, StepClone, StepFailed, err.Error())
+		return "", err
+	}
+	s.setStep(job, StepClone, StepDone, fmt.Sprintf("from vm id %d", sourceID))
+	detail := fmt.Sprintf("%s cloned from vm id %d", name, sourceID)
+	if len(targets) == 0 {
+		return detail, nil
+	}
+
+	s.setStep(job, StepDiskNames, StepActive, "")
+	renamed, err := s.renameCloneDisks(ctx, newID, targets)
+	if err != nil {
+		s.setStep(job, StepDiskNames, StepFailed, err.Error())
+		return "", fmt.Errorf("%s cloned, but %w", name, err)
+	}
+	note := "renamed " + strings.Join(renamed, ", ")
+	s.setStep(job, StepDiskNames, StepDone, note)
+	return detail + "; " + note, nil
+}
+
+// renameCloneDisks renames the zvols of a new clone and points its disk
+// devices at the new names. It finds the source of each new zvol from
+// the default name, <source zvol>_<suffix>. If a device update fails, it
+// renames the zvol back, so the VM keeps a disk that exists.
+func (s *Store) renameCloneDisks(ctx context.Context, vmID int, targets map[string]string) ([]string, error) {
+	devices, err := s.cfg.Provisioner.VMDevices(ctx, vmID)
+	if err != nil {
+		return nil, fmt.Errorf("cannot read the disks of the clone: %w", err)
+	}
+	var renamed []string
+	done := map[string]bool{}
+	for _, d := range devices {
+		path, _ := d.Attributes["path"].(string)
+		if d.Dtype != "DISK" || !strings.HasPrefix(path, zvolPrefix) {
+			continue
+		}
+		cur := strings.TrimPrefix(path, zvolPrefix)
+		src := ""
+		for candidate := range targets {
+			if strings.HasPrefix(cur, candidate+"_") && len(candidate) > len(src) && !done[candidate] {
+				src = candidate
+			}
+		}
+		if src == "" {
+			continue
+		}
+		dst := targets[src]
+		done[src] = true
+		if err := s.cfg.Mover.RenameDataset(ctx, cur, dst); err != nil {
+			return renamed, fmt.Errorf("the rename of %s to %s failed: %w", cur, dst, err)
+		}
+		fields := map[string]any{"attributes": map[string]any{"dtype": "DISK", "path": zvolPrefix + dst}}
+		if err := s.cfg.Provisioner.VMUpdateDevice(ctx, d.ID, fields); err != nil {
+			if rerr := s.cfg.Mover.RenameDataset(ctx, dst, cur); rerr != nil {
+				return renamed, fmt.Errorf("the disk could not use %s (%v), and the rename back failed (%v): rename %s to %s by hand", dst, err, rerr, dst, cur)
+			}
+			return renamed, fmt.Errorf("the disk could not use %s (%v); the zvol keeps the name %s", dst, err, cur)
+		}
+		renamed = append(renamed, cur+" to "+dst)
+	}
+	for src := range targets {
+		if !done[src] {
+			return renamed, fmt.Errorf("the clone has no disk from %s; its name did not change", src)
+		}
+	}
+	return renamed, nil
 }
 
 // registerProvision is register for the middleware jobs. It uses the

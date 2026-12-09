@@ -19,7 +19,9 @@ type fakeVMs struct {
 }
 
 func (f *fakeVMs) SubmitCreateVM(actions.CreateVMOpts) (*actions.Job, error) { return nil, nil }
-func (f *fakeVMs) SubmitCloneVM(int, string) (*actions.Job, error)           { return nil, nil }
+func (f *fakeVMs) SubmitCloneVM(int, string, map[string]string) (*actions.Job, error) {
+	return nil, nil
+}
 func (f *fakeVMs) SubmitVMUpdate(actions.UpdateVMOpts) (*actions.Job, error) { return nil, nil }
 func (f *fakeVMs) SubmitDeviceUpdate(context.Context, actions.DeviceUpdateOpts) (*actions.Job, error) {
 	return nil, nil

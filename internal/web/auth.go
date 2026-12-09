@@ -207,7 +207,7 @@ func (s *Server) handleCapabilities(w http.ResponseWriter, r *http.Request) {
 		"guest": s.guest != nil && s.auth.token != "",
 		// trimSchedule describes the global trim schedule. Empty means
 		// that the schedule is off.
-		"trimSchedule": s.trimPlan,
+		"trimSchedule": s.trimText(),
 		// imageDownload is true when the download routes exist. They
 		// answer only at tier 3.
 		"imageDownload": s.images != nil && s.auth.token != "",

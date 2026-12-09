@@ -839,6 +839,7 @@ button.linkish { padding: 0 6px; font-size: 11px; line-height: 1.5; }
 .form-row select, .form-row input[type="text"], .form-row input[type="password"] { flex: 1; min-width: 0; }
 .form-check { display: flex; align-items: center; gap: 8px; margin: 10px 0; font-size: 12px; }
 p.auth-hint.form-note { margin: 0 0 0 210px; overflow-wrap: anywhere; }
+.form-row input.bad { border-color: var(--bad-tx); }
 @media (max-width: 560px) {
   .form-row { flex-wrap: wrap; gap: 4px; }
   .form-row > span:first-child { flex-basis: 100%; }
@@ -854,8 +855,39 @@ dialog#job-dialog { max-width: 520px; }
 #move-dialog .ctl > :is(select, input) { box-sizing: border-box; width: 100%; min-width: 0; }
 #move-dialog input[type="text"] { font: inherit; color: var(--text); background: var(--card2); border: 1px solid var(--border); border-radius: 0; padding: 4px 8px; }
 #mv-from { overflow-wrap: anywhere; }
-dialog#task-form-dialog { max-width: 570px; max-height: calc(100vh - 60px); overflow-y: auto; }
-#task-form-dialog .ctl {
+/* The task and trim forms: the fields on the left, the schedule preview
+   on the right, as in the schedule editor of TrueNAS. On a narrow
+   screen, the preview goes under the fields. */
+dialog.sched-dialog { max-width: 900px; max-height: calc(100vh - 60px); overflow-y: auto; }
+.sched-grid { display: grid; grid-template-columns: minmax(0, 1fr) 290px; gap: 22px; }
+@media (max-width: 760px) { .sched-grid { grid-template-columns: minmax(0, 1fr); } }
+.sched-preview { background: var(--card2); border: 1px solid var(--border); padding: 12px 14px; font-size: 12px; align-self: start; }
+.sp-title { font-weight: 700; font-size: 13px; }
+.sp-cron { font-family: var(--mono, monospace); margin-top: 6px; }
+.sp-text { color: var(--muted); margin: 2px 0 10px; }
+.sp-cal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+.sp-month { font-weight: 700; letter-spacing: 0.04em; }
+.sp-nav { padding: 2px 10px; font-size: 14px; line-height: 1.2; }
+.sp-cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; text-align: center; }
+.sp-cal > * { height: 30px; display: flex; align-items: center; justify-content: center; font-size: 12px; }
+.sp-dow { color: var(--muted); font-weight: 650; }
+.sp-day { border-radius: 50%; padding: 0; border: 1px solid transparent; }
+.sp-day.past { color: var(--muted); opacity: 0.55; }
+.sp-day.run { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); font-weight: 650; cursor: pointer; color: var(--text); }
+.sp-day.today { border-color: var(--accent); }
+.sp-day.picked { background: var(--accent); color: var(--card); }
+.sp-zone { margin: 10px 0 4px; color: var(--muted); }
+.sp-runs-head { font-weight: 650; margin-bottom: 4px; }
+.sp-runs { list-style: none; margin: 0; padding: 0; max-height: 220px; overflow-y: auto; font-family: var(--mono, monospace); }
+.sp-runs li { padding: 3px 6px; }
+.sp-runs li:nth-child(odd) { background: color-mix(in srgb, var(--card) 60%, transparent); }
+.se-checks-row > span { align-self: start; padding-top: 3px; }
+.se-checks { display: grid; grid-template-columns: repeat(4, auto); gap: 4px 10px; justify-content: start; }
+.se-checks label { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
+.se-err { color: var(--bad-tx); font-size: 12px; font-weight: 650; min-height: 1.3em; margin: 4px 0; }
+.sched-dialog input.bad { border-color: var(--bad-tx); }
+.trim-row .task-sum b { font-weight: 650; }
+:is(#task-form-dialog, #trim-form-dialog) .ctl {
   display: grid;
   grid-template-columns: 1fr 1fr;
   column-gap: 16px;
@@ -863,9 +895,9 @@ dialog#task-form-dialog { max-width: 570px; max-height: calc(100vh - 60px); over
   margin: 6px 0;
   text-align: left;
 }
-#task-form-dialog .ctl > :is(select, input) { box-sizing: border-box; width: 100%; min-width: 0; }
-#task-form-dialog .ctl > input[type="checkbox"] { width: auto; justify-self: start; margin: 0; }
-#task-form-dialog input[type="text"], #task-form-dialog input[type="number"] {
+.sched-dialog .ctl > :is(select, input) { box-sizing: border-box; width: 100%; min-width: 0; }
+.sched-dialog .ctl > input[type="checkbox"] { width: auto; justify-self: start; margin: 0; }
+.sched-dialog input[type="text"], .sched-dialog input[type="number"] {
   font: inherit; color: var(--text); background: var(--card2); border: 1px solid var(--border); border-radius: 0; padding: 4px 8px;
 }
 .snap-btn.danger { color: var(--bad-tx); border-color: color-mix(in srgb, var(--bad-tx) 45%, var(--border)); background: var(--bad-bg); }
@@ -1025,6 +1057,10 @@ dialog#images-dialog { max-width: 570px; }
 .img-name { height: 2.6em; display: flex; align-items: center; overflow: hidden; overflow-wrap: anywhere; }
 .img-name.unset { color: var(--muted); }
 .img-name.bad { color: var(--bad-tx); }
+/* The address note shows only for a URL that Pademelon refuses. Its
+   lines stay in the layout, so the dialog keeps its size. */
+.img-lan-note { margin: 4px 0 0; min-height: 3em; font-size: 12px; color: var(--bad-tx); }
+.img-lan-note.warn { color: var(--muted); }
 .img-panes { display: grid; }
 .img-pane { grid-area: 1 / 1; }
 .img-pane.off { visibility: hidden; }
@@ -1318,7 +1354,7 @@ dialog#images-dialog { max-width: 570px; }
       <div class="ctl">file name
         <span class="img-name unset" id="img-name">from the URL</span>
       </div>
-      <p class="auth-hint" id="img-lan-note">Downloads cannot connect to private LAN addresses. Set PADAMELON_IMAGE_URL_ALLOW_LAN=true to allow them.</p>
+      <p class="img-lan-note" id="img-lan-note" role="status"></p>
     </div>
   </div>
   <label class="ctl" title="the publisher of the image gives this hash; Pademelon computes the hash while the bytes stream and compares it at the end">SHA-256
@@ -1347,7 +1383,7 @@ dialog#images-dialog { max-width: 570px; }
 
 <dialog id="tasks-dialog">
   <h2 class="card-title">scheduled tasks</h2>
-  <p class="auth-hint">the periodic snapshot tasks and replication tasks in TrueNAS. a <b>pademelon</b> task freezes the guest for each snapshot; TrueNAS shows it as disabled, because Pademelon runs it.</p>
+  <p class="auth-hint">the automatic trim, and the periodic snapshot tasks in TrueNAS that cover VM disks. a <b>pademelon</b> task freezes the guest for each snapshot; TrueNAS shows it as disabled, because Pademelon runs it.</p>
   <div id="tasks-body"><p class="auth-hint">loading</p></div>
   <div class="auth-row">
     <span class="auth-msg" id="tasks-msg" role="alert"></span>
@@ -1356,7 +1392,9 @@ dialog#images-dialog { max-width: 570px; }
   </div>
 </dialog>
 
-<dialog id="task-form-dialog">
+<dialog id="task-form-dialog" class="sched-dialog">
+ <div class="sched-grid">
+ <div class="sched-form">
   <h2 class="card-title" id="tf-title">snapshot task</h2>
   <label class="ctl" title="the dataset or zvol to snapshot">dataset
     <input type="text" id="tf-dataset" list="tf-dataset-list" spellcheck="false" autocomplete="off">
@@ -1371,43 +1409,7 @@ dialog#images-dialog { max-width: 570px; }
   <label class="ctl" id="tf-recursive-row" title="also snapshot every child dataset">include child datasets
     <input type="checkbox" id="tf-recursive">
   </label>
-  <label class="ctl" title="how often the task runs">schedule
-    <select id="tf-preset" aria-label="Schedule preset">
-      <option value="hourly">every hour</option>
-      <option value="daily">every day</option>
-      <option value="weekly">every week</option>
-      <option value="monthly">every month</option>
-      <option value="custom">custom (cron fields)</option>
-    </select>
-  </label>
-  <label class="ctl" id="tf-minute-row" title="the minute of each hour">at minute
-    <input type="number" id="tf-minute" min="0" max="59" value="0">
-  </label>
-  <label class="ctl" id="tf-time-row" title="the time of day, 24-hour clock">at
-    <input type="text" id="tf-time" value="03:00" placeholder="HH:MM" spellcheck="false">
-  </label>
-  <label class="ctl" id="tf-dow-row" title="the day of the week">on
-    <select id="tf-dow" aria-label="Day of the week">
-      <option value="1">Monday</option><option value="2">Tuesday</option><option value="3">Wednesday</option>
-      <option value="4">Thursday</option><option value="5">Friday</option><option value="6">Saturday</option>
-      <option value="7">Sunday</option>
-    </select>
-  </label>
-  <label class="ctl" id="tf-dom-row" title="the day of the month, 1 to 31">on day
-    <input type="number" id="tf-dom" min="1" max="31" value="1">
-  </label>
-  <div id="tf-cron-rows">
-    <label class="ctl" title="cron minute field, for example 0 or */15">minute
-      <input type="text" id="tf-c-minute" value="0" spellcheck="false"></label>
-    <label class="ctl" title="cron hour field, for example 3 or 9-17">hour
-      <input type="text" id="tf-c-hour" value="*" spellcheck="false"></label>
-    <label class="ctl" title="cron day-of-month field">day of month
-      <input type="text" id="tf-c-dom" value="*" spellcheck="false"></label>
-    <label class="ctl" title="cron month field">month
-      <input type="text" id="tf-c-month" value="*" spellcheck="false"></label>
-    <label class="ctl" title="cron day-of-week field: 1 is Monday, 7 is Sunday">day of week
-      <input type="text" id="tf-c-dow" value="*" spellcheck="false"></label>
-  </div>
+  <div id="tf-sched"></div>
   <label class="ctl" title="runs only inside this window of the day; 00:00 to 23:59 is the whole day">window from
     <input type="text" id="tf-begin" value="00:00" placeholder="HH:MM" spellcheck="false">
   </label>
@@ -1431,6 +1433,29 @@ dialog#images-dialog { max-width: 570px; }
     <button type="button" id="tf-cancel">cancel</button>
     <button type="button" id="tf-save">save</button>
   </div>
+ </div>
+ <aside class="sched-preview" id="tf-preview" aria-label="schedule preview"></aside>
+ </div>
+</dialog>
+
+<dialog id="trim-form-dialog" class="sched-dialog">
+ <div class="sched-grid">
+ <div class="sched-form">
+  <h2 class="card-title">automatic trim</h2>
+  <p class="auth-hint">On the schedule, Pademelon trims each running VM whose guest agent supports guest-fstrim, one VM at a time. The trim gives the free space in the guest back to the pool.</p>
+  <label class="ctl" title="off keeps the schedule, but no trim runs">on
+    <input type="checkbox" id="trf-on">
+  </label>
+  <div id="trf-sched"></div>
+  <p class="auth-hint" id="trf-source"></p>
+  <div class="auth-row">
+    <span class="auth-msg" id="trf-msg" role="alert"></span>
+    <button type="button" id="trf-cancel">cancel</button>
+    <button type="button" id="trf-save">save</button>
+  </div>
+ </div>
+ <aside class="sched-preview" id="trf-preview" aria-label="schedule preview"></aside>
+ </div>
 </dialog>
 
 <dialog id="move-dialog">
@@ -1522,6 +1547,7 @@ dialog#images-dialog { max-width: 570px; }
   <label class="form-row" title="name of the new VM in TrueNAS"><span>new name</span>
     <input type="text" id="clone-name" placeholder="new_vm" spellcheck="false" autocomplete="off">
   </label>
+  <div id="clone-disks"></div>
   <div class="auth-row">
     <span class="auth-msg" id="clone-msg" role="alert"></span>
     <button type="button" id="clone-cancel">cancel</button>
@@ -2844,6 +2870,76 @@ const IMG_POLL_MS = 1000;
 // server checks the name again.
 const IMAGE_NAME_RE = /^[^./\\][^/\\]*\.(iso|img|raw|qcow2|vmdk|vhdx|vdi)$/i;
 
+// imgAllowLan mirrors PADAMELON_IMAGE_URL_ALLOW_LAN. The download list
+// tells the page the value.
+let imgAllowLan = false;
+
+// imgIPv4 gives the four octets of a dotted IPv4 address, or null.
+function imgIPv4(host) {
+  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
+  if (!m) return null;
+  const o = m.slice(1).map(Number);
+  return o.every(n => n <= 255) ? o : null;
+}
+
+// imgHostClass sorts the host of a URL as the server guard does:
+// "never" for an address that no download can use (loopback, link-local,
+// multicast, reserved), "lan" for a private address, "lan-name" for a
+// name that usually points at the LAN, and "" for the rest. The page can
+// sort only an address in the URL, or a well-known local name. The
+// server checks each real address after the DNS lookup.
+function imgHostClass(raw) {
+  let host;
+  try { host = new URL(raw).hostname.toLowerCase(); } catch (e) { return ""; }
+  if (!host) return "";
+  if (host.startsWith("[")) {
+    let v6 = host.slice(1, -1);
+    // The URL parser writes an IPv4-mapped address in hex, for example
+    // ::ffff:7f00:1. Sort the IPv4 address that it holds.
+    const mapped = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(v6);
+    if (mapped) {
+      const hi = parseInt(mapped[1], 16), lo = parseInt(mapped[2], 16);
+      return imgHostClass(`http://${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}/`);
+    }
+    if (v6 === "::1" || v6 === "::" || /^fe[89ab]/.test(v6) || v6.startsWith("ff")) return "never";
+    if (/^f[cd]/.test(v6)) return "lan";
+    return "";
+  }
+  const o = imgIPv4(host);
+  if (o) {
+    const [a, b] = o;
+    if (a === 127 || a === 0 || (a === 169 && b === 254) || a >= 224) return "never";
+    if (a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127)) return "lan";
+    return "";
+  }
+  if (host === "localhost" || host.endsWith(".localhost")) return "never";
+  if (!host.includes(".") || /\.(local|lan|home|internal|home\.arpa)$/.test(host)) return "lan-name";
+  return "";
+}
+
+// showLanNote explains a URL that Pademelon refuses, or can refuse. It
+// returns true if the page knows that the server refuses the URL.
+function showLanNote() {
+  const url = imgURL.value.trim();
+  const cls = imgHostClass(url);
+  let host = "";
+  try { host = new URL(url).hostname; } catch (e) {}
+  let text = "", warn = false, refused = false;
+  if (cls === "never") {
+    text = `Downloads never connect to ${host}: loopback, link-local, multicast and reserved addresses are always blocked.`;
+    refused = true;
+  } else if (cls === "lan" && !imgAllowLan) {
+    text = `${host} is a private LAN address. Downloads cannot connect to it. Set PADAMELON_IMAGE_URL_ALLOW_LAN=true to allow LAN addresses.`;
+    refused = true;
+  } else if (cls === "lan-name" && !imgAllowLan) {
+    text = `${host} looks like a LAN name. If it points at a private address, the download fails. Set PADAMELON_IMAGE_URL_ALLOW_LAN=true to allow LAN addresses.`;
+    warn = true;
+  }
+  imgLanNote.textContent = text;
+  imgLanNote.classList.toggle("warn", warn);
+  return refused;
+}
+
 // imgNameFromURL gives the last part of the URL path, as the server
 // does. The name field shows it as its placeholder.
 function imgNameFromURL(raw) {
@@ -2906,7 +3002,8 @@ function paintImageButton() {
   isoUploadBtn.title = url
     ? "Pademelon downloads the URL and streams it into the image location"
     : "streams the file into the image location";
-  isoUploadBtn.disabled = shaBad || (url ? !IMAGE_NAME_RE.test(imgNameFromURL(imgURL.value.trim())) : !isoFile.files.length);
+  const lanRefused = showLanNote();
+  isoUploadBtn.disabled = shaBad || (url ? lanRefused || !IMAGE_NAME_RE.test(imgNameFromURL(imgURL.value.trim())) : !isoFile.files.length);
 }
 
 // showChosenIso writes the chosen file into the chosen line, so the user
@@ -3041,9 +3138,10 @@ async function pollDownloads() {
   } catch (e) {
     return;
   }
-  imgLanNote.textContent = body.allowLan
-    ? "Downloads can connect to private LAN addresses (PADAMELON_IMAGE_URL_ALLOW_LAN is true)."
-    : "Downloads cannot connect to private LAN addresses. Set PADAMELON_IMAGE_URL_ALLOW_LAN=true to allow them.";
+  if (imgAllowLan !== !!body.allowLan) {
+    imgAllowLan = !!body.allowLan;
+    paintImageButton();
+  }
   const jobs = body.jobs || [];
   if (!imgBusy) {
     const running = jobs.find(j => j.state === "running");
@@ -3972,6 +4070,65 @@ createSubmit.addEventListener("click", async () => {
 
 // --- clone ----------------------------------------------------------------
 
+const cloneNameInput = document.getElementById("clone-name");
+const cloneDisksBox = document.getElementById("clone-disks");
+// CLONE_DISK_RE is a disk name that the clone accepts: a plain ZFS name
+// part. The server checks the name again.
+const CLONE_DISK_RE = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,199}$/;
+
+// paintCloneDisks makes one row for each zvol of the source VM. The box
+// starts with the name that TrueNAS gives, <disk>_<new VM name>. The
+// name follows the new VM name until the user edits the box. The new
+// disk stays in the dataset of the source disk.
+function paintCloneDisks() {
+  cloneDisksBox.textContent = "";
+  const id = Number((cloneSource.value || "").split(":")[0]);
+  const vm = ((wizardList && wizardList.vms) || []).find(v => v.id === id);
+  for (const src of (vm && vm.disks) || []) {
+    const cut = src.lastIndexOf("/");
+    const parent = src.slice(0, cut), leaf = src.slice(cut + 1);
+    const row = document.createElement("label");
+    row.className = "form-row";
+    row.title = "the name of the new disk that copies " + src + ". It stays in " + parent + ".";
+    const label = document.createElement("span");
+    label.textContent = "copy of " + leaf;
+    const input = document.createElement("input");
+    input.type = "text";
+    input.spellcheck = false;
+    input.autocomplete = "off";
+    input.dataset.src = src;
+    input.dataset.leaf = leaf;
+    input.addEventListener("input", () => {
+      input.dataset.edited = "1";
+      checkCloneDisk(input);
+    });
+    row.append(label, input);
+    cloneDisksBox.appendChild(row);
+  }
+  followCloneName();
+}
+
+// followCloneName sets the default disk names from the new VM name, in
+// each box that the user did not edit.
+function followCloneName() {
+  const name = cloneNameInput.value.trim();
+  for (const input of cloneDisksBox.querySelectorAll("input")) {
+    if (input.dataset.edited) continue;
+    input.value = name ? input.dataset.leaf + "_" + name : "";
+    input.placeholder = input.dataset.leaf + "_" + "new_vm";
+    checkCloneDisk(input);
+  }
+}
+
+// checkCloneDisk gives a red border to a name that the clone refuses.
+function checkCloneDisk(input) {
+  const v = input.value.trim();
+  input.classList.toggle("bad", !!v && !CLONE_DISK_RE.test(v));
+}
+
+cloneSource.addEventListener("change", paintCloneDisks);
+cloneNameInput.addEventListener("input", followCloneName);
+
 async function openClone() {
   cloneMsg.textContent = "";
   cloneSubmit.disabled = true;
@@ -3984,6 +4141,7 @@ async function openClone() {
   }
   // Option values are "id:name"; the submit splits the id off.
   fillSelect(cloneSource, (wizardList.vms || []).map(v => v.id + ":" + v.name), "pick a VM");
+  paintCloneDisks();
   cloneSubmit.disabled = false;
 }
 
@@ -3994,7 +4152,17 @@ cloneSubmit.addEventListener("click", async () => {
   const name = document.getElementById("clone-name").value.trim();
   if (!cloneSource.value) { cloneMsg.textContent = "pick a VM to clone."; return; }
   if (!name) { cloneMsg.textContent = "give the clone a name."; return; }
-  const opts = { name, cloneOf: Number(cloneSource.value.split(":")[0]) };
+  const cloneDisks = {};
+  for (const input of cloneDisksBox.querySelectorAll("input")) {
+    const v = input.value.trim();
+    if (!CLONE_DISK_RE.test(v)) {
+      cloneMsg.textContent = "give each disk a name: letters, digits, _ . : and -, starting with a letter or digit.";
+      input.focus();
+      return;
+    }
+    cloneDisks[input.dataset.src] = v;
+  }
+  const opts = { name, cloneOf: Number(cloneSource.value.split(":")[0]), cloneDisks };
   cloneSubmit.disabled = true;
   try {
     const job = await apiSubmit("/api/vm/create", { body: JSON.stringify(opts) });
@@ -4317,6 +4485,374 @@ mvDestroy.addEventListener("click", async () => {
 
 document.getElementById("mv-close").addEventListener("click", () => moveDialog.close());
 
+// --- schedule editor and preview ------------------------------------------------
+//
+// One editor serves the snapshot task form and the trim form. The left
+// side has the cron fields, as in TrueNAS: a preset, the minutes, the
+// hours, the days of the month, and boxes for the days of the week and
+// the months. The preview on the right shows the cron line, the schedule
+// in words, a month calendar with the run days, and the next runs. The
+// cron rules mirror internal/schedule, so the preview agrees with the
+// runner. The preview uses the wall clock of the time zone that runs the
+// schedule. It does not model the hour that a change to or from summer
+// time adds or removes.
+
+const CRON_MONTHS = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+const CRON_DAYS = { sun: 0, mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6 };
+const DAY_SHORT = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+const DAY_WORDS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const MONTH_SHORT = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+// SCHED_RUNS is the length of the list of the next runs.
+const SCHED_RUNS = 40;
+// SCHED_DAYS_AHEAD limits the search for runs, in days.
+const SCHED_DAYS_AHEAD = 5 * 366;
+
+const cronAny = (v) => { v = (v || "").trim(); return v === "" || v === "*"; };
+
+// cronField reads one cron field into a Set, as parseField in Go does:
+// "*", "*/n", "a", "a-b", "a-b/n" and comma lists of these. It throws an
+// Error with the reason.
+function cronField(raw, lo, hi, names) {
+  let s = (raw || "").trim().toLowerCase();
+  if (s === "") s = "*";
+  const val = (t) => {
+    if (names && t in names) return names[t];
+    if (!/^\d+$/.test(t)) throw new Error(`"${t}" is not a number or a known name`);
+    return Number(t);
+  };
+  const out = new Set();
+  for (let part of s.split(",")) {
+    let step = 1;
+    const slash = part.indexOf("/");
+    if (slash >= 0) {
+      const st = part.slice(slash + 1);
+      if (!/^\d+$/.test(st) || Number(st) < 1) throw new Error(`step "${st}" is not a whole number above 0`);
+      step = Number(st);
+      part = part.slice(0, slash);
+    }
+    let from = lo, to = hi;
+    if (part === "*") {
+      // the whole range
+    } else if (part.includes("-")) {
+      const [a, b] = part.split("-", 2);
+      from = val(a);
+      to = val(b);
+    } else {
+      from = to = val(part);
+      if (step > 1) to = hi;
+    }
+    if (from < lo || to > hi || from > to) throw new Error(`"${part}" is not inside ${lo} to ${hi}`);
+    for (let v = from; v <= to; v += step) out.add(v);
+  }
+  return out;
+}
+
+// cronClock reads "HH:MM" as minutes after midnight.
+function cronClock(raw, def) {
+  const s = (raw || "").trim();
+  if (!s) return def;
+  const m = /^(\d{1,2}):(\d{2})$/.exec(s);
+  if (!m || Number(m[1]) > 23 || Number(m[2]) > 59) throw new Error(`"${s}" is not a time of day like 08:30`);
+  return Number(m[1]) * 60 + Number(m[2]);
+}
+
+// cronMatcher parses a schedule. It throws an Error that names the field.
+function cronMatcher(sc) {
+  const field = (name, raw, lo, hi, names) => {
+    try { return cronField(raw, lo, hi, names); } catch (e) { throw new Error(name + ": " + e.message); }
+  };
+  const minute = field("minutes", sc.minute, 0, 59);
+  const hour = field("hours", sc.hour, 0, 23);
+  const dom = field("days of month", sc.dom, 1, 31);
+  const month = field("months", sc.month, 1, 12, CRON_MONTHS);
+  const dow = field("days of week", sc.dow, 0, 7, CRON_DAYS);
+  if (dow.has(7)) dow.add(0);
+  let begin, end;
+  try { begin = cronClock(sc.begin, 0); end = cronClock(sc.end, 23 * 60 + 59); } catch (e) { throw new Error("window: " + e.message); }
+  // The times of a run day, in minutes after midnight, in order.
+  const times = [];
+  for (const h of [...hour].sort((a, b) => a - b)) {
+    for (const m of [...minute].sort((a, b) => a - b)) {
+      const t = h * 60 + m;
+      if (begin <= end ? (t >= begin && t <= end) : (t >= begin || t <= end)) times.push(t);
+    }
+  }
+  const domAny = cronAny(sc.dom), dowAny = cronAny(sc.dow);
+  // day tells if a date (a UTC Date that holds a wall-clock date) has
+  // runs. As in cron, with limits on both the day of the month and the
+  // day of the week, a match on one of them is sufficient.
+  const day = (d) => {
+    if (!month.has(d.getUTCMonth() + 1) || !times.length) return false;
+    const byDom = dom.has(d.getUTCDate()), byDow = dow.has(d.getUTCDay());
+    if (domAny && dowAny) return true;
+    if (domAny) return byDow;
+    if (dowAny) return byDom;
+    return byDom || byDow;
+  };
+  return { day, times };
+}
+
+// zoneNow gives the wall clock of a time zone now, as a UTC Date. An
+// unknown zone gives the clock of the browser.
+function zoneNow(tz) {
+  const now = new Date();
+  try {
+    const parts = new Intl.DateTimeFormat("en-CA", { timeZone: tz || undefined, year: "numeric", month: "2-digit",
+      day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(now);
+    const g = (t) => Number(parts.find(p => p.type === t).value);
+    return new Date(Date.UTC(g("year"), g("month") - 1, g("day"), g("hour"), g("minute")));
+  } catch (e) {
+    return new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours(), now.getMinutes()));
+  }
+}
+
+// cronNextRuns gives the next runs after the wall-clock time from.
+function cronNextRuns(m, from, count) {
+  const out = [];
+  const fromMin = from.getUTCHours() * 60 + from.getUTCMinutes();
+  const d = new Date(Date.UTC(from.getUTCFullYear(), from.getUTCMonth(), from.getUTCDate()));
+  for (let i = 0; i < SCHED_DAYS_AHEAD && out.length < count; i++) {
+    if (m.day(d)) {
+      for (const t of m.times) {
+        if (i === 0 && t <= fromMin) continue;
+        out.push(new Date(d.getTime() + t * 60000));
+        if (out.length >= count) break;
+      }
+    }
+    d.setUTCDate(d.getUTCDate() + 1);
+  }
+  return out;
+}
+
+const fmtWall = (d) => `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())} ${pad2(d.getUTCHours())}:${pad2(d.getUTCMinutes())}`;
+
+// cronDescribe gives the schedule in words, as Describe in Go does.
+function cronDescribe(sc) {
+  const n = (v) => (cronAny(v) ? "*" : v.trim().toLowerCase());
+  const minute = n(sc.minute), hour = n(sc.hour), dom = n(sc.dom), month = n(sc.month), dow = n(sc.dow);
+  const one = (v, hi) => /^\d+$/.test(v) && Number(v) <= hi;
+  const dayName = (v) => {
+    if (/^[0-7]$/.test(v)) return DAY_WORDS[Number(v) % 7];
+    return v in CRON_DAYS ? DAY_WORDS[CRON_DAYS[v]] : "";
+  };
+  const hm = () => pad2(hour) + ":" + pad2(minute);
+  // dayList gives more than one day in words, as dayList in Go does.
+  const dayList = (v) => {
+    let f;
+    try { f = cronField(v, 0, 7, CRON_DAYS); } catch (e) { return ""; }
+    if (f.has(7)) f.add(0);
+    const days = [0, 1, 2, 3, 4, 5, 6].filter(d => f.has(d)).map(d => DAY_WORDS[d]);
+    if (days.length < 2 || days.length === 7) return "";
+    if (days.length === 5 && !f.has(0) && !f.has(6)) return "weekday";
+    return days.slice(0, -1).join(", ") + " and " + days[days.length - 1];
+  };
+  let text;
+  if (dom === "*" && month === "*" && dow === "*" && hour === "*" && one(minute, 59)) text = "every hour at :" + pad2(minute);
+  else if (dom === "*" && month === "*" && dow === "*" && one(minute, 59) && one(hour, 23)) text = "every day at " + hm();
+  else if (dom === "*" && month === "*" && one(minute, 59) && one(hour, 23) && dayName(dow)) text = "every " + dayName(dow) + " at " + hm();
+  else if (dom === "*" && month === "*" && one(minute, 59) && one(hour, 23) && dayList(dow)) text = "every " + dayList(dow) + " at " + hm();
+  else if (month === "*" && dow === "*" && one(minute, 59) && one(hour, 23) && /^\d+$/.test(dom)) text = "on day " + dom + " of every month at " + hm();
+  else if (dom === "*" && month === "*" && dow === "*" && hour === "*" && minute.startsWith("*/")) text = "every " + minute.slice(2) + " minutes";
+  else text = "custom schedule";
+  const b = (sc.begin || "").trim(), e = (sc.end || "").trim();
+  if ((b && b !== "00:00") || (e && e !== "23:59")) text += ", " + (b || "00:00") + " to " + (e || "23:59");
+  return text;
+}
+
+// SCHED_PRESETS are the presets of TrueNAS. A preset keeps a minute and
+// an hour that are one number, so a change of preset keeps the time.
+const SCHED_PRESETS = {
+  hourly: { label: "every hour", hour: "*", dom: "*", month: "*", dow: "*" },
+  daily: { label: "every day", dom: "*", month: "*", dow: "*" },
+  weekly: { label: "every week", dom: "*", month: "*", dow: "sun" },
+  monthly: { label: "every month", dom: "1", month: "*", dow: "*" },
+};
+
+// schedPresetOf gives the preset that a schedule matches, or "custom".
+function schedPresetOf(sc) {
+  const one = (v) => /^\d+$/.test((v || "").trim());
+  const oneDay = (v) => /^[0-7]$/.test((v || "").trim()) || ((v || "").trim().toLowerCase() in CRON_DAYS);
+  if (!one(sc.minute) || !cronAny(sc.month)) return "custom";
+  if (cronAny(sc.hour) && cronAny(sc.dom) && cronAny(sc.dow)) return "hourly";
+  if (!one(sc.hour)) return "custom";
+  if (cronAny(sc.dom) && cronAny(sc.dow)) return "daily";
+  if (cronAny(sc.dom) && oneDay(sc.dow)) return "weekly";
+  if (one(sc.dom) && cronAny(sc.dow)) return "monthly";
+  return "custom";
+}
+
+// makeSchedEditor builds the editor into host and the preview into
+// preview. opts.window gives {begin, end} for a schedule with a time
+// window, or is absent. opts.minuteOnce makes the minutes one number,
+// for the trim. It returns {set, get, error, setZone, render}.
+function makeSchedEditor(host, preview, opts) {
+  opts = opts || {};
+  const uid = "se" + Math.random().toString(36).slice(2, 8);
+  const checks = (name, words) => words.map((w, i) =>
+    `<label><input type="checkbox" data-${name}="${i}" checked> ${esc(w)}</label>`).join("");
+  host.innerHTML = `
+    <label class="ctl" title="a preset fills the fields; a change in a field makes the schedule custom">preset
+      <select data-se="preset">${Object.entries(SCHED_PRESETS).map(([k, p]) => `<option value="${k}">${esc(p.label)}</option>`).join("")}<option value="custom">custom</option></select></label>
+    <label class="ctl" title="${opts.minuteOnce ? "one minute, 0 to 59" : "cron minutes: for example 0, or 0,30, or */15"}">minutes
+      <input type="text" data-se="minute" spellcheck="false" autocomplete="off"></label>
+    <label class="ctl" title="cron hours, 24-hour clock: for example 3, or 9-17, or *">hours
+      <input type="text" data-se="hour" spellcheck="false" autocomplete="off"></label>
+    <label class="ctl" title="cron days of the month: for example 1, or 1,15, or *">days of month
+      <input type="text" data-se="dom" spellcheck="false" autocomplete="off"></label>
+    <div class="ctl se-checks-row"><span>days of week</span><div class="se-checks">${checks("dow", ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"])}</div></div>
+    <div class="ctl se-checks-row"><span>months</span><div class="se-checks">${checks("month", ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"])}</div></div>
+    <p class="se-err" role="alert"></p>`;
+  preview.innerHTML = `
+    <div class="sp-title">schedule preview</div>
+    <div class="sp-cron"></div>
+    <div class="sp-text"></div>
+    <div class="sp-cal-head">
+      <button type="button" class="sp-nav" data-sp="prev" title="the month before" aria-label="the month before">&lsaquo;</button>
+      <span class="sp-month" id="${uid}-month"></span>
+      <button type="button" class="sp-nav" data-sp="next" title="the next month" aria-label="the next month">&rsaquo;</button>
+    </div>
+    <div class="sp-cal" role="grid" aria-labelledby="${uid}-month"></div>
+    <div class="sp-zone"></div>
+    <div class="sp-runs-head"></div>
+    <ol class="sp-runs"></ol>`;
+  const q = (sel) => host.querySelector(sel);
+  const fields = { minute: q('[data-se="minute"]'), hour: q('[data-se="hour"]'), dom: q('[data-se="dom"]') };
+  const presetSel = q('[data-se="preset"]');
+  const err = q(".se-err");
+  const dowBoxes = [...host.querySelectorAll("[data-dow]")];
+  const monthBoxes = [...host.querySelectorAll("[data-month]")];
+  let zone = "";
+  let shown = null;   // the first day of the calendar month, as a UTC Date
+  let picked = null;  // the calendar day whose runs the list shows
+  let lastError = "";
+
+  // listOf writes the checked boxes as a cron list, or "*" for all.
+  const listOf = (boxes, words, base) => {
+    const on = boxes.filter(b => b.checked).map(b => Number(b.dataset[base]));
+    if (on.length === boxes.length) return "*";
+    if (!on.length) return "";
+    return on.map(i => words[i]).join(",");
+  };
+  const fill = (boxes, raw, lo, hi, names, base, offset) => {
+    let set;
+    try { set = cronField(raw, lo, hi, names); } catch (e) { set = null; }
+    if (set && set.has(7)) set.add(0);
+    for (const b of boxes) b.checked = !set || set.has(Number(b.dataset[base]) + offset);
+  };
+
+  function get() {
+    const sc = {
+      minute: fields.minute.value.trim(),
+      hour: fields.hour.value.trim(),
+      dom: fields.dom.value.trim(),
+      month: listOf(monthBoxes, MONTH_SHORT, "month") === "*" ? "*" : monthBoxes.filter(b => b.checked).map(b => String(Number(b.dataset.month) + 1)).join(","),
+      dow: listOf(dowBoxes, DAY_SHORT, "dow"),
+    };
+    if (opts.window) Object.assign(sc, opts.window());
+    return sc;
+  }
+
+  function set(sc) {
+    fields.minute.value = sc.minute || "0";
+    fields.hour.value = sc.hour || "*";
+    fields.dom.value = sc.dom || "*";
+    fill(dowBoxes, sc.dow, 0, 7, CRON_DAYS, "dow", 0);
+    fill(monthBoxes, sc.month, 1, 12, CRON_MONTHS, "month", 1);
+    presetSel.value = schedPresetOf(get());
+    shown = null;
+    picked = null;
+    render();
+  }
+
+  // error gives the reason that the schedule is not valid, or "".
+  function error() {
+    const sc = get();
+    if (!sc.dow) return "days of week: pick at least one day";
+    if (!sc.month) return "months: pick at least one month";
+    if (opts.minuteOnce && !/^\d+$/.test(sc.minute)) return "minutes: give one number from 0 to 59; a trim runs at most one time each hour";
+    try { cronMatcher(sc); } catch (e) { return e.message; }
+    return "";
+  }
+
+  function render() {
+    const sc = get();
+    lastError = error();
+    err.textContent = lastError;
+    for (const [k, el] of Object.entries(fields)) el.classList.toggle("bad", lastError.startsWith(k === "dom" ? "days of month" : k === "minute" ? "minutes" : "hours"));
+    const cron = [sc.minute || "*", sc.hour || "*", sc.dom || "*", sc.month || "*", sc.dow || "*"].join(" ");
+    preview.querySelector(".sp-cron").textContent = cron;
+    preview.querySelector(".sp-text").textContent = lastError ? "fix the fields to see the runs" : cronDescribe(sc);
+    preview.querySelector(".sp-zone").textContent = "time zone: " + (zone || "the browser clock");
+    const now = zoneNow(zone);
+    if (!shown) shown = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+    preview.querySelector(".sp-month").textContent = MONTH_SHORT[shown.getUTCMonth()].toUpperCase() + " " + shown.getUTCFullYear();
+    const thisMonth = shown.getUTCFullYear() === now.getUTCFullYear() && shown.getUTCMonth() === now.getUTCMonth();
+    preview.querySelector('[data-sp="prev"]').disabled = thisMonth;
+    let m = null;
+    if (!lastError) m = cronMatcher(sc);
+
+    // The calendar: a run day has a mark. A click on a run day lists its
+    // runs.
+    const cal = preview.querySelector(".sp-cal");
+    let html = ["S", "M", "T", "W", "T", "F", "S"].map(d => `<span class="sp-dow">${d}</span>`).join("");
+    for (let i = 0; i < shown.getUTCDay(); i++) html += `<span></span>`;
+    const days = new Date(Date.UTC(shown.getUTCFullYear(), shown.getUTCMonth() + 1, 0)).getUTCDate();
+    const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+    for (let dnum = 1; dnum <= days; dnum++) {
+      const d = new Date(Date.UTC(shown.getUTCFullYear(), shown.getUTCMonth(), dnum));
+      const past = d.getTime() < today;
+      let runs = !!m && !past && m.day(d);
+      if (runs && d.getTime() === today) runs = m.times.some(t => t > now.getUTCHours() * 60 + now.getUTCMinutes());
+      const cls = ["sp-day", runs ? "run" : "", d.getTime() === today ? "today" : "", past ? "past" : "",
+        picked && picked.getTime() === d.getTime() ? "picked" : ""].filter(Boolean).join(" ");
+      html += runs
+        ? `<button type="button" class="${cls}" data-day="${d.getTime()}" title="show the runs on this day">${dnum}</button>`
+        : `<span class="${cls}">${dnum}</span>`;
+    }
+    cal.innerHTML = html;
+
+    // The list: the runs of the picked day, or the next runs.
+    const list = preview.querySelector(".sp-runs");
+    const head = preview.querySelector(".sp-runs-head");
+    if (!m) { list.innerHTML = ""; head.textContent = ""; return; }
+    let runs;
+    if (picked) {
+      const from = picked.getTime() === today ? now : new Date(picked.getTime() - 60000);
+      runs = cronNextRuns(m, from, 24 * 60).filter(r => r.getTime() < picked.getTime() + 86400000);
+      head.innerHTML = `runs on ${esc(fmtWall(picked).slice(0, 10))} <button type="button" class="linkish" data-sp="all">show the next runs</button>`;
+    } else {
+      runs = cronNextRuns(m, now, SCHED_RUNS);
+      head.textContent = runs.length ? "the next runs" : "no runs in the next five years";
+    }
+    list.innerHTML = runs.map(r => `<li>${esc(fmtWall(r))}</li>`).join("");
+  }
+
+  host.addEventListener("input", (e) => {
+    if (e.target === presetSel) return;
+    presetSel.value = schedPresetOf(get());
+    picked = null;
+    render();
+  });
+  host.addEventListener("change", (e) => {
+    if (e.target !== presetSel) { presetSel.value = schedPresetOf(get()); picked = null; render(); return; }
+    const p = SCHED_PRESETS[presetSel.value];
+    if (!p) return;
+    const minute = /^\d+$/.test(fields.minute.value.trim()) ? fields.minute.value.trim() : "0";
+    const hour = /^\d+$/.test(fields.hour.value.trim()) ? fields.hour.value.trim() : "0";
+    set({ minute, hour: p.hour || hour, dom: p.dom, month: p.month, dow: p.dow });
+  });
+  preview.addEventListener("click", (e) => {
+    const nav = e.target.closest("[data-sp]");
+    if (nav && nav.dataset.sp === "prev") { shown = new Date(Date.UTC(shown.getUTCFullYear(), shown.getUTCMonth() - 1, 1)); render(); return; }
+    if (nav && nav.dataset.sp === "next") { shown = new Date(Date.UTC(shown.getUTCFullYear(), shown.getUTCMonth() + 1, 1)); render(); return; }
+    if (nav && nav.dataset.sp === "all") { picked = null; render(); return; }
+    const day = e.target.closest("[data-day]");
+    if (day) { picked = new Date(Number(day.dataset.day)); render(); }
+  });
+
+  return { set, get, error, render, setZone(tz) { zone = tz || ""; shown = null; render(); } };
+}
+
 // --- scheduled snapshot tasks ---------------------------------------------------
 
 const btnTasks = document.getElementById("btn-tasks");
@@ -4326,6 +4862,7 @@ const tasksMsg = document.getElementById("tasks-msg");
 const taskForm = document.getElementById("task-form-dialog");
 const tfMsg = document.getElementById("tf-msg");
 let tasksData = null;  // the last /api/tasks reply
+let trimData = null;   // the last /api/trim-schedule reply; null when there is no trim loop
 let tfEditing = 0;     // the task id the form edits; 0 makes a new task
 
 async function refreshTasks() {
@@ -4335,6 +4872,15 @@ async function refreshTasks() {
     tasksData = await res.json();
   } catch (err) {
     tasksData = { error: err.message };
+  }
+  // The trim loop runs only with actions on.
+  if (capsActions) {
+    try {
+      const res = await fetch("/api/trim-schedule", { cache: "no-store" });
+      trimData = res.ok ? await res.json() : res.status === 404 ? null : { error: (await res.text()).trim() || ("HTTP " + res.status) };
+    } catch (err) {
+      trimData = { error: err.message };
+    }
   }
   paintTasksDialog();
   paintPanelTasks();
@@ -4367,6 +4913,22 @@ function taskRowHtml(t, showVMs) {
   </div>`;
 }
 
+// trimRowHtml is the row of the automatic trim in the tasks dialog.
+function trimRowHtml(tr) {
+  if (!tr) return "";
+  if (tr.error) return `<p class="auth-hint">couldn't load the trim schedule: ${esc(tr.error)}</p>`;
+  const src = tr.source === "truenas" ? "saved in TrueNAS as a disabled cron job"
+    : tr.source === "env" ? "from PADAMELON_TRIM_SCHEDULE; a save from here stores it in TrueNAS" : "not set";
+  const edit = tr.canSave && capsFull
+    ? `<button type="button" class="snap-btn" data-trim-edit title="change the trim schedule">edit</button>` : "";
+  return `<div class="task-row trim-row" style="grid-template-columns: 1fr auto">
+    <span class="task-sum"><b>${tr.on ? esc(tr.text) : "off"}</b>
+      <span class="sub">every running VM with guest-fstrim, one at a time · ${esc(tr.timezone)} clock</span>
+      <span class="sub">${esc(src)}</span></span>
+    ${edit}
+  </div>`;
+}
+
 function repRowHtml(r) {
   const vms = r.vms && r.vms.length ? " · VMs: " + r.vms.join(", ") : "";
   return `<div class="task-row" style="grid-template-columns: 1fr">
@@ -4380,12 +4942,17 @@ function paintTasksDialog() {
   if (!tasksDialog.open) return;
   if (!tasksData) { tasksBody.innerHTML = `<p class="auth-hint">loading</p>`; return; }
   if (tasksData.error) { tasksBody.innerHTML = `<p class="auth-hint">couldn't load the tasks: ${esc(tasksData.error)}</p>`; return; }
-  const tasks = tasksData.tasks || [];
-  const reps = tasksData.replications || [];
-  let html = `<h3 class="card-title">periodic snapshot tasks</h3>`;
-  html += tasks.length ? tasks.map(t => taskRowHtml(t, true)).join("") : `<p class="auth-hint">no snapshot tasks.</p>`;
-  html += `<h3 class="card-title">replication tasks <span class="create-sec-hint">— read only; change them in TrueNAS</span></h3>`;
-  html += reps.length ? reps.map(repRowHtml).join("") : `<p class="auth-hint">no replication tasks.</p>`;
+  // Only the tasks that cover a VM disk. The other tasks stay in TrueNAS.
+  const all = tasksData.tasks || [];
+  const tasks = all.filter(t => (t.vms || []).length);
+  let html = "";
+  if (trimData) html += `<h3 class="card-title">automatic trim</h3>` + trimRowHtml(trimData);
+  html += `<h3 class="card-title">VM disk snapshot tasks</h3>`;
+  html += tasks.length ? tasks.map(t => taskRowHtml(t, true)).join("") : `<p class="auth-hint">no snapshot task covers a VM disk.</p>`;
+  if (all.length > tasks.length) {
+    const n = all.length - tasks.length;
+    html += `<p class="auth-hint">${n} other snapshot ${n === 1 ? "task covers" : "tasks cover"} no VM disk. Change ${n === 1 ? "it" : "them"} in TrueNAS.</p>`;
+  }
   tasksBody.innerHTML = html;
 }
 
@@ -4412,31 +4979,22 @@ document.getElementById("tasks-add").addEventListener("click", () => openTaskFor
 
 // --- the task form ---
 
-const tfIds = ["minute", "time", "dow", "dom"];
+
+
+const pad2 = (n) => String(n).padStart(2, "0");
+
+// tfShowRows shows the rows that the freeze switch allows.
 function tfShowRows() {
-  const preset = document.getElementById("tf-preset").value;
-  const show = { minute: preset === "hourly", time: ["daily", "weekly", "monthly"].includes(preset),
-    dow: preset === "weekly", dom: preset === "monthly" };
-  for (const id of tfIds) document.getElementById(`tf-${id}-row`).hidden = !show[id];
-  document.getElementById("tf-cron-rows").hidden = preset !== "custom";
   const freeze = document.getElementById("tf-freeze").checked;
   document.getElementById("tf-enabled-row").hidden = freeze;
   document.getElementById("tf-recursive-row").hidden = freeze;
 }
 taskForm.addEventListener("change", tfShowRows);
 
-// presetOf reads a schedule back into the form's preset fields.
-function presetOf(sc) {
-  const any = (v) => !v || v === "*";
-  const num = (v) => /^\d+$/.test(v || "");
-  if (any(sc.dom) && any(sc.month) && any(sc.dow) && any(sc.hour) && num(sc.minute)) return "hourly";
-  if (any(sc.dom) && any(sc.month) && any(sc.dow) && num(sc.hour) && num(sc.minute)) return "daily";
-  if (any(sc.dom) && any(sc.month) && /^[1-7]$/.test(sc.dow || "") && num(sc.hour) && num(sc.minute)) return "weekly";
-  if (num(sc.dom) && any(sc.month) && any(sc.dow) && num(sc.hour) && num(sc.minute)) return "monthly";
-  return "custom";
-}
-
-const pad2 = (n) => String(n).padStart(2, "0");
+const tfSched = makeSchedEditor(document.getElementById("tf-sched"), document.getElementById("tf-preview"), {
+  window: () => ({ begin: document.getElementById("tf-begin").value.trim() || "00:00", end: document.getElementById("tf-end").value.trim() || "23:59" }),
+});
+for (const id of ["tf-begin", "tf-end"]) document.getElementById(id).addEventListener("input", () => tfSched.render());
 
 function openTaskForm(task, presetDataset) {
   tfEditing = task ? task.id : 0;
@@ -4453,15 +5011,13 @@ function openTaskForm(task, presetDataset) {
   document.getElementById("tf-freeze").checked = task ? task.runner === "pademelon" : zvols.includes(presetDataset);
   document.getElementById("tf-enabled").checked = task ? task.enabled : true;
   document.getElementById("tf-recursive").checked = task ? task.recursive : false;
-  const preset = presetOf(sc);
-  document.getElementById("tf-preset").value = preset;
-  document.getElementById("tf-minute").value = /^\d+$/.test(sc.minute) ? Number(sc.minute) : 0;
-  document.getElementById("tf-time").value = /^\d+$/.test(sc.hour) && /^\d+$/.test(sc.minute) ? pad2(sc.hour) + ":" + pad2(sc.minute) : "03:00";
-  document.getElementById("tf-dow").value = /^[1-7]$/.test(sc.dow) ? sc.dow : "1";
-  document.getElementById("tf-dom").value = /^\d+$/.test(sc.dom) ? Number(sc.dom) : 1;
-  for (const f of ["minute", "hour", "dom", "month", "dow"]) document.getElementById("tf-c-" + f).value = sc[f] || "*";
   document.getElementById("tf-begin").value = sc.begin || "00:00";
   document.getElementById("tf-end").value = sc.end || "23:59";
+  // A freeze task runs on the clock of the container; TrueNAS runs the
+  // other tasks on the clock of the NAS.
+  const freezeTask = task ? task.runner === "pademelon" : zvols.includes(presetDataset);
+  tfSched.setZone(freezeTask ? (tasksData && tasksData.containerTimezone) : (tasksData && tasksData.timezone));
+  tfSched.set(sc);
   document.getElementById("tf-keep").value = task ? task.lifetimeValue : 2;
   document.getElementById("tf-unit").value = task ? task.lifetimeUnit : "WEEK";
   // The default schema follows the freeze switch, so show only a custom one.
@@ -4474,16 +5030,7 @@ function openTaskForm(task, presetDataset) {
 
 function readTaskForm() {
   const v = (id) => document.getElementById(id).value.trim();
-  const preset = v("tf-preset");
-  const [hh, mm] = (v("tf-time").match(/^(\d{1,2}):(\d{2})$/) || [null, "3", "0"]).slice(1);
-  let sc;
-  if (preset === "hourly") sc = { minute: String(Number(v("tf-minute")) || 0), hour: "*", dom: "*", month: "*", dow: "*" };
-  else if (preset === "daily") sc = { minute: String(Number(mm)), hour: String(Number(hh)), dom: "*", month: "*", dow: "*" };
-  else if (preset === "weekly") sc = { minute: String(Number(mm)), hour: String(Number(hh)), dom: "*", month: "*", dow: v("tf-dow") };
-  else if (preset === "monthly") sc = { minute: String(Number(mm)), hour: String(Number(hh)), dom: String(Number(v("tf-dom")) || 1), month: "*", dow: "*" };
-  else sc = { minute: v("tf-c-minute"), hour: v("tf-c-hour"), dom: v("tf-c-dom"), month: v("tf-c-month"), dow: v("tf-c-dow") };
-  sc.begin = v("tf-begin") || "00:00";
-  sc.end = v("tf-end") || "23:59";
+  const sc = tfSched.get();
   const freeze = document.getElementById("tf-freeze").checked;
   return {
     dataset: v("tf-dataset"),
@@ -4523,10 +5070,56 @@ async function taskSubmit(path, body, what, msgEl) {
   return false;
 }
 
+document.getElementById("tf-freeze").addEventListener("change", (e) => {
+  tfSched.setZone(e.target.checked ? (tasksData && tasksData.containerTimezone) : (tasksData && tasksData.timezone));
+});
 document.getElementById("tf-cancel").addEventListener("click", () => taskForm.close());
+
+// --- the trim form ---
+
+const trimForm = document.getElementById("trim-form-dialog");
+const trfMsg = document.getElementById("trf-msg");
+const trfOn = document.getElementById("trf-on");
+const trfSched = makeSchedEditor(document.getElementById("trf-sched"), document.getElementById("trf-preview"), { minuteOnce: true });
+
+function openTrimForm() {
+  trfMsg.textContent = "";
+  const tr = trimData || {};
+  trfOn.checked = tr.source === "none" ? true : !!tr.on;
+  const sc = tr.source === "none" || !tr.schedule || !tr.schedule.minute
+    ? { minute: "0", hour: "3", dom: "*", month: "*", dow: "sun" } : tr.schedule;
+  trfSched.setZone(tr.timezone);
+  trfSched.set(sc);
+  document.getElementById("trf-source").textContent = tr.source === "env"
+    ? "Now from PADAMELON_TRIM_SCHEDULE. A save stores the schedule in TrueNAS, and the TrueNAS schedule then wins over the variable."
+    : "TrueNAS keeps the schedule as a disabled cron job, so the job never runs in TrueNAS. Pademelon runs the trims on the clock of the container.";
+  document.getElementById("trf-save").disabled = false;
+  trimForm.showModal();
+}
+
+document.getElementById("trf-cancel").addEventListener("click", () => trimForm.close());
+document.getElementById("trf-save").addEventListener("click", async () => {
+  const schedErr = trfSched.error();
+  if (schedErr) { trfMsg.textContent = "fix the schedule: " + schedErr; return; }
+  const save = document.getElementById("trf-save");
+  save.disabled = true;
+  trfMsg.textContent = "";
+  try {
+    trimData = await apiSubmit("/api/trim-schedule", { body: JSON.stringify({ on: trfOn.checked, schedule: trfSched.get() }) });
+    capsTrimSchedule = trimData.on ? trimData.text : "";
+    paintTasksDialog();
+    trimForm.close();
+    toast(trimData.on ? "trim schedule saved: " + trimData.text : "trim schedule saved: off");
+  } catch (err) {
+    trfMsg.textContent = err.message;
+  }
+  save.disabled = false;
+});
 document.getElementById("tf-save").addEventListener("click", async () => {
   const body = readTaskForm();
   if (!body.dataset) { tfMsg.textContent = "pick a dataset."; return; }
+  const schedErr = tfSched.error();
+  if (schedErr) { tfMsg.textContent = "fix the schedule: " + schedErr; return; }
   const save = document.getElementById("tf-save");
   save.disabled = true;
   const path = tfEditing ? `/api/tasks/${tfEditing}/update` : "/api/tasks";
@@ -4543,6 +5136,7 @@ const toastSink = { style: {}, set textContent(v) { if (v) toast(v); } };
 // same rows.
 async function onTaskClick(e) {
   const msgEl = tasksDialog.open ? tasksMsg : toastSink;
+  if (e.target.closest("[data-trim-edit]")) { openTrimForm(); return; }
   const add = e.target.closest("[data-task-add]");
   if (add) {
     const vm = latestVMs.find(v => v.domain === add.dataset.taskAdd);
@@ -4753,6 +5347,7 @@ const STEP_LABELS = {
   display: "attach console",
   autostart: "autostart",
   clone: "clone",
+  "disk names": "disk names",
   update: "save settings",
   "device-update": "update device",
   "device-add": "add device",

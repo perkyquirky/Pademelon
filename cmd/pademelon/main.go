@@ -148,7 +148,7 @@ func main() {
 		os.Exit(2)
 	}
 
-	trimLine, trimPlan, trimMatcher, err := resolveTrimSchedule(*trimSched)
+	trimLine, trimEnv, err := resolveTrimSchedule(*trimSched)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "pademelon: %v\n", err)
 		os.Exit(2)
@@ -376,19 +376,28 @@ func main() {
 	}
 
 	// The trim loop trims the running VMs on the global schedule. It
-	// needs the action store, so it runs only with actions on.
-	if trimMatcher != nil && sweepStore != nil {
-		loop := trimloop.New(trimloop.Config{
-			Schedule: trimMatcher,
-			Jobs:     sweepStore,
-			VMs:      func() []model.VM { return cache.Get().VMs },
-			Log:      log,
+	// needs the action store, so it runs only with actions on. It runs
+	// also with no schedule, because a user can set one in the page.
+	// TrueNAS keeps that schedule; it wins over PADAMELON_TRIM_SCHEDULE.
+	var trimLoop *trimloop.Loop
+	if sweepStore != nil {
+		var store trimloop.Store
+		if truenasClient != nil {
+			store = truenasClient
+		}
+		trimLoop = trimloop.New(trimloop.Config{
+			Env:   trimEnv,
+			Store: store,
+			Jobs:  sweepStore,
+			VMs:   func() []model.VM { return cache.Get().VMs },
+			Log:   log,
 		})
-		go loop.Run(ctx)
-		log.Info("trim schedule on", "cron", trimLine, "schedule", trimPlan)
-	} else if trimMatcher != nil {
+		go trimLoop.Run(ctx)
+		if trimEnv != nil {
+			log.Info("trim schedule from PADAMELON_TRIM_SCHEDULE", "cron", trimLine, "schedule", schedule.Describe(*trimEnv))
+		}
+	} else if trimEnv != nil {
 		log.Warn("trim schedule ignored: it needs actions on (-allow-actions)")
-		trimPlan = ""
 	}
 
 	go pollLoop(ctx, src, cache, *interval, nudge, log)
@@ -451,7 +460,7 @@ func main() {
 			Images:              imageFetcher,
 			VMs:                 vmSubmitter,
 			Guest:               guestJobs,
-			TrimSchedule:        trimPlan,
+			Trim:                trimControl(trimLoop),
 			Tasks:               tasksSource,
 			TaskJobs:            taskJobs,
 			TaskRuns:            taskRuns,
@@ -737,25 +746,32 @@ func newLogger(level, format string) (*slog.Logger, error) {
 	}
 }
 
-// resolveTrimSchedule reads the global trim schedule: the flag, then
-// $PADAMELON_TRIM_SCHEDULE. Empty means off. A bad cron line is an
-// error, not a silent off. It returns the line, its plain-text
-// description and its matcher.
-func resolveTrimSchedule(flagValue string) (string, string, *schedule.Matcher, error) {
+// resolveTrimSchedule reads the trim schedule of the configuration:
+// the flag, then $PADAMELON_TRIM_SCHEDULE. Empty means none. A bad cron
+// line is an error at startup.
+func resolveTrimSchedule(flagValue string) (string, *schedule.Schedule, error) {
 	line := strings.TrimSpace(flagValue)
 	if line == "" {
 		line = strings.TrimSpace(os.Getenv("PADAMELON_TRIM_SCHEDULE"))
 	}
 	if line == "" {
-		return "", "", nil, nil
+		return "", nil, nil
 	}
 	sched, err := schedule.ParseCron(line)
 	if err != nil {
-		return "", "", nil, fmt.Errorf("trim schedule %q: %w", line, err)
+		return "", nil, fmt.Errorf("trim schedule %q: %w", line, err)
 	}
-	m, err := schedule.Parse(sched)
-	if err != nil {
-		return "", "", nil, fmt.Errorf("trim schedule %q: %w", line, err)
+	if err := trimloop.Check(sched); err != nil {
+		return "", nil, fmt.Errorf("trim schedule %q: %w", line, err)
 	}
-	return line, schedule.Describe(sched), m, nil
+	return line, &sched, nil
+}
+
+// trimControl gives the web layer the trim loop, or nil without one. A
+// nil *trimloop.Loop in the interface would not compare equal to nil.
+func trimControl(l *trimloop.Loop) web.TrimControl {
+	if l == nil {
+		return nil
+	}
+	return l
 }

@@ -19,7 +19,12 @@ func connectFake(t *testing.T, f *fakeMiddleware) (*Client, context.CancelFunc) 
 func TestVMsQuery(t *testing.T) {
 	f := newFake(t, false)
 	f.vmRows = []map[string]any{
-		{"id": 7, "name": "alpine_test", "status": "RUNNING"},
+		{"id": 7, "name": "alpine_test", "status": "RUNNING", "devices": []any{
+			map[string]any{"id": 2, "order": 1002, "attributes": map[string]any{"dtype": "DISK", "path": "/dev/zvol/tank/vms/alpine-data"}},
+			map[string]any{"id": 1, "order": 1001, "attributes": map[string]any{"dtype": "DISK", "path": "/dev/zvol/tank/vms/alpine-boot"}},
+			map[string]any{"id": 3, "order": 1003, "attributes": map[string]any{"dtype": "CDROM", "path": "/mnt/tank/isos/a.iso"}},
+			map[string]any{"id": 4, "order": 1004, "attributes": map[string]any{"dtype": "DISK", "path": "/mnt/tank/raw/disk.img"}},
+		}},
 		{"id": 12, "name": "win_test", "status": "STOPPED"},
 	}
 	c, cancel := connectFake(t, f)
@@ -31,6 +36,12 @@ func TestVMsQuery(t *testing.T) {
 	}
 	if len(rows) != 2 || rows[0].ID != 7 || rows[0].Name != "alpine_test" || rows[0].Status != "RUNNING" {
 		t.Errorf("rows = %+v, want the two canned rows decoded", rows)
+	}
+	if got := rows[0].Disks; len(got) != 2 || got[0] != "tank/vms/alpine-boot" || got[1] != "tank/vms/alpine-data" {
+		t.Errorf("disks = %v, want the two zvols in device order", got)
+	}
+	if rows[1].Disks == nil || len(rows[1].Disks) != 0 {
+		t.Errorf("a VM with no devices has disks %v, want an empty list", rows[1].Disks)
 	}
 }
 
@@ -75,8 +86,13 @@ func TestVMCloneAndDelete(t *testing.T) {
 	c, cancel := connectFake(t, f)
 	defer cancel()
 
-	if err := c.VMClone(context.Background(), 7, "copy_of_7"); err != nil {
+	f.vmRows = []map[string]any{{"id": 44, "name": "copy_of_7", "status": "STOPPED"}}
+	id, err := c.VMClone(context.Background(), 7, "copy_of_7")
+	if err != nil {
 		t.Fatalf("VMClone: %v", err)
+	}
+	if id != 44 {
+		t.Errorf("clone id = %d, want 44 from vm.query", id)
 	}
 	if len(f.cloneNames) != 2 || f.cloneNames[0] != "7" || f.cloneNames[1] != "copy_of_7" {
 		t.Errorf("clone args = %v, want [7 copy_of_7]", f.cloneNames)

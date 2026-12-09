@@ -53,13 +53,13 @@ func (f *fakeProvisioner) VMCreate(ctx context.Context, p truenas.VMCreateParams
 	return 42, nil
 }
 
-func (f *fakeProvisioner) VMClone(ctx context.Context, id int, name string) error {
+func (f *fakeProvisioner) VMClone(ctx context.Context, id int, name string) (int, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.cloneIDs = append(f.cloneIDs, id)
 	f.cloneNames = append(f.cloneNames, name)
 	f.calls = append(f.calls, "clone")
-	return nil
+	return 43, nil
 }
 
 func (f *fakeProvisioner) VMDelete(ctx context.Context, id int, zvols bool) error {
@@ -268,7 +268,7 @@ func TestSubmitCreateAndCloneRefusedWithoutProvisioner(t *testing.T) {
 	if _, err := s.SubmitCreateVM(fullCreateOpts()); !errors.Is(err, ErrMiddlewareOff) {
 		t.Errorf("create without a provisioner = %v, want ErrMiddlewareOff", err)
 	}
-	if _, err := s.SubmitCloneVM(7, "copy"); !errors.Is(err, ErrMiddlewareOff) {
+	if _, err := s.SubmitCloneVM(7, "copy", nil); !errors.Is(err, ErrMiddlewareOff) {
 		t.Errorf("clone without a provisioner = %v, want ErrMiddlewareOff", err)
 	}
 }
@@ -277,7 +277,7 @@ func TestCloneVM(t *testing.T) {
 	fp := &fakeProvisioner{}
 	s := newProvisionStore(fp)
 
-	job, err := s.SubmitCloneVM(7, "copy_of_7")
+	job, err := s.SubmitCloneVM(7, "copy_of_7", nil)
 	if err != nil {
 		t.Fatalf("SubmitCloneVM: %v", err)
 	}
@@ -560,5 +560,101 @@ func TestSubmitDeviceAddRefuses(t *testing.T) {
 		if _, err := s.SubmitDeviceAdd(context.Background(), tc.opts); !errors.Is(err, tc.want) {
 			t.Errorf("%s: err = %v, want %v", tc.name, err, tc.want)
 		}
+	}
+}
+
+// newCloneStore is a store with a provisioner and a zvol mover, for the
+// clone disk names.
+func newCloneStore(p VMProvisioner, m ZvolMover) *Store {
+	s := newProvisionStore(p)
+	s.cfg.Mover = m
+	return s
+}
+
+// cloneDevices is the device list of clone 43: the two zvols get the
+// default names of the middleware.
+func cloneDevices() map[int][]truenas.VMDevice {
+	disk := func(id int, path string) truenas.VMDevice {
+		return truenas.VMDevice{ID: id, Dtype: "DISK", Attributes: map[string]any{"dtype": "DISK", "path": path}}
+	}
+	return map[int][]truenas.VMDevice{43: {
+		disk(101, "/dev/zvol/tank/vms/alpine-boot_copy"),
+		disk(102, "/dev/zvol/tank/vms/alpine-data_copy"),
+		{ID: 103, Dtype: "CDROM", Attributes: map[string]any{"dtype": "CDROM", "path": "/mnt/tank/isos/a.iso"}},
+	}}
+}
+
+func TestCloneRenamesDisks(t *testing.T) {
+	fp := &fakeProvisioner{devicesByID: cloneDevices()}
+	fm := &fakeMover{datasets: map[string]truenas.DatasetInfo{
+		"tank/vms/alpine-boot_copy": {Type: "VOLUME"},
+		"tank/vms/alpine-data_copy": {Type: "VOLUME"},
+	}}
+	s := newCloneStore(fp, fm)
+
+	// The boot disk gets a new name. The data disk keeps the default
+	// name, so it needs no rename.
+	job, err := s.SubmitCloneVM(7, "copy", map[string]string{
+		"tank/vms/alpine-boot": "copy-boot",
+		"tank/vms/alpine-data": "alpine-data_copy",
+	})
+	if err != nil {
+		t.Fatalf("SubmitCloneVM: %v", err)
+	}
+	done := waitForJob(t, s, job.ID, StateOK)
+	if len(fm.calls) != 1 || fm.calls[0] != "rename tank/vms/alpine-boot_copy tank/vms/copy-boot" {
+		t.Errorf("mover calls = %v, want one rename of the boot disk", fm.calls)
+	}
+	if len(fp.devUpdates) != 1 {
+		t.Fatalf("device updates = %v, want one", fp.devUpdates)
+	}
+	attrs := fp.devUpdates[0][101]["attributes"].(map[string]any)
+	if attrs["path"] != "/dev/zvol/tank/vms/copy-boot" {
+		t.Errorf("device 101 path = %v, want the new name", attrs["path"])
+	}
+	if !strings.Contains(done.Detail, "copy-boot") {
+		t.Errorf("detail %q should name the renamed disk", done.Detail)
+	}
+}
+
+func TestCloneRefusesTakenDiskName(t *testing.T) {
+	fp := &fakeProvisioner{devicesByID: cloneDevices()}
+	fm := &fakeMover{datasets: map[string]truenas.DatasetInfo{"tank/vms/taken": {Type: "VOLUME"}}}
+	s := newCloneStore(fp, fm)
+	job, err := s.SubmitCloneVM(7, "copy", map[string]string{"tank/vms/alpine-boot": "taken"})
+	if err != nil {
+		t.Fatalf("SubmitCloneVM: %v", err)
+	}
+	done := waitForState(t, s, job.ID, StateFailed)
+	if len(fp.cloneIDs) != 0 {
+		t.Error("the job cloned the VM although the disk name is taken")
+	}
+	if !strings.Contains(done.Detail, "tank/vms/taken exists already") {
+		t.Errorf("detail %q should name the taken zvol", done.Detail)
+	}
+}
+
+func TestCloneDiskNameChecks(t *testing.T) {
+	s := newCloneStore(&fakeProvisioner{}, &fakeMover{datasets: map[string]truenas.DatasetInfo{}})
+	for _, disks := range []map[string]string{
+		{"tank/vms/a": "bad/name"},
+		{"tank/vms/a": ".hidden"},
+		{"tank/vms/a": ""},
+		{"tank/vms/a": "has space"},
+		{"tank/vms/a": "a"},
+		{"tank/vms/a": "same", "tank/vms/b": "same"},
+		{"notapath": "x"},
+	} {
+		if _, err := s.SubmitCloneVM(7, "copy", disks); !errors.Is(err, ErrBadCreate) {
+			t.Errorf("disks %v = %v, want ErrBadCreate", disks, err)
+		}
+	}
+	noMover := newProvisionStore(&fakeProvisioner{})
+	if _, err := noMover.SubmitCloneVM(7, "copy", map[string]string{"tank/vms/a": "b"}); !errors.Is(err, ErrMiddlewareOff) {
+		t.Errorf("disk names without a mover = %v, want ErrMiddlewareOff", err)
+	}
+	// Only default names: no mover needed, no rename step.
+	if _, err := noMover.SubmitCloneVM(7, "copy2", map[string]string{"tank/vms/a": "a_copy2"}); err != nil {
+		t.Errorf("default names without a mover = %v, want nil", err)
 	}
 }

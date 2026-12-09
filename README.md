@@ -33,7 +33,8 @@ Windows and Linux (tested Windows Server 2022 & Ubuntu Server 24.04.4 LTS)
 - Agent version & clock drift per VM, with a button that sets the guest clock (the clock is also set after a resume)
 - Logged-in guest users, with a warning in the shutdown, reboot, force off and restore dialogs
 - A "disk full" note when a guest filesystem is 90% full or more
-- Disk trim through the guest agent (`guest-fstrim`), from a button or on a schedule (`PADAMELON_TRIM_SCHEDULE`)
+- Disk trim through the guest agent (`guest-fstrim`), from a button or on a schedule: set it in the tasks dialog (TrueNAS keeps it), or with `PADAMELON_TRIM_SCHEDULE`
+- Tasks dialog: the automatic trim and the snapshot tasks that cover VM disks, with a schedule editor that shows a calendar and the next runs
 - "Restart guest OS": an in-place restart through the guest agent, with an ACPI fallback
 - Guest password reset and SSH key add through the guest agent (tier 3)
 - VM raw XML viewer
@@ -42,7 +43,7 @@ Windows and Linux (tested Windows Server 2022 & Ubuntu Server 24.04.4 LTS)
 - Snapshotting improvements over standard Truenas where QEMU is utilised to freeze the filesystem, perform the snapshot and then unfreeze the filesystem
 - Automatted rolling back of VM's to previous snapshot - Stop VM, revert to snapshot, start VM
 - VM power actions - status, start, shutdown, reboot, force off, pause, resume, and a bulk "shut down all"
-- VM create, clone and delete (delete asks you to type the VM name, and can also destroy the disks)
+- VM create, clone and delete (a clone lets you name each new disk; delete asks you to type the VM name, and can also destroy the disks)
 - VM edit - settings, and add, change or remove devices (CD-ROM, new zvol disk, NIC, VNC or SPICE console)
 - Scheduled snapshot tasks - see, make and change TrueNAS periodic snapshot tasks, and run them with a guest freeze ([details](documentation/SNAPSHOT-TASKS.md))
 - Zvol moves - move a VM disk to another dataset or pool, with its snapshots and tasks

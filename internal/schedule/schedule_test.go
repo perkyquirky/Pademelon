@@ -144,13 +144,16 @@ func TestParseNamingRefuses(t *testing.T) {
 
 func TestDescribe(t *testing.T) {
 	cases := map[string]Schedule{
-		"every hour at :00":                {Minute: "00", Hour: "*", Dom: "*", Month: "*", Dow: "*", Begin: "00:00", End: "23:59"},
-		"every day at 03:30":               {Minute: "30", Hour: "3"},
-		"every Sunday at 00:00":            {Minute: "0", Hour: "0", Dow: "7"},
-		"every Monday at 02:00":            {Minute: "0", Hour: "2", Dow: "mon"},
-		"on day 1 of every month at 01:00": {Minute: "0", Hour: "1", Dom: "1"},
-		"every 15 minutes, 09:00 to 17:00": {Minute: "*/15", Begin: "09:00", End: "17:00"},
-		"0 2 * * 1-5":                      {Minute: "0", Hour: "2", Dow: "1-5"},
+		"every hour at :00":                             {Minute: "00", Hour: "*", Dom: "*", Month: "*", Dow: "*", Begin: "00:00", End: "23:59"},
+		"every day at 03:30":                            {Minute: "30", Hour: "3"},
+		"every Sunday at 00:00":                         {Minute: "0", Hour: "0", Dow: "7"},
+		"every Monday at 02:00":                         {Minute: "0", Hour: "2", Dow: "mon"},
+		"on day 1 of every month at 01:00":              {Minute: "0", Hour: "1", Dom: "1"},
+		"every 15 minutes, 09:00 to 17:00":              {Minute: "*/15", Begin: "09:00", End: "17:00"},
+		"every weekday at 02:00":                        {Minute: "0", Hour: "2", Dow: "1-5"},
+		"every Monday and Friday at 02:00":              {Minute: "0", Hour: "2", Dow: "mon,fri"},
+		"every Sunday, Wednesday and Saturday at 04:15": {Minute: "15", Hour: "4", Dow: "7,3,sat"},
+		"0 2 * * x": {Minute: "0", Hour: "2", Dow: "x"},
 	}
 	for want, s := range cases {
 		if got := Describe(s); got != want {

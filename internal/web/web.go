@@ -67,7 +67,7 @@ type Server struct {
 	vms      VMSubmitter
 	guest    GuestSubmitter
 	images   ImageFetcher
-	trimPlan string
+	trim     TrimControl
 	vmcfg    VMConfigSource
 	isos     ISOUploader
 	tasks    TasksSource
@@ -130,7 +130,7 @@ type WizardInventory interface {
 // keeps the create route unregistered.
 type VMSubmitter interface {
 	SubmitCreateVM(opts actions.CreateVMOpts) (*actions.Job, error)
-	SubmitCloneVM(sourceID int, name string) (*actions.Job, error)
+	SubmitCloneVM(sourceID int, name string, disks map[string]string) (*actions.Job, error)
 	SubmitVMUpdate(opts actions.UpdateVMOpts) (*actions.Job, error)
 	SubmitDeviceUpdate(ctx context.Context, opts actions.DeviceUpdateOpts) (*actions.Job, error)
 	SubmitDeviceDelete(ctx context.Context, opts actions.DeviceDeleteOpts) (*actions.Job, error)
@@ -180,11 +180,11 @@ type Config struct {
 	// Guest is the job store for the guest password and SSH key jobs.
 	// Nil turns those routes off.
 	Guest GuestSubmitter
-	// TrimSchedule is the plain-text description of the global trim
-	// schedule, for example "every Sunday at 03:00". Empty means off.
-	TrimSchedule string
-	VMConfig     VMConfigSource
-	ISOs         ISOUploader
+	// Trim is the trim loop: its schedule, and the save of a new one.
+	// Nil means that actions are off, so no trim loop runs.
+	Trim     TrimControl
+	VMConfig VMConfigSource
+	ISOs     ISOUploader
 	// Images downloads images from a URL. Nil turns the download
 	// routes off.
 	Images   ImageFetcher
@@ -253,7 +253,7 @@ func New(cfg Config) *Server {
 		vms:      cfg.VMs,
 		guest:    cfg.Guest,
 		images:   cfg.Images,
-		trimPlan: cfg.TrimSchedule,
+		trim:     cfg.Trim,
 		vmcfg:    cfg.VMConfig,
 		isos:     cfg.ISOs,
 	}
@@ -314,6 +314,7 @@ func (s *Server) Handler() http.Handler {
 	}
 	s.registerGuestRoutes(mux)
 	s.registerImageRoutes(mux)
+	s.registerTrimRoutes(mux)
 	if s.taskJobs != nil {
 		mux.Handle("POST /api/tasks", s.requireToken(csrfGuard(s.fullAdmin(http.HandlerFunc(s.handleTaskCreate)))))
 		mux.Handle("POST /api/tasks/{id}/update", s.requireToken(csrfGuard(s.fullAdmin(http.HandlerFunc(s.handleTaskUpdate)))))

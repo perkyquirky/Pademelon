@@ -106,12 +106,15 @@ services:
 # With actions on, Pademelon can also trim the guest disks on a
 # schedule. Give a 5-field cron line (minute hour day month weekday).
 # The example trims every running VM with the agent at 03:00 on Sunday,
-# one VM at a time. Leave it out to trim only from the button:
+# one VM at a time. The minute must be one number: a trim runs at most
+# one time each hour. Leave it out to trim only from the button:
 #
 #    - PADAMELON_TRIM_SCHEDULE=0 3 * * 0
 #
-# The schedule uses the time zone of the container. Set TZ to the zone
-# of the NAS.
+# At tier 3 you can also set the schedule in the tasks dialog. TrueNAS
+# then keeps it as a disabled cron job, and that schedule wins over this
+# variable. The schedule uses the time zone of the container. Set TZ to
+# the zone of the NAS.
 # ---------------------------------------------------------------
 
 # ---------------------------------------------------------------

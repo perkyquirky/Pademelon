@@ -2,6 +2,7 @@ package trimloop
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"testing"
@@ -9,6 +10,8 @@ import (
 
 	"pademelon/internal/actions"
 	"pademelon/internal/model"
+	"pademelon/internal/schedule"
+	"pademelon/internal/truenas"
 )
 
 // fakeJobs records the trims and ends each job at once. busy makes the
@@ -73,5 +76,92 @@ func TestTrimAllRunsEachVMOnce(t *testing.T) {
 	}
 	if len(jobs.submitted) != 2 || jobs.submitted[0] != "1_a" || jobs.submitted[1] != "3_c" {
 		t.Errorf("submitted = %v, want [1_a 3_c]", jobs.submitted)
+	}
+}
+
+// fakeStore is the TrueNAS cron job store.
+type fakeStore struct {
+	set   truenas.TrimSetting
+	err   error
+	saved int
+}
+
+func (f *fakeStore) TrimSchedule(context.Context) (truenas.TrimSetting, error) { return f.set, f.err }
+func (f *fakeStore) SaveTrimSchedule(_ context.Context, on bool, s schedule.Schedule) error {
+	if f.err != nil {
+		return f.err
+	}
+	f.saved++
+	f.set = truenas.TrimSetting{Found: true, On: on, Schedule: s}
+	return nil
+}
+
+func quietLog() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil)) }
+
+func TestScheduleSources(t *testing.T) {
+	env := schedule.Schedule{Minute: "0", Hour: "3", Dom: "*", Month: "*", Dow: "0"}
+	sunday3 := time.Date(2026, 12, 13, 3, 0, 0, 0, time.UTC)
+
+	// Only the environment.
+	l := New(Config{Env: &env, Log: quietLog()})
+	if st := l.Current(); st.Source != SourceEnv || !st.On || !l.due(sunday3) || l.CanSave() {
+		t.Errorf("env only = %+v, canSave %v", st, l.CanSave())
+	}
+
+	// TrueNAS has the job: it wins over the environment.
+	store := &fakeStore{set: truenas.TrimSetting{Found: true, On: true,
+		Schedule: schedule.Schedule{Minute: "30", Hour: "1", Dom: "*", Month: "*", Dow: "*"}}}
+	l = New(Config{Env: &env, Store: store, Log: quietLog()})
+	l.refresh(context.Background(), true)
+	if st := l.Current(); st.Source != SourceTrueNAS || l.due(sunday3) || !l.due(time.Date(2026, 12, 13, 1, 30, 0, 0, time.UTC)) {
+		t.Errorf("truenas on = %+v", st)
+	}
+
+	// The job says off: no trim, also with an environment schedule.
+	store.set.On = false
+	l.refresh(context.Background(), true)
+	if st := l.Current(); st.On || st.Text != "" || l.due(time.Date(2026, 12, 13, 1, 30, 0, 0, time.UTC)) {
+		t.Errorf("truenas off = %+v", st)
+	}
+
+	// A read error keeps the schedule that applies.
+	store.err = errors.New("offline")
+	l.refresh(context.Background(), true)
+	if st := l.Current(); st.Source != SourceTrueNAS || st.On {
+		t.Errorf("after a read error = %+v", st)
+	}
+}
+
+func TestSaveChecksAndApplies(t *testing.T) {
+	store := &fakeStore{}
+	l := New(Config{Store: store, Log: quietLog()})
+	if st := l.Current(); st.Source != SourceNone || st.On {
+		t.Errorf("new loop = %+v", st)
+	}
+	for _, bad := range []schedule.Schedule{
+		{Minute: "*", Hour: "3"},
+		{Minute: "*/15", Hour: "*"},
+		{Minute: "0", Hour: "25"},
+		{Minute: "0", Hour: "3", Begin: "01:00", End: "02:00"},
+	} {
+		if _, err := l.Save(context.Background(), true, bad); !errors.Is(err, ErrBadSchedule) {
+			t.Errorf("Save(%+v) = %v, want ErrBadSchedule", bad, err)
+		}
+	}
+	if store.saved != 0 {
+		t.Fatal("a bad schedule went to TrueNAS")
+	}
+	good := schedule.Schedule{Minute: "15", Hour: "2", Dom: "*", Month: "*", Dow: "6"}
+	st, err := l.Save(context.Background(), true, good)
+	if err != nil || store.saved != 1 || st.Source != SourceTrueNAS || !st.On || st.Text == "" {
+		t.Fatalf("Save = %+v, %v", st, err)
+	}
+	if !l.due(time.Date(2026, 12, 12, 2, 15, 0, 0, time.UTC)) {
+		t.Error("the saved schedule does not apply at once")
+	}
+
+	noStore := New(Config{Log: quietLog()})
+	if _, err := noStore.Save(context.Background(), true, good); !errors.Is(err, ErrBadSchedule) {
+		t.Errorf("save without TrueNAS = %v", err)
 	}
 }

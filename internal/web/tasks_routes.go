@@ -152,9 +152,19 @@ func (s *Server) handleTasks(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 
+	// TrueNAS runs its snapshot tasks in the time zone of the NAS, and
+	// the schedule preview shows the runs in that zone. Pademelon runs
+	// the freeze tasks on the clock of the container.
+	zone := ""
+	if tz, ok := s.tasks.(interface {
+		SystemTimezone(ctx context.Context) (string, error)
+	}); ok {
+		zone, _ = tz.SystemTimezone(r.Context())
+	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
-	s.writeJSON(w, map[string]any{"tasks": taskRows, "replications": repRows})
+	s.writeJSON(w, map[string]any{"tasks": taskRows, "replications": repRows,
+		"timezone": zone, "containerTimezone": containerZone()})
 }
 
 // taskID reads the {id} path segment.

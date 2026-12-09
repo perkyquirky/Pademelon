@@ -25,6 +25,8 @@ func Describe(s Schedule) string {
 		text = fmt.Sprintf("every day at %02d:%02d", h, m)
 	case dom == "*" && month == "*" && mOK && hOK && dayName(dow) != "":
 		text = fmt.Sprintf("every %s at %02d:%02d", dayName(dow), h, m)
+	case dom == "*" && month == "*" && mOK && hOK && dayList(dow) != "":
+		text = fmt.Sprintf("every %s at %02d:%02d", dayList(dow), h, m)
 	case month == "*" && dow == "*" && mOK && hOK && isNumber(dom):
 		text = fmt.Sprintf("on day %s of every month at %02d:%02d", dom, h, m)
 	case dom == "*" && month == "*" && dow == "*" && hour == "*" && strings.HasPrefix(minute, "*/"):
@@ -73,6 +75,34 @@ func single(s string, hi int) (int, bool) {
 func isNumber(s string) bool {
 	_, err := strconv.Atoi(s)
 	return err == nil
+}
+
+// dayList gives a day-of-week field with more than one day in words:
+// "weekday" for Monday to Friday, else "Monday and Friday". It gives ""
+// for a field that it cannot read, or for one day or all days.
+func dayList(dow string) string {
+	f, err := parseField(dow, 0, 7, dayNames)
+	if err != nil {
+		return ""
+	}
+	if f[7] {
+		f[0] = true
+	}
+	var days []string
+	for d := 0; d <= 6; d++ {
+		if f[d] {
+			days = append(days, dayWords[d])
+		}
+	}
+	switch {
+	case len(days) < 2 || len(days) == 7:
+		return ""
+	case len(days) == 5 && !f[0] && !f[6]:
+		return "weekday"
+	case len(days) == 2:
+		return days[0] + " and " + days[1]
+	}
+	return strings.Join(days[:len(days)-1], ", ") + " and " + days[len(days)-1]
 }
 
 func dayName(dow string) string {

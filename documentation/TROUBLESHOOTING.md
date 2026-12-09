@@ -150,6 +150,30 @@ TrueNAS sets `discard='unmap'` on zvol disks. If the line does not have
 it, the trim job says so in its result. ZFS frees the blocks in the
 background, so the `used` value of the zvol can take a minute to fall.
 
+#### The trim schedule
+
+The **tasks** dialog shows the automatic trim. At tier 3, **edit** opens
+the schedule editor. TrueNAS keeps the schedule as a cron job with the
+description `Pademelon VM trim schedule (on)` or `(off)`. The job stays
+disabled, and its command does nothing, so TrueNAS never runs it.
+Pademelon reads the job at startup and every 5 minutes, and runs the
+trims on the clock of the container.
+
+CAUTION: Do not enable the cron job in TrueNAS. Pademelon runs the trims.
+Change the schedule in the tasks dialog.
+
+The job in TrueNAS wins over `PADAMELON_TRIM_SCHEDULE`. To go back to
+the variable, delete the job in **System > Advanced > Cron Jobs**. The
+minute must be one number, so a trim runs at most one time each hour.
+
+Pademelon uses the calls `cronjob.query`, `cronjob.create` and
+`cronjob.update`, and `system.general.config` for the time zone of the
+NAS. To see their arguments on your release, run this command on the NAS:
+
+```shell
+midclt call core.get_methods | jq '{create: ."cronjob.create".accepts, update: ."cronjob.update".accepts}'
+```
+
 ## Host side (no agent needed)
 
 ```shell
@@ -333,3 +357,10 @@ If a download fails with "the address is not allowed", the message names the add
 The image trusts the public certificate authorities of the Alpine `ca-certificates` package of its build. If a download fails with `x509: certificate signed by unknown authority`, the server uses a private CA, or the image is older than the CA bundle. Use a current image.
 
 The **SHA-256** field applies to both sources. It is optional. Pademelon computes the hash while the bytes stream to TrueNAS, and compares it at the end. The browser does not compute the hash, because a browser can hash only a file that is fully in memory. If the hash does not match, the upload or the download fails. TrueNAS can keep the file that it received. A canceled transfer can also leave a part of the file. Delete such a file in the TrueNAS UI or shell. The job message names the file.
+
+### Clone disk names
+
+TrueNAS names each disk of a clone `<source zvol>_<clone name>`. The clone dialog shows one box for each disk of the source VM, with that name in it. The name follows the clone name until you edit the box. The new disk stays in the dataset of the source disk. To put it in another dataset, use **move** after the clone.
+
+If you change a name, the clone job first makes sure that no dataset has that name. Then it clones the VM, renames the new zvol, and points the disk of the new VM at it. If the clone works but a rename fails, the job fails with a message that names the zvol. The new VM then keeps the name that TrueNAS gave. A ZFS clone depends on a snapshot of the source zvol. The rename does not change that.
+

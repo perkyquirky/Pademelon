@@ -46,6 +46,10 @@ type VMRow struct {
 	ID     int     `json:"id"`
 	Name   string  `json:"name"`
 	Status VMState `json:"status"`
+	// Disks are the zvols of the DISK devices, without the /dev/zvol/
+	// prefix, in device order. The clone dialog names the new disks
+	// from them.
+	Disks []string `json:"disks"`
 }
 
 // VMCreateParams is what the wizard sends to vm.create. A zero value
@@ -129,16 +133,24 @@ func (c *Client) VMs(ctx context.Context) ([]VMRow, error) {
 		return nil, err
 	}
 	var items []struct {
-		ID     int     `json:"id"`
-		Name   string  `json:"name"`
-		Status VMState `json:"status"`
+		ID      int        `json:"id"`
+		Name    string     `json:"name"`
+		Status  VMState    `json:"status"`
+		Devices []VMDevice `json:"devices"`
 	}
 	if err := json.Unmarshal(res, &items); err != nil {
 		return nil, fmt.Errorf("decode vm query: %w", err)
 	}
 	out := make([]VMRow, 0, len(items))
 	for _, it := range items {
-		out = append(out, VMRow{ID: it.ID, Name: it.Name, Status: it.Status})
+		row := VMRow{ID: it.ID, Name: it.Name, Status: it.Status, Disks: []string{}}
+		sort.SliceStable(it.Devices, func(a, b int) bool { return it.Devices[a].Order < it.Devices[b].Order })
+		for _, d := range it.Devices {
+			if path, _ := d.Attributes["path"].(string); d.Dtype == "DISK" && strings.HasPrefix(path, "/dev/zvol/") {
+				row.Disks = append(row.Disks, strings.TrimPrefix(path, "/dev/zvol/"))
+			}
+		}
+		out = append(out, row)
 	}
 	return out, nil
 }
@@ -382,17 +394,29 @@ func (c *Client) VMCreate(ctx context.Context, p VMCreateParams) (int, error) {
 
 // VMClone copies VM id under a new name: the configuration, the devices
 // and the zvol contents. It uses the middleware's own clone verb, which
-// the clone button of the TrueNAS UI also uses.
-func (c *Client) VMClone(ctx context.Context, id int, name string) error {
+// the clone button of the TrueNAS UI also uses. The middleware names
+// each new zvol <source zvol>_<name>. vm.clone does not give the id of
+// the new VM, so VMClone finds it by name and returns it.
+func (c *Client) VMClone(ctx context.Context, id int, name string) (int, error) {
 	res, err := c.Call(ctx, "vm.clone", id, name)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	var ok bool
 	if err := json.Unmarshal(res, &ok); err != nil || !ok {
-		return fmt.Errorf("vm.clone for %q did not confirm success (%.120s)", name, res)
+		return 0, fmt.Errorf("vm.clone for %q did not confirm success (%.120s)", name, res)
 	}
-	return nil
+	res, err = c.Call(ctx, "vm.query", [][]any{{"name", "=", name}})
+	if err != nil {
+		return 0, fmt.Errorf("cloned %q, but cannot find it: %w", name, err)
+	}
+	var rows []struct {
+		ID int `json:"id"`
+	}
+	if err := json.Unmarshal(res, &rows); err != nil || len(rows) != 1 {
+		return 0, fmt.Errorf("cloned %q, but vm.query did not give one VM with that name (%.120s)", name, res)
+	}
+	return rows[0].ID, nil
 }
 
 // VMDelete removes the VM row. The caller sets zvols. True also

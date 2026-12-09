@@ -194,7 +194,7 @@ func (s *Server) handleCreateVM(w http.ResponseWriter, r *http.Request) {
 	var job *actions.Job
 	var err error
 	if opts.CloneOf > 0 {
-		job, err = s.vms.SubmitCloneVM(opts.CloneOf, opts.Name)
+		job, err = s.vms.SubmitCloneVM(opts.CloneOf, opts.Name, opts.CloneDisks)
 	} else {
 		job, err = s.vms.SubmitCreateVM(opts)
 	}
