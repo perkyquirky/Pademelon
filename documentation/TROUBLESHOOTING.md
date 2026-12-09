@@ -330,4 +330,6 @@ CAUTION: `PADAMELON_IMAGE_URL_ALLOW_LAN=true` lets each user with the token make
 
 If a download fails with "the address is not allowed", the message names the address and the reason. If it fails to connect at all, make sure that the container can reach the internet.
 
+The image trusts the public certificate authorities of the Alpine `ca-certificates` package of its build. If a download fails with `x509: certificate signed by unknown authority`, the server uses a private CA, or the image is older than the CA bundle. Use a current image.
+
 With a SHA-256, Pademelon compares the hash at the end of the download. If the hash does not match, the job fails. TrueNAS can keep the file that it received. A canceled transfer can also leave a part of the file. Delete such a file in the TrueNAS UI or shell. The job message names the file.

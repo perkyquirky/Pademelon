@@ -1,4 +1,7 @@
 FROM --platform=$BUILDPLATFORM golang:1.26-alpine AS build
+# The image download from a URL verifies the certificate of the server.
+# The scratch image has no CA bundle, so the build stage supplies one.
+RUN apk add --no-cache ca-certificates
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
@@ -12,6 +15,8 @@ RUN CGO_ENABLED=0 GOOS=linux GOARCH=${TARGETARCH:-amd64} \
 FROM scratch
 
 COPY --from=build /out/pademelon /pademelon
+# Go reads this path for the trusted CAs on Linux.
+COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 
 EXPOSE 8088
 
