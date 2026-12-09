@@ -899,7 +899,16 @@ dialog {
   width: calc(100vw - 48px);
 }
 dialog::backdrop { background: rgba(0, 0, 0, 0.5); }
-dialog#create-dialog { max-width: 560px; max-height: calc(100vh - 60px); overflow-y: auto; }
+/* The create dialog keeps one height, 4/5 of the window, so it does not
+   change size when a section opens or closes. The title and the name
+   stay at the top, the buttons stay at the bottom, and the sections
+   scroll between them. */
+dialog#create-dialog { max-width: 560px; height: 80vh; max-height: 80vh; overflow: hidden; }
+dialog#create-dialog[open] { display: flex; flex-direction: column; }
+dialog#create-dialog > * { flex: none; }
+dialog#create-dialog > #create-fresh-fields { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; margin-top: 8px; padding-right: 6px; }
+/* The name row lines up with the fields under it, left of the scroll bar. */
+dialog#create-dialog > label.ctl { margin-right: 22px; }
 /* The edit dialog is 50% wider than the default 380px dialog. */
 dialog#edit-dialog { max-width: 570px; max-height: calc(100vh - 60px); overflow-y: auto; }
 /* One device: the summary on the left, the buttons on the right. */
