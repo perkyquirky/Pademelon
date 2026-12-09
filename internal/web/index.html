@@ -833,7 +833,28 @@ p.users-warn { margin: 0 0 10px; color: var(--warn-tx); font-weight: 650; font-s
 button.linkish { padding: 0 6px; font-size: 11px; line-height: 1.5; }
 .keylist { margin: 0 0 12px; font-size: 12px; max-height: 140px; overflow: auto; }
 .keylist div { overflow-wrap: anywhere; }
-#sk-new { width: 100%; min-height: 80px; font: 12px var(--mono, monospace); box-sizing: border-box; }
+/* The SSH key dialog. The key list has a fixed height, so the dialog
+   keeps its size when the keys load. The native file input is hidden,
+   because its button and its text differ in each browser. */
+#sshkeys-dialog input[type="text"], #sk-new {
+  font: inherit; color: var(--text); background: var(--card2);
+  border: 1px solid var(--border); border-radius: 0; padding: 5px 8px;
+}
+#sk-new { display: block; width: 100%; box-sizing: border-box; font: 12px var(--mono, monospace); resize: vertical; }
+#sk-new.bad { border-color: var(--bad-tx); }
+.sk-head { display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  margin: 12px 0 6px; font-size: 12px; color: var(--muted); font-weight: 650; }
+.sk-head b { color: var(--text); }
+.sk-keys { height: 110px; overflow-y: auto; background: var(--card2); border: 1px solid var(--border); font-size: 12px; }
+.sk-keys .sk-key { display: flex; gap: 10px; padding: 5px 8px; font-family: var(--mono, monospace); }
+.sk-keys .sk-key:nth-child(even) { background: color-mix(in srgb, var(--card) 55%, transparent); }
+.sk-keys .sk-type { color: var(--muted); flex: none; }
+.sk-keys .sk-comment { overflow-wrap: anywhere; min-width: 0; }
+.sk-keys .note { padding: 8px; }
+.sk-tools { display: flex; align-items: center; gap: 10px; margin-top: 8px; font-size: 12px; }
+.sk-tools > button { flex: none; white-space: nowrap; }
+.sk-status { color: var(--muted); height: 2.8em; line-height: 1.4; display: flex; align-items: center; }
+.sk-status.bad { color: var(--bad-tx); font-weight: 650; }
 .form-row { display: flex; align-items: center; gap: 10px; margin: 10px 0; font-size: 12px; }
 .form-row > span:first-child { flex: 0 0 200px; color: var(--muted); font-weight: 650; }
 .form-row select, .form-row input[type="text"], .form-row input[type="password"] { flex: 1; min-width: 0; }
@@ -1501,7 +1522,7 @@ dialog#images-dialog { max-width: 570px; }
   <h2 class="card-title">set a guest password — <span id="pw-vm"></span></h2>
   <p class="auth-hint">the guest agent sets the password of a user in the guest. The user must exist. Pademelon does not keep or log the password.</p>
   <label class="form-row"><span>user</span>
-    <input type="text" id="pw-user" spellcheck="false" autocomplete="off">
+    <input type="text" id="pw-user" spellcheck="false" autocomplete="off" placeholder="the account in the guest">
   </label>
   <label class="form-row"><span>new password</span>
     <input type="password" id="pw-pass" autocomplete="new-password">
@@ -1520,17 +1541,20 @@ dialog#images-dialog { max-width: 570px; }
   <h2 class="card-title">SSH keys — <span id="sk-vm"></span></h2>
   <p class="auth-hint">the guest agent adds public keys to the authorized_keys file of a user. The keys that the user has stay.</p>
   <label class="form-row"><span>user</span>
-    <input type="text" id="sk-user" spellcheck="false" autocomplete="off">
+    <input type="text" id="sk-user" spellcheck="false" autocomplete="off" placeholder="the account in the guest">
   </label>
-  <div class="auth-row" style="justify-content:flex-start">
-    <button type="button" id="sk-load">show the current keys</button>
+  <div class="sk-head">
+    <span>current keys of <b id="sk-for"></b></span>
+    <button type="button" class="snap-btn" id="sk-load" title="read the authorized_keys file of the user again">refresh</button>
   </div>
-  <div class="keylist" id="sk-list"></div>
-  <label class="form-row" style="display:block"><span>public keys to add, one for each line</span></label>
-  <textarea id="sk-new" spellcheck="false" placeholder="ssh-ed25519 AAAA user@host"></textarea>
-  <label class="form-row" title="the browser reads the file; only the key text goes to Pademelon"><span>or read a .pub file</span>
-    <input type="file" id="sk-file" accept=".pub,text/plain">
-  </label>
+  <div class="sk-keys" id="sk-list" aria-live="polite"></div>
+  <div class="sk-head"><span>public keys to add, one for each line</span></div>
+  <textarea id="sk-new" spellcheck="false" rows="4" placeholder="ssh-ed25519 AAAA user@host"></textarea>
+  <div class="sk-tools">
+    <button type="button" id="sk-browse" title="the browser reads the file; only the key text goes to Pademelon">add from a .pub file</button>
+    <input type="file" id="sk-file" accept=".pub,text/plain" hidden>
+    <span class="sk-status" id="sk-status" aria-live="polite"></span>
+  </div>
   <div class="auth-row">
     <span class="auth-msg" id="sk-msg" role="alert"></span>
     <button type="button" id="sk-cancel">close</button>
@@ -2011,12 +2035,24 @@ function osHtml(vm) {
 
 // --- panel pieces -----------------------------------------------------------
 
+// fmtDuration writes a time in seconds with its two largest units, for
+// example "45 s", "12 min 5 s", "5 h 24 min", "12 d 18 h" or "1 y 32 d".
+// A unit with the value 0 in the second place is left out. A year is
+// 365 days. Below 10 seconds, the time keeps one decimal.
+const DURATION_UNITS = [["y", 365 * 86400], ["d", 86400], ["h", 3600], ["min", 60], ["s", 1]];
 function fmtDuration(s) {
-  if (s < 90) return s.toFixed(1) + "s";
-  const m = Math.floor(s / 60);
-  if (m < 90) return m + "m" + Math.round(s % 60) + "s";
-  const h = Math.floor(m / 60);
-  return h + "h" + (m % 60) + "m";
+  if (s < 10) return s.toFixed(1) + " s";
+  const total = Math.round(s);
+  const i = DURATION_UNITS.findIndex(([, size]) => total >= size);
+  const [big, bigSize] = DURATION_UNITS[i];
+  const n = Math.floor(total / bigSize);
+  let text = n + " " + big;
+  if (i + 1 < DURATION_UNITS.length) {
+    const [small, smallSize] = DURATION_UNITS[i + 1];
+    const m = Math.floor((total - n * bigSize) / smallSize);
+    if (m > 0) text += " " + m + " " + small;
+  }
+  return text;
 }
 
 function guestInner(vm) {
@@ -4247,10 +4283,9 @@ const pwMsg = document.getElementById("pw-msg");
 const pwGo = document.getElementById("pw-go");
 let pwDomain = "";
 
-// defaultGuestUser gives the usual admin user for the OS of the guest.
-function defaultGuestUser(vm) {
-  return /windows/i.test((vm && vm.os) || "") ? "Administrator" : "root";
-}
+// The guest account dialogs start with an empty user. A default admin
+// account such as root would make a key or a password for root one
+// click away, so the user must type the account each time.
 
 // The set button unlocks when the two passwords are the same.
 function pwReady() {
@@ -4263,12 +4298,12 @@ function openPassword(domain) {
   const vm = latestVMs.find(v => v.domain === domain);
   pwDomain = domain;
   document.getElementById("pw-vm").textContent = vm ? (vm.hostname || vm.name) : domain;
-  pwUser.value = defaultGuestUser(vm);
+  pwUser.value = "";
   pwPass.value = pwPass2.value = "";
   pwMsg.textContent = "";
   pwReady();
   pwDialog.showModal();
-  pwPass.focus();
+  pwUser.focus();
 }
 
 // The dialog clears the password fields when it closes, so the
@@ -4299,54 +4334,123 @@ const skNew = document.getElementById("sk-new");
 const skMsg = document.getElementById("sk-msg");
 let skDomain = "";
 
+// SSH_KEY_PREFIXES, SSH_KEY_MAX and SSH_KEY_BYTES mirror FilterSSHKeys
+// in internal/actions/guest.go. The server checks the keys again.
+const SSH_KEY_PREFIXES = ["ssh-", "ecdsa-", "sk-"];
+const SSH_KEY_MAX = 16;
+const SSH_KEY_BYTES = 16384;
+const skFile = document.getElementById("sk-file");
+const skStatus = document.getElementById("sk-status");
+const skGo = document.getElementById("sk-go");
+let skCurrent = [];   // the key data (the second field) of the current keys
+let skLoadSeq = 0;    // the number of the last list read; an older reply is ignored
+
 function openSSHKeys(domain) {
   const vm = latestVMs.find(v => v.domain === domain);
   skDomain = domain;
   document.getElementById("sk-vm").textContent = vm ? (vm.hostname || vm.name) : domain;
-  skUser.value = defaultGuestUser(vm);
-  skList.innerHTML = "";
+  skUser.value = "";
   skNew.value = "";
   skMsg.textContent = "";
-  document.getElementById("sk-file").value = "";
+  skFile.value = "";
   skDialog.showModal();
+  skUser.focus();
+  loadSSHKeys();
 }
 
-// keyLabel shows the type and the comment of a key, not the key data.
-function keyLabel(line) {
+// keyParts splits a key line into its type, its data and its comment.
+function keyParts(line) {
   const f = line.trim().split(/\s+/);
-  return f[0] + (f.length > 2 ? " · " + f.slice(2).join(" ") : "");
+  return { type: f[0] || "", data: f[1] || "", comment: f.slice(2).join(" ") };
 }
 
-document.getElementById("sk-load").addEventListener("click", async () => {
+// loadSSHKeys reads the keys of the user. It shows the type and the
+// comment of each key, not the key data.
+async function loadSSHKeys() {
+  const user = skUser.value.trim();
+  document.getElementById("sk-for").textContent = user || "no user";
+  skCurrent = [];
+  if (!user) {
+    skList.innerHTML = `<div class="note">give a user name to see the keys</div>`;
+    checkNewKeys();
+    return;
+  }
+  const seq = ++skLoadSeq;
   skList.innerHTML = `<div class="note">loading</div>`;
   try {
-    const res = await fetch(`/api/vm/${encodeURIComponent(skDomain)}/ssh-keys?user=${encodeURIComponent(skUser.value.trim())}`,
+    const res = await fetch(`/api/vm/${encodeURIComponent(skDomain)}/ssh-keys?user=${encodeURIComponent(user)}`,
       { cache: "no-store", headers: { "X-Requested-With": "pademelon" } });
     const text = await res.text();
     let body = {};
     try { body = JSON.parse(text); } catch (e) { body = { error: text.trim() }; }
+    if (seq !== skLoadSeq) return;
     if (!res.ok) throw new Error(body.error || "HTTP " + res.status);
-    const keys = body.keys || [];
+    const keys = (body.keys || []).map(keyParts);
+    skCurrent = keys.map(k => k.data);
     skList.innerHTML = keys.length
-      ? keys.map(k => `<div class="mono">${esc(keyLabel(k))}</div>`).join("")
-      : `<div class="note">this user has no keys</div>`;
+      ? keys.map(k => `<div class="sk-key"><span class="sk-type">${esc(k.type)}</span><span class="sk-comment">${esc(k.comment || "(no comment)")}</span></div>`).join("")
+      : `<div class="note">${esc(user)} has no keys</div>`;
   } catch (err) {
+    if (seq !== skLoadSeq) return;
     skList.innerHTML = `<div class="note warn">${esc(err.message)}</div>`;
   }
+  checkNewKeys();
+}
+
+// checkNewKeys reads the text box with the rules of the server, and says
+// how many keys go to the guest. The add button stays off until the box
+// has at least one key and no bad line.
+function checkNewKeys() {
+  const lines = skNew.value.split("\n").map(l => l.trim()).filter(l => l && !l.startsWith("#"));
+  let problem = "";
+  let bytes = 0, dup = 0;
+  lines.forEach((line, i) => {
+    if (problem) return;
+    if (line.includes("PRIVATE KEY")) { problem = "this is a private key. Paste the public key (.pub) only."; return; }
+    const parts = keyParts(line);
+    if (!SSH_KEY_PREFIXES.some(p => line.startsWith(p)) || !parts.data) { problem = `line ${i + 1} is not a public key`; return; }
+    bytes += line.length;
+    if (skCurrent.includes(parts.data)) dup++;
+  });
+  if (!problem && lines.length > SSH_KEY_MAX) problem = `at most ${SSH_KEY_MAX} keys at a time`;
+  if (!problem && bytes > SSH_KEY_BYTES) problem = `at most ${SSH_KEY_BYTES >> 10} KiB of keys at a time`;
+  skNew.classList.toggle("bad", !!problem);
+  skStatus.classList.toggle("bad", !!problem);
+  if (problem) skStatus.textContent = problem;
+  else if (!lines.length) skStatus.textContent = "no keys to add";
+  else {
+    skStatus.textContent = (lines.length === 1 ? "1 key" : lines.length + " keys") + " to add" +
+      (dup ? `; ${dup} ${dup === 1 ? "is" : "are"} already there` : "");
+  }
+  skGo.disabled = !!problem || !lines.length || !skUser.value.trim();
+}
+
+document.getElementById("sk-load").addEventListener("click", loadSSHKeys);
+// A new user name reads that user's keys when the typing stops.
+let skUserTimer = 0;
+skUser.addEventListener("input", () => {
+  clearTimeout(skUserTimer);
+  skUserTimer = setTimeout(loadSSHKeys, 500);
+  checkNewKeys();
 });
+skNew.addEventListener("input", checkNewKeys);
+document.getElementById("sk-browse").addEventListener("click", () => skFile.click());
 
 // The browser reads the .pub file. Only its text goes to the server.
-document.getElementById("sk-file").addEventListener("change", async (e) => {
-  const file = e.target.files && e.target.files[0];
+skFile.addEventListener("change", async () => {
+  const file = skFile.files && skFile.files[0];
   if (!file) return;
-  if (file.size > 16384) { skMsg.textContent = "the file is too large for a public key"; return; }
+  skFile.value = "";
+  if (file.size > SSH_KEY_BYTES) { skMsg.textContent = file.name + " is too large for a public key."; return; }
   const text = (await file.text()).trim();
   skNew.value = (skNew.value.trim() ? skNew.value.trim() + "\n" : "") + text;
+  skMsg.textContent = "";
+  checkNewKeys();
 });
 
 document.getElementById("sk-cancel").addEventListener("click", () => skDialog.close());
-document.getElementById("sk-go").addEventListener("click", async () => {
-  const keys = skNew.value.split("\n").map(l => l.trim()).filter(Boolean);
+skGo.addEventListener("click", async () => {
+  const keys = skNew.value.split("\n").map(l => l.trim()).filter(l => l && !l.startsWith("#"));
   if (!keys.length) { skMsg.textContent = "paste a public key first"; return; }
   try {
     const job = await apiSubmit(`/api/vm/${encodeURIComponent(skDomain)}/ssh-keys`,
