@@ -64,6 +64,9 @@ func (s *Server) handleSubmitAction(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, actions.ErrInvalidState):
 		s.actionJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
 		return
+	case errors.Is(err, actions.ErrAgentUnsupported):
+		s.actionJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
+		return
 	case errors.Is(err, actions.ErrInFlight):
 		// 409 with the job that runs now. The caller can watch it,
 		// and does not start a second one.

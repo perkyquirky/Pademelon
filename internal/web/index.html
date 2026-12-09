@@ -823,10 +823,20 @@ dialog#tasks-dialog { max-width: 720px; max-height: calc(100vh - 60px); overflow
 dialog#move-dialog { max-width: 570px; }
 /* The delete and clone dialogs: one row per field, the label on the
    left, the field fills the rest. */
-dialog#delete-dialog, dialog#clone-dialog { max-width: 540px; }
+dialog#delete-dialog, dialog#clone-dialog, dialog#password-dialog, dialog#sshkeys-dialog { max-width: 540px; }
+/* The warning that users are logged in. It comes before the
+   description of the action, as a warning comes before an instruction. */
+p.users-warn { margin: 0 0 10px; color: var(--warn-tx); font-weight: 650; font-size: 12px; }
+.vm-fullnote { color: var(--warn-tx); font-weight: 650; }
+/* A small button inside a line of text, for example "sync" after the
+   clock drift. */
+button.linkish { padding: 0 6px; font-size: 11px; line-height: 1.5; }
+.keylist { margin: 0 0 12px; font-size: 12px; max-height: 140px; overflow: auto; }
+.keylist div { overflow-wrap: anywhere; }
+#sk-new { width: 100%; min-height: 80px; font: 12px var(--mono, monospace); box-sizing: border-box; }
 .form-row { display: flex; align-items: center; gap: 10px; margin: 10px 0; font-size: 12px; }
 .form-row > span:first-child { flex: 0 0 200px; color: var(--muted); font-weight: 650; }
-.form-row select, .form-row input[type="text"] { flex: 1; min-width: 0; }
+.form-row select, .form-row input[type="text"], .form-row input[type="password"] { flex: 1; min-width: 0; }
 .form-check { display: flex; align-items: center; gap: 8px; margin: 10px 0; font-size: 12px; }
 p.auth-hint.form-note { margin: 0 0 0 210px; overflow-wrap: anywhere; }
 @media (max-width: 560px) {
@@ -1379,6 +1389,47 @@ dialog#edit-dialog > #edit-body { flex: 1 1 auto; min-height: 0; overflow-y: aut
   </div>
 </dialog>
 
+<dialog id="password-dialog">
+  <h2 class="card-title">set a guest password — <span id="pw-vm"></span></h2>
+  <p class="auth-hint">the guest agent sets the password of a user in the guest. The user must exist. Pademelon does not keep or log the password.</p>
+  <label class="form-row"><span>user</span>
+    <input type="text" id="pw-user" spellcheck="false" autocomplete="off">
+  </label>
+  <label class="form-row"><span>new password</span>
+    <input type="password" id="pw-pass" autocomplete="new-password">
+  </label>
+  <label class="form-row"><span>type it again</span>
+    <input type="password" id="pw-pass2" autocomplete="new-password">
+  </label>
+  <div class="auth-row">
+    <span class="auth-msg" id="pw-msg" role="alert"></span>
+    <button type="button" id="pw-cancel">cancel</button>
+    <button type="button" id="pw-go" disabled>set password</button>
+  </div>
+</dialog>
+
+<dialog id="sshkeys-dialog">
+  <h2 class="card-title">SSH keys — <span id="sk-vm"></span></h2>
+  <p class="auth-hint">the guest agent adds public keys to the authorized_keys file of a user. The keys that the user has stay.</p>
+  <label class="form-row"><span>user</span>
+    <input type="text" id="sk-user" spellcheck="false" autocomplete="off">
+  </label>
+  <div class="auth-row" style="justify-content:flex-start">
+    <button type="button" id="sk-load">show the current keys</button>
+  </div>
+  <div class="keylist" id="sk-list"></div>
+  <label class="form-row" style="display:block"><span>public keys to add, one for each line</span></label>
+  <textarea id="sk-new" spellcheck="false" placeholder="ssh-ed25519 AAAA user@host"></textarea>
+  <label class="form-row" title="the browser reads the file; only the key text goes to Pademelon"><span>or read a .pub file</span>
+    <input type="file" id="sk-file" accept=".pub,text/plain">
+  </label>
+  <div class="auth-row">
+    <span class="auth-msg" id="sk-msg" role="alert"></span>
+    <button type="button" id="sk-cancel">close</button>
+    <button type="button" id="sk-go">add keys</button>
+  </div>
+</dialog>
+
 <dialog id="clone-dialog">
   <h2 class="card-title">clone a virtual machine</h2>
   <p class="auth-hint">copies the source VM's config, devices and disks under a new name.</p>
@@ -1662,6 +1713,7 @@ dialog#edit-dialog > #edit-body { flex: 1 1 auto; min-height: 0; overflow-y: aut
 
 <dialog id="restore-dialog">
   <h2 class="card-title">restore — <span id="rs-name"></span></h2>
+  <p class="users-warn" id="rs-users" hidden></p>
   <p class="auth-hint" id="rs-summary"></p>
   <label class="ctl"><input type="radio" name="rs-mode" value="staged" checked>
     staged — stop the VM, roll back, optionally start again</label>
@@ -1678,6 +1730,7 @@ dialog#edit-dialog > #edit-body { flex: 1 1 auto; min-height: 0; overflow-y: aut
 
 <dialog id="confirm-dialog">
   <h2 class="card-title" id="cf-title"></h2>
+  <p class="users-warn" id="cf-warn" hidden></p>
   <p class="auth-hint" id="cf-desc"></p>
   <label id="cf-check-row" hidden><input type="checkbox" id="cf-check"> <span id="cf-check-text"></span></label>
   <div class="auth-row">
@@ -1776,6 +1829,41 @@ function stateBadge(vm) {
   return `<span class="badge ${cls}">${esc(vm.state)}</span>`;
 }
 
+// DISK_FULL_PERCENT is the fill level at which a guest filesystem counts
+// as full. The VM box then shows a note, and the storage meter is red.
+const DISK_FULL_PERCENT = 90;
+
+// fullFilesystems gives the guest filesystems at or above the level.
+function fullFilesystems(vm) {
+  return (vm.filesystems || []).filter(f => f.totalBytes && f.usedBytes / f.totalBytes * 100 >= DISK_FULL_PERCENT);
+}
+
+function diskFullNote(vm) {
+  const full = fullFilesystems(vm);
+  if (!full.length) return "";
+  const what = full.map(f => `${f.mountpoint} ${Math.round(f.usedBytes / f.totalBytes * 100)}%`).join(", ");
+  return `<div class="sub vm-fullnote" title="guest filesystems at ${DISK_FULL_PERCENT}% or more: ${esc(what)}">disk full: ${esc(what)}</div>`;
+}
+
+// supports tells if the agent of the VM lists the command.
+function supports(vm, command) {
+  return !!(vm && vm.agent === "ok" && (vm.agentCommands || []).includes(command));
+}
+
+// userNames gives the users logged in to the guest at the last poll.
+function userNames(vm) {
+  return ((vm && vm.users) || []).map(u => u.domain ? u.domain + "\\" + u.user : u.user);
+}
+
+// usersWarning gives the warning text for a dialog that stops or
+// changes the VM. It is empty when nobody is logged in.
+function usersWarning(domain) {
+  const names = userNames(latestVMs.find(v => v.domain === domain));
+  if (!names.length) return "";
+  const n = names.length;
+  return `WARNING: ${n} user${n === 1 ? " is" : "s are"} logged in to the guest (at the last check): ${names.join(", ")}.`;
+}
+
 function agentNote(vm) {
   if (vm.running && vm.agent === "disconnected")
     return `<div class="sub" title="Install the QEMU guest agent in this VM (qemu-guest-agent on Linux, virtio-win guest tools on Windows)">agent not installed</div>`;
@@ -1834,9 +1922,15 @@ function guestInner(vm) {
       bits.push("clock in sync");
     } else {
       const txt = "clock " + (d >= 0 ? "+" : "−") + fmtDuration(abs);
-      bits.push(abs >= 60 ? `<span class="warn">${txt}</span>` : txt);
+      // The sync button sets the guest clock from the host clock.
+      const sync = capsActions && supports(vm, "guest-set-time")
+        ? ` <button type="button" class="linkish" data-act="sync-clock" data-domain="${esc(vm.domain)}" title="set the guest clock from the host clock">sync</button>`
+        : "";
+      bits.push((abs >= 60 ? `<span class="warn">${txt}</span>` : txt) + sync);
     }
   }
+  const names = userNames(vm);
+  if (names.length) bits.push("logged in: " + names.map(esc).join(", "));
   return bits.join(" · ");
 }
 
@@ -1969,18 +2063,21 @@ let capsFull = false;
 let capsKeyAdmin = false; // the key's FULL_ADMIN as last seen; a change re-reads the capabilities
 let capsTierNote = "";    // why the tier is lower than the key allows
 let capsSnapAutoRefresh = 0; // open-panel snapshot timer, ms; 0 = off
+let capsGuest = false;       // the password and SSH key routes exist (tier 3 also needed)
+let capsTrimSchedule = "";   // the global trim schedule in words; empty = off
 let truenasStatus = null; // last /api/truenas reply; null until fetched
 
 function powerMenuHtml(vm) {
-  const item = (act, label, danger) =>
-    `<button class="menu-item ${danger ? "danger" : ""}" data-act="${act}" data-domain="${esc(vm.domain)}">${label}</button>`;
+  const item = (act, label, danger, title) =>
+    `<button class="menu-item ${danger ? "danger" : ""}" data-act="${act}" data-domain="${esc(vm.domain)}"${title ? ` title="${esc(title)}"` : ""}>${label}</button>`;
   return `<div class="menu-wrap">
     <button class="menu-btn" aria-haspopup="true" aria-expanded="false">power ▾</button>
     <div class="menu" hidden>
       ${item("start", "start")}
       ${item("pause", "pause")}
       ${item("resume", "resume")}
-      ${item("reboot", "restart")}
+      ${item("reboot", "reboot", false, "shut down, then start again through TrueNAS; device changes apply")}
+      ${item("restart-guest", "restart guest OS", false, "restart the OS in place; quicker, but device changes apply only after a reboot")}
       ${item("shutdown", "shut down")}
       ${item("force-off", "force off", true)}
     </div>
@@ -2029,6 +2126,7 @@ function boxHtml(vm) {
     </span>
     <span class="vm-sub">${vm.vcpus} vCPU · ${addr || `<span class="dash">no address yet</span>`}</span>
     ${agentNote(vm)}
+    ${diskFullNote(vm)}
   </button>`;
 }
 
@@ -2048,7 +2146,11 @@ function sig(vm) {
     // A new box at every poll would work against the meters.
     (vm.disks || []).map(d => d.dev),
     (vm.nics || []).map(n => n.device),
-    vm.agentVersion || ""
+    vm.agentVersion || "",
+    // The disk-full note is in the box, so a change makes the box again.
+    fullFilesystems(vm).map(f => f.mountpoint + Math.round(f.usedBytes / f.totalBytes * 100)),
+    // The agent buttons of the panel depend on the command list.
+    (vm.agentCommands || []).length
   ]);
 }
 
@@ -2124,6 +2226,22 @@ function panelHtml(vm) {
   const vncBtn = capsFull
     ? `<button data-vnc="${esc(vm.domain)}" title="console connection details">vnc</button>`
     : "";
+  // The agent buttons show only when the agent of the guest lists the
+  // command. The server checks the list again.
+  const trimTitle = "discard the unused blocks of the guest filesystems, so the zvol gets the space back" +
+    (capsTrimSchedule ? ". Schedule: " + capsTrimSchedule : "");
+  const trimBtn = capsActions && supports(vm, "guest-fstrim")
+    ? `<button data-act="trim" data-domain="${esc(vm.domain)}" title="${esc(trimTitle)}">trim</button>`
+    : "";
+  // The password and SSH key buttons need tier 3: they give root access
+  // to the guest.
+  const guestOK = capsActions && capsFull && capsGuest;
+  const pwBtn = guestOK && supports(vm, "guest-set-user-password")
+    ? `<button data-guestpw="${esc(vm.domain)}" title="set the password of a user in the guest">password</button>`
+    : "";
+  const sshBtn = guestOK && supports(vm, "guest-ssh-add-authorized-keys")
+    ? `<button data-sshkeys="${esc(vm.domain)}" title="add SSH public keys for a user in the guest">ssh keys</button>`
+    : "";
   return `<div class="detail-inner">
     <div class="panel-head">
       <div class="panel-title"><h2>${esc(vm.hostname || vm.name)}</h2>${stateBadge(vm)}</div>
@@ -2135,6 +2253,9 @@ function panelHtml(vm) {
       ${snapBtn}
       ${editBtn}
       ${vncBtn}
+      ${trimBtn}
+      ${pwBtn}
+      ${sshBtn}
       <button data-xml="${esc(vm.domain)}">raw xml</button>
     </div>
     <div class="jobstrip" hidden></div>
@@ -2447,6 +2568,8 @@ async function checkCapabilities() {
     // The open-panel snapshot timer, in ms. 0 means off: panels fetch on
     // open and on the refresh button only.
     capsSnapAutoRefresh = Math.max(0, Number(caps.snapshotAutoRefreshMs) || 0);
+    capsGuest = !!caps.guest;
+    capsTrimSchedule = caps.trimSchedule || "";
     if (capsActions) btnShutdownAll.hidden = false;
     // The wizard writes through the middleware, so it needs both
     // switches: actions for the route, truenas for the calls.
@@ -3624,6 +3747,134 @@ deleteSubmit.addEventListener("click", async () => {
 
 
 
+// --- guest password ---------------------------------------------------------
+
+const pwDialog = document.getElementById("password-dialog");
+const pwUser = document.getElementById("pw-user");
+const pwPass = document.getElementById("pw-pass");
+const pwPass2 = document.getElementById("pw-pass2");
+const pwMsg = document.getElementById("pw-msg");
+const pwGo = document.getElementById("pw-go");
+let pwDomain = "";
+
+// defaultGuestUser gives the usual admin user for the OS of the guest.
+function defaultGuestUser(vm) {
+  return /windows/i.test((vm && vm.os) || "") ? "Administrator" : "root";
+}
+
+// The set button unlocks when the two passwords are the same.
+function pwReady() {
+  const same = pwPass.value === pwPass2.value;
+  pwMsg.textContent = pwPass2.value && !same ? "the passwords are not the same" : "";
+  pwGo.disabled = !pwUser.value.trim() || !pwPass.value || !same;
+}
+
+function openPassword(domain) {
+  const vm = latestVMs.find(v => v.domain === domain);
+  pwDomain = domain;
+  document.getElementById("pw-vm").textContent = vm ? (vm.hostname || vm.name) : domain;
+  pwUser.value = defaultGuestUser(vm);
+  pwPass.value = pwPass2.value = "";
+  pwMsg.textContent = "";
+  pwReady();
+  pwDialog.showModal();
+  pwPass.focus();
+}
+
+// The dialog clears the password fields when it closes, so the
+// password does not stay in the page.
+pwDialog.addEventListener("close", () => { pwPass.value = pwPass2.value = ""; });
+[pwUser, pwPass, pwPass2].forEach(el => el.addEventListener("input", pwReady));
+document.getElementById("pw-cancel").addEventListener("click", () => pwDialog.close());
+pwGo.addEventListener("click", async () => {
+  if (pwGo.disabled) return;
+  pwGo.disabled = true;
+  try {
+    const job = await apiSubmit(`/api/vm/${encodeURIComponent(pwDomain)}/guest-password`,
+      { body: JSON.stringify({ username: pwUser.value.trim(), password: pwPass.value }) });
+    pwDialog.close();
+    openJobDialog(job);
+  } catch (err) {
+    pwMsg.textContent = err.message;
+    pwReady();
+  }
+});
+
+// --- guest SSH keys -----------------------------------------------------------
+
+const skDialog = document.getElementById("sshkeys-dialog");
+const skUser = document.getElementById("sk-user");
+const skList = document.getElementById("sk-list");
+const skNew = document.getElementById("sk-new");
+const skMsg = document.getElementById("sk-msg");
+let skDomain = "";
+
+function openSSHKeys(domain) {
+  const vm = latestVMs.find(v => v.domain === domain);
+  skDomain = domain;
+  document.getElementById("sk-vm").textContent = vm ? (vm.hostname || vm.name) : domain;
+  skUser.value = defaultGuestUser(vm);
+  skList.innerHTML = "";
+  skNew.value = "";
+  skMsg.textContent = "";
+  document.getElementById("sk-file").value = "";
+  skDialog.showModal();
+}
+
+// keyLabel shows the type and the comment of a key, not the key data.
+function keyLabel(line) {
+  const f = line.trim().split(/\s+/);
+  return f[0] + (f.length > 2 ? " · " + f.slice(2).join(" ") : "");
+}
+
+document.getElementById("sk-load").addEventListener("click", async () => {
+  skList.innerHTML = `<div class="note">loading</div>`;
+  try {
+    const res = await fetch(`/api/vm/${encodeURIComponent(skDomain)}/ssh-keys?user=${encodeURIComponent(skUser.value.trim())}`,
+      { cache: "no-store", headers: { "X-Requested-With": "pademelon" } });
+    const text = await res.text();
+    let body = {};
+    try { body = JSON.parse(text); } catch (e) { body = { error: text.trim() }; }
+    if (!res.ok) throw new Error(body.error || "HTTP " + res.status);
+    const keys = body.keys || [];
+    skList.innerHTML = keys.length
+      ? keys.map(k => `<div class="mono">${esc(keyLabel(k))}</div>`).join("")
+      : `<div class="note">this user has no keys</div>`;
+  } catch (err) {
+    skList.innerHTML = `<div class="note warn">${esc(err.message)}</div>`;
+  }
+});
+
+// The browser reads the .pub file. Only its text goes to the server.
+document.getElementById("sk-file").addEventListener("change", async (e) => {
+  const file = e.target.files && e.target.files[0];
+  if (!file) return;
+  if (file.size > 16384) { skMsg.textContent = "the file is too large for a public key"; return; }
+  const text = (await file.text()).trim();
+  skNew.value = (skNew.value.trim() ? skNew.value.trim() + "\n" : "") + text;
+});
+
+document.getElementById("sk-cancel").addEventListener("click", () => skDialog.close());
+document.getElementById("sk-go").addEventListener("click", async () => {
+  const keys = skNew.value.split("\n").map(l => l.trim()).filter(Boolean);
+  if (!keys.length) { skMsg.textContent = "paste a public key first"; return; }
+  try {
+    const job = await apiSubmit(`/api/vm/${encodeURIComponent(skDomain)}/ssh-keys`,
+      { body: JSON.stringify({ username: skUser.value.trim(), keys }) });
+    skDialog.close();
+    openJobDialog(job);
+  } catch (err) {
+    skMsg.textContent = err.message;
+  }
+});
+
+document.getElementById("detail").addEventListener("click", (e) => {
+  const pw = e.target.closest("[data-guestpw]");
+  if (pw) { openPassword(pw.dataset.guestpw); return; }
+  const sk = e.target.closest("[data-sshkeys]");
+  if (sk) openSSHKeys(sk.dataset.sshkeys);
+});
+
 // --- move a disk's zvol -----------------------------------------------------------
 
 const moveDialog = document.getElementById("move-dialog");
@@ -4099,6 +4350,9 @@ function openRestore(domain, snap) {
     warnBits.push("the VM is running — the staged path stops it first; a direct rollback under a running guest can corrupt the disk");
   }
   document.getElementById("rs-warn").textContent = warnBits.join(". ") + ".";
+  const usersEl = document.getElementById("rs-users");
+  usersEl.textContent = running ? usersWarning(domain) : "";
+  usersEl.hidden = !usersEl.textContent;
   document.getElementById("rs-start-label").style.display = "";
   restoreDialog.showModal();
 }
@@ -4185,6 +4439,11 @@ const STEP_LABELS = {
   "task-delete": "delete task",
   "task-run": "run task",
   "device-delete": "remove device",
+  "restart-guest": "restart guest OS",
+  trim: "trim",
+  "sync-clock": "sync clock",
+  "guest-password": "set password",
+  "ssh-keys": "add SSH keys",
   check: "check",
   copy: "copy",
   repoint: "point VM at it",
@@ -4363,7 +4622,9 @@ function toast(msg) {
 // the menu labels. A key that matches no data-act is a dialog that no
 // click can open.
 const CONFIRMS = {
-  reboot:   vm => ({ title: `restart "${vm}"?`, desc: "the VM will shut down cleanly, then start again. unsaved work may be lost.", label: "restart", danger: false }),
+  reboot:   vm => ({ title: `reboot "${vm}"?`, desc: "the VM will shut down cleanly, then start again through TrueNAS. Device changes apply. unsaved work may be lost.", label: "reboot", danger: false }),
+  "restart-guest": vm => ({ title: `restart the guest OS of "${vm}"?`, desc: "the guest OS restarts in place, and QEMU continues to run. Device changes apply only after a full reboot. unsaved work may be lost.", label: "restart guest OS", danger: false }),
+  trim: vm => ({ title: `trim the disks of "${vm}"?`, desc: "the guest discards the unused blocks of its filesystems, and the zvol gets the space back. The trim causes a burst of disk IO, and can take some minutes.", label: "trim", danger: false }),
   shutdown: vm => ({ title: `shut down "${vm}"?`, desc: "the VM gets a graceful shutdown request. unsaved work may be lost.", label: "shut down", danger: false }),
   "force-off": vm => ({ title: `force off "${vm}"?`, desc: "pulls the power cord. the VM gets no chance to save anything — only for a wedged VM.", label: "force off", danger: true }),
   snapshot: vm => ({ title: `snapshot "${vm}" now?`, desc: "the guest's filesystems are frozen (or the VM paused) for a moment while its disks get zvol snapshots, then thawed. the TrueNAS UI will show the same snapshots.", label: "take snapshot", danger: false }),
@@ -4375,8 +4636,13 @@ let cfOk = false;
 
 // check is optional: a label for one checkbox in the dialog. The caller
 // reads #cf-check after the promise resolves.
-function confirmBox(title, desc, label, danger, check) {
+// warn is optional: a warning line that the dialog shows before the
+// description.
+function confirmBox(title, desc, label, danger, check, warn) {
   document.getElementById("cf-title").textContent = title;
+  const warnEl = document.getElementById("cf-warn");
+  warnEl.textContent = warn || "";
+  warnEl.hidden = !warn;
   document.getElementById("cf-desc").textContent = desc;
   document.getElementById("cf-check-row").hidden = !check;
   document.getElementById("cf-check-text").textContent = check || "";
@@ -4441,6 +4707,12 @@ function submitAction(domain, act) {
         toast(`${act} requested — the tracker shows each step`);
         return;
       }
+      // A trim runs for minutes and reports the space for each
+      // filesystem. The job dialog shows the result.
+      if (act === "trim") {
+        openJobDialog(job);
+        return;
+      }
       toast(`${act} requested — poller will confirm`);
       // A job can still fail after its 202 (stale snapshot, dead agent).
       // Without this check, a failed action looks like "nothing happened",
@@ -4466,7 +4738,11 @@ function submitAction(domain, act) {
 // Immediate verbs run on the click, no dialog. Every other verb
 // must have a CONFIRMS entry; a verb in neither list is a silent no-op,
 // and TestPageActionVerbsHaveHandlerPaths fails the build on one.
-const IMMEDIATE = new Set(["start", "pause", "resume"]);
+const IMMEDIATE = new Set(["start", "pause", "resume", "sync-clock"]);
+
+// USER_WARN lists the verbs that stop or change a running guest. Their
+// dialogs warn first when users are logged in.
+const USER_WARN = new Set(["reboot", "restart-guest", "shutdown", "force-off"]);
 
 async function handleAction(domain, act) {
   closeMenus();
@@ -4474,7 +4750,8 @@ async function handleAction(domain, act) {
   const c = CONFIRMS[act];
   if (!c) return;
   const q = c(domain);
-  if (!(await confirmBox(q.title, q.desc, q.label, q.danger))) return;
+  const warn = USER_WARN.has(act) ? usersWarning(domain) : "";
+  if (!(await confirmBox(q.title, q.desc, q.label, q.danger, undefined, warn))) return;
   if (act === "force-off") {
     const again = await confirmBox(
       `really force off "${domain}"?`,
@@ -4546,10 +4823,13 @@ document.addEventListener("keydown", e => {
 const btnShutdownAll = document.getElementById("btn-shutdown-all");
 
 btnShutdownAll.addEventListener("click", async () => {
+  const busy = latestVMs.filter(v => v.running && userNames(v).length)
+    .map(v => `${v.name || v.domain} (${userNames(v).join(", ")})`);
+  const warn = busy.length ? "WARNING: users are logged in (at the last check): " + busy.join("; ") + "." : "";
   if (!(await confirmBox(
     "shut down all running VMs?",
     "every running VM with a connected agent gets a graceful shutdown request, staggered a second apart. agentless and paused VMs are left alone — you're the orchestrator.",
-    "shut down all", false))) return;
+    "shut down all", false, undefined, warn))) return;
   try {
     const plan = await apiSubmit("/api/actions/shutdown-all");
     const bits = [];

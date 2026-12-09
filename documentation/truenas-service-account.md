@@ -11,9 +11,9 @@ on TrueNAS. Pick the lowest tier that gives you the features you want.
 
 | Tier | TrueNAS API key | Features |
 |---|---|---|
-| 1 — view | none | VM list, guest-agent data (hostname, CPU, memory, IP addresses, disks, OS), power state, raw XML viewer, theming. With `-allow-actions`: power actions (start, shutdown, reboot, force off, pause, resume, shut down all). |
+| 1 — view | none | VM list, guest-agent data (hostname, CPU, memory, IP addresses, disks, OS), power state, raw XML viewer, theming. With `-allow-actions`: power actions (start, shutdown, reboot, restart guest OS, force off, pause, resume, shut down all), disk trim and clock sync. |
 | 2 — snapshots | a scoped service account with `SNAPSHOT_READ`, `SNAPSHOT_WRITE` and `SNAPSHOT_DELETE` | Everything in tier 1, plus the ZFS snapshot list per VM, manual snapshots with the guest freeze, rollback and delete. |
-| 3 — full | an API key of an account with `FULL_ADMIN`, and a Pademelon login token | Everything in tier 2, plus VM create, clone, edit and delete, device add, change and remove, the VNC dialog and browser console, ISO upload, the settings pickers, scheduled snapshot tasks, and zvol moves. |
+| 3 — full | an API key of an account with `FULL_ADMIN`, and a Pademelon login token | Everything in tier 2, plus VM create, clone, edit and delete, device add, change and remove, the VNC dialog and browser console, ISO upload, the settings pickers, scheduled snapshot tasks, zvol moves, and the guest password reset and SSH key add. |
 
 Tier 1 needs no key: leave `TRUENAS_HOST` empty. Tier 2 setup is in
 [truenas-scoped-account-setup.md](truenas-scoped-account-setup.md). The
@@ -27,6 +27,12 @@ list for each area is long and changes between TrueNAS releases.
 
 CAUTION: A tier 3 key can change everything on your NAS through the API.
 Keep it as secret as the TrueNAS admin password.
+
+CAUTION: At tier 3, the login token can set the password of any user in
+any guest that has the agent, and can add SSH keys. Thus the token gives
+root access to these guests. Keep it as secret as a root password.
+Pademelon sends the password over the same connection as the token. Use
+HTTPS (for example a reverse proxy) if you do not trust the network.
 
 Tier 3 needs a Pademelon login token (`PADAMELON_TOKEN`). Without one,
 Pademelon stays at tier 2 and the footer tells you why: every device on

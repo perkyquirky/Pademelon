@@ -202,6 +202,12 @@ func (s *Server) handleCapabilities(w http.ResponseWriter, r *http.Request) {
 		// 0 means the timer is off: panels fetch on open and on the
 		// refresh button only.
 		"snapshotAutoRefreshMs": s.snapRF.Milliseconds(),
+		// guest is true when the password and SSH key routes exist.
+		// They answer only at tier 3.
+		"guest": s.guest != nil && s.auth.token != "",
+		// trimSchedule describes the global trim schedule. Empty means
+		// that the schedule is off.
+		"trimSchedule": s.trimPlan,
 	})
 }
 

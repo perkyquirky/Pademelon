@@ -26,6 +26,14 @@ func call(c Caller, cmd string, out any) error {
 	if err != nil {
 		return err
 	}
+	return Decode(raw, out)
+}
+
+// Decode unwraps the {"return": value} envelope of one raw reply into out.
+// The actions package sends the write commands itself, because the CI
+// keeps every agent write in internal/actions. It uses Decode to read
+// the replies.
+func Decode(raw string, out any) error {
 	var env struct {
 		Return json.RawMessage `json:"return"`
 		Error  *struct {
@@ -308,4 +316,41 @@ func isDriveLetterPath(mount string) bool {
 	}
 	c := mount[0]
 	return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+}
+
+// Users returns the users logged in to the guest. The agent gives one
+// entry for each user, with the time of the first login.
+func Users(c Caller) ([]model.GuestUser, error) {
+	var r []struct {
+		User      string  `json:"user"`
+		Domain    string  `json:"domain"`
+		LoginTime float64 `json:"login-time"`
+	}
+	if err := call(c, `{"execute":"guest-get-users"}`, &r); err != nil {
+		return nil, err
+	}
+	out := make([]model.GuestUser, 0, len(r))
+	for _, u := range r {
+		out = append(out, model.GuestUser{User: u.User, Domain: u.Domain, LoginTime: u.LoginTime})
+	}
+	return out, nil
+}
+
+// TrimReply is the reply of guest-fstrim. Linux gives the trimmed bytes
+// for each mountpoint. Windows gives the paths with no amounts.
+type TrimReply struct {
+	Paths []TrimPath `json:"paths"`
+}
+
+// TrimPath is the result of the trim for one mountpoint. Trimmed is
+// nil when the guest does not report an amount.
+type TrimPath struct {
+	Path    string  `json:"path"`
+	Trimmed *uint64 `json:"trimmed"`
+	Error   string  `json:"error"`
+}
+
+// SSHKeys is the reply of guest-ssh-get-authorized-keys.
+type SSHKeys struct {
+	Keys []string `json:"keys"`
 }

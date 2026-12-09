@@ -164,3 +164,23 @@ func TestDescribe(t *testing.T) {
 		t.Errorf("DescribeLifetime = %q", got)
 	}
 }
+
+func TestParseCron(t *testing.T) {
+	s, err := ParseCron("0 3 * * 0")
+	if err != nil {
+		t.Fatalf("ParseCron: %v", err)
+	}
+	if got := Describe(s); got != "every Sunday at 03:00" {
+		t.Errorf("Describe = %q", got)
+	}
+	m, _ := Parse(s)
+	sunday := time.Date(2026, 12, 13, 3, 0, 0, 0, time.UTC)
+	if !m.Due(sunday) || m.Due(sunday.Add(24*time.Hour)) {
+		t.Error("the schedule must be due on Sunday at 03:00 only")
+	}
+	for _, bad := range []string{"", "0 3 * *", "61 3 * * 0", "0 3 * * 0 extra"} {
+		if _, err := ParseCron(bad); err == nil {
+			t.Errorf("ParseCron(%q) accepted a bad line", bad)
+		}
+	}
+}

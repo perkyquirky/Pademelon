@@ -45,6 +45,14 @@ const (
 	ActionResume   Action = "resume"
 	ActionSnapshot Action = "snapshot"
 
+	// The guest agent verbs. restart-guest restarts the guest OS in
+	// place, and QEMU continues to run. trim discards the unused blocks
+	// of the guest filesystems. sync-clock sets the guest clock from the
+	// host clock.
+	ActionRestartGuest Action = "restart-guest"
+	ActionTrim         Action = "trim"
+	ActionSyncClock    Action = "sync-clock"
+
 	// Restore and delete each work on one snapshot, so they never go
 	// through the per-VM verb route. They are not in allActions, and
 	// the generic route cannot reach them. Their own routes carry the
@@ -67,6 +75,11 @@ const (
 	ActionDeviceAdd    Action = "device-add"
 	// ActionVMDelete removes a whole VM, and its zvols if the user asks.
 	ActionVMDelete Action = "vm-delete"
+
+	// The guest account jobs. Each has its own route with a body, and
+	// needs tier 3.
+	ActionGuestPassword Action = "guest-password"
+	ActionSSHKeys       Action = "ssh-keys"
 )
 
 // The two restore paths (§8.6).
@@ -83,10 +96,13 @@ var allActions = []Action{
 	ActionStart,
 	ActionShutdown,
 	ActionReboot,
+	ActionRestartGuest,
 	ActionForceOff,
 	ActionPause,
 	ActionResume,
 	ActionSnapshot,
+	ActionTrim,
+	ActionSyncClock,
 }
 
 // Actions returns the full verb set. Treat the result as read-only.
@@ -198,6 +214,15 @@ var (
 	ErrInvalidState  = errors.New("invalid state for action")
 	ErrInFlight      = errors.New("action already in flight")
 	ErrUnknownAction = errors.New("unknown action")
+
+	// ErrAgentUnsupported marks a guest agent request for a VM whose
+	// agent is not connected, or does not list the command. The web
+	// layer maps it to 409.
+	ErrAgentUnsupported = errors.New("guest agent cannot do this")
+
+	// ErrBadGuestRequest marks a password or SSH key request whose
+	// fields fail their checks. The web layer maps it to 400.
+	ErrBadGuestRequest = errors.New("bad guest request")
 
 	// ErrGuestNotStopped marks a reboot whose guest did not power off
 	// within the bound. The job state is timeout, not failed, because
@@ -328,6 +353,9 @@ type Store struct {
 	// job, and when. The sweep force-thaws an entry that is older
 	// than FreezeHoldBound, so a stuck thaw cannot leave a hung guest.
 	frozen map[string]time.Time
+	// guest holds the fields of the queued password and SSH key jobs,
+	// by job id. See guestRequest.
+	guest map[string]guestRequest
 }
 
 // New returns a Store ready to take submissions.
@@ -395,7 +423,8 @@ func allowedStates(a Action) map[string]bool {
 		return map[string]bool{"running": true}
 	case ActionResume:
 		return map[string]bool{"paused": true}
-	case ActionShutdown, ActionReboot:
+	case ActionShutdown, ActionReboot, ActionRestartGuest, ActionTrim, ActionSyncClock,
+		ActionGuestPassword, ActionSSHKeys:
 		return map[string]bool{"running": true}
 	case ActionForceOff:
 		// Destroy also works on a paused guest. Sometimes that is the
@@ -468,6 +497,11 @@ func (s *Store) Submit(domain string, action Action) (*Job, error) {
 	if !allowedStates(action)[vm.State] {
 		return nil, fmt.Errorf("%w: %s is %s, %s needs %s", ErrInvalidState,
 			domain, vm.State, action, stateNames(allowedStates(action)))
+	}
+	if cmd := agentCommandFor(action); cmd != "" {
+		if err := agentCan(vm, cmd); err != nil {
+			return nil, err
+		}
 	}
 
 	return s.register(domain, action, func() *Job {
@@ -677,6 +711,9 @@ func (s *Store) ShutdownAll() (planned []string, skipped []string) {
 // and nudges the poller. Thus the UI shows the real state after one
 // nudge interval, not after a full poll interval.
 func (s *Store) run(job *Job) {
+	// A guest account job must not keep its password after the run,
+	// also when the connection fails before execute takes it.
+	defer s.takeGuest(job.ID)
 	s.mu.Lock()
 	job.State = StateRunning
 	s.mu.Unlock()
@@ -715,6 +752,9 @@ func (s *Store) run(job *Job) {
 		}
 	case ActionSnapshot:
 		bound = s.cfg.SnapshotTimeout
+	case ActionTrim:
+		// A trim of a large disk can take minutes.
+		bound = clocks.TrimTimeout + time.Minute
 	case ActionStart:
 		// A middleware start can take longer than a libvirt start.
 		if s.middlewareStart(job.Domain) != 0 {
@@ -852,9 +892,22 @@ func (s *Store) execute(doms libvirtsrc.Domains, job *Job) (string, error) {
 	case ActionPause:
 		return "", doms.DomainSuspend(dom)
 	case ActionResume:
-		return "", doms.DomainResume(dom)
+		if err := doms.DomainResume(dom); err != nil {
+			return "", err
+		}
+		return s.syncAfterResume(doms, dom, job.Domain), nil
 	case ActionReboot:
 		return "", s.reboot(doms, dom, job)
+	case ActionRestartGuest:
+		return s.restartGuest(doms, dom, job.Domain)
+	case ActionTrim:
+		return s.trim(doms, dom, job.Domain)
+	case ActionSyncClock:
+		return "", s.syncClock(doms, dom)
+	case ActionGuestPassword:
+		return s.setGuestPassword(doms, dom, job)
+	case ActionSSHKeys:
+		return s.addSSHKeys(doms, dom, job)
 	case ActionForceOff:
 		// Force off. The confirm dialog asked the user two times, so the
 		// job runs it with no more checks.
@@ -1487,6 +1540,8 @@ func (s *Store) detailFor(job *Job) string {
 		return string(job.Action) + " requested"
 	case ActionForceOff:
 		return "force off sent"
+	case ActionSyncClock:
+		return "guest clock set from the host clock"
 	default:
 		return ""
 	}

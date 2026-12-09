@@ -112,6 +112,44 @@ virsh -c 'qemu+unix:///system?socket=/run/truenas_libvirt/libvirt-sock' domifadd
 
 `domifaddr --source lease` reads DHCP leases from the libvirt network instead - useful when the agent is dead but the VM sits on the default NAT network.
 
+### Trim, clock, users, passwords and SSH keys
+
+Pademelon shows a button only when the agent lists its command. To see
+the list, run:
+
+```shell
+virsh -c 'qemu+unix:///system?socket=/run/truenas_libvirt/libvirt-sock' qemu-agent-command 13_wintest --timeout 5 '{"execute":"guest-info"}' | python3 -m json.tool
+```
+
+Look for these names in `supported_commands`:
+
+| Feature | Command | Note |
+|---|---|---|
+| trim | `guest-fstrim` | Windows does not report the trimmed amount. |
+| clock sync | `guest-set-time` | |
+| logged-in users | `guest-get-users` | QGA 2.10 or later. |
+| password reset | `guest-set-user-password` | The user must exist in the guest. |
+| SSH keys | `guest-ssh-get-authorized-keys`, `guest-ssh-add-authorized-keys` | Older agents do not have them. |
+
+If a command is in the list but `"enabled": false`, the agent
+configuration blocks it. On Linux, look at the `block-rpcs` or
+`allow-rpcs` line in `/etc/qemu/qemu-ga.conf`, or the `BLACKLIST_RPC` or
+`FILTER_RPC_ARGS` line in `/etc/sysconfig/qemu-ga`.
+
+#### The trim frees no space on the zvol
+
+The guest trim reaches the zvol only if the disk driver passes the
+discards through. The XML must show `discard='unmap'` on the disk
+`<driver>` line:
+
+```shell
+virsh -c 'qemu+unix:///system?socket=/run/truenas_libvirt/libvirt-sock' dumpxml 13_wintest | grep '<driver'
+```
+
+TrueNAS sets `discard='unmap'` on zvol disks. If the line does not have
+it, the trim job says so in its result. ZFS frees the blocks in the
+background, so the `used` value of the zvol can take a minute to fall.
+
 ## Host side (no agent needed)
 
 ```shell

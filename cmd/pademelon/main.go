@@ -27,8 +27,10 @@ import (
 	"pademelon/internal/clocks"
 	"pademelon/internal/libvirtsrc"
 	"pademelon/internal/model"
+	"pademelon/internal/schedule"
 	"pademelon/internal/scheduler"
 	"pademelon/internal/snapshots"
+	"pademelon/internal/trimloop"
 	"pademelon/internal/truenas"
 	"pademelon/internal/web"
 )
@@ -51,6 +53,7 @@ func main() {
 		truenasUser  = flag.String("truenas-user", "", "service account that owns the middleware API key (default: $TRUENAS_USER, else \"pademelon\")")
 		truenasKey   = flag.String("truenas-api-key", "", "middleware API key for the service account (default: $TRUENAS_API_KEY or $TRUENAS_API_KEY_FILE)")
 		truenasCA    = flag.String("truenas-ca-file", "", "CA bundle to verify the middleware certificate; empty skips verification (TrueNAS ships a self-signed cert)")
+		trimSched    = flag.String("trim-schedule", "", "cron line for the global guest trim, e.g. \"0 3 * * 0\"; empty disables (default: $PADAMELON_TRIM_SCHEDULE)")
 		snapAutoRF   = flag.Duration("snapshot-auto-refresh", 0, "how often an open VM panel refetches its snapshot list, e.g. 60s; 0s disables (default: $PADAMELON_SNAPSHOT_AUTO_REFRESH)")
 		logLevel     = flag.String("log-level", "info", "debug, info, warn or error")
 		logFormat    = flag.String("log-format", "text", "text or json")
@@ -134,6 +137,12 @@ func main() {
 	if snapshotRefresh < 0 || (snapshotRefresh > 0 && snapshotRefresh < clocks.SnapshotAutoRefreshFloor) {
 		fmt.Fprintf(os.Stderr, "pademelon: -snapshot-auto-refresh must be 0s (disabled) or at least %s, got %s\n",
 			clocks.SnapshotAutoRefreshFloor, snapshotRefresh)
+		os.Exit(2)
+	}
+
+	trimLine, trimPlan, trimMatcher, err := resolveTrimSchedule(*trimSched)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "pademelon: %v\n", err)
 		os.Exit(2)
 	}
 
@@ -254,10 +263,11 @@ func main() {
 	// "actions: true" while the startup log said disabled. The interface
 	// type keeps "off" a real nil.
 	var actionStore web.ActionSubmitter
-	var vmSubmitter web.VMSubmitter // the create/clone slice, registered with the store
-	var sweepStore *actions.Store   // the concrete store, for the fsfreeze sweeps
-	var taskJobs web.TaskSubmitter  // the snapshot-task jobs; nil without the middleware
-	var zvolJobs web.ZvolSubmitter  // the zvol move and destroy jobs; nil without the middleware
+	var vmSubmitter web.VMSubmitter  // the create/clone slice, registered with the store
+	var sweepStore *actions.Store    // the concrete store, for the fsfreeze sweeps
+	var guestJobs web.GuestSubmitter // the password and SSH key jobs
+	var taskJobs web.TaskSubmitter   // the snapshot-task jobs; nil without the middleware
+	var zvolJobs web.ZvolSubmitter   // the zvol move and destroy jobs; nil without the middleware
 	if actionsOn {
 		// The action store uses the middleware client for its writes.
 		// The freeze, snapshot and thaw sequence is in actions, and the
@@ -308,6 +318,7 @@ func main() {
 		actionStore = store
 		vmSubmitter = store
 		sweepStore = store
+		guestJobs = store
 		if truenasClient != nil {
 			taskJobs = store
 			zvolJobs = store
@@ -354,6 +365,22 @@ func main() {
 		})
 		go sched.Run(ctx)
 		taskRuns = sched
+	}
+
+	// The trim loop trims the running VMs on the global schedule. It
+	// needs the action store, so it runs only with actions on.
+	if trimMatcher != nil && sweepStore != nil {
+		loop := trimloop.New(trimloop.Config{
+			Schedule: trimMatcher,
+			Jobs:     sweepStore,
+			VMs:      func() []model.VM { return cache.Get().VMs },
+			Log:      log,
+		})
+		go loop.Run(ctx)
+		log.Info("trim schedule on", "cron", trimLine, "schedule", trimPlan)
+	} else if trimMatcher != nil {
+		log.Warn("trim schedule ignored: it needs actions on (-allow-actions)")
+		trimPlan = ""
 	}
 
 	go pollLoop(ctx, src, cache, *interval, nudge, log)
@@ -408,6 +435,8 @@ func main() {
 			VMConfig:            vmCfgProvider,
 			ISOs:                isoUploader,
 			VMs:                 vmSubmitter,
+			Guest:               guestJobs,
+			TrimSchedule:        trimPlan,
 			Tasks:               tasksSource,
 			TaskJobs:            taskJobs,
 			TaskRuns:            taskRuns,
@@ -676,4 +705,27 @@ func newLogger(level, format string) (*slog.Logger, error) {
 	default:
 		return nil, fmt.Errorf("unknown log format %q", format)
 	}
+}
+
+// resolveTrimSchedule reads the global trim schedule: the flag, then
+// $PADAMELON_TRIM_SCHEDULE. Empty means off. A bad cron line is an
+// error, not a silent off. It returns the line, its plain-text
+// description and its matcher.
+func resolveTrimSchedule(flagValue string) (string, string, *schedule.Matcher, error) {
+	line := strings.TrimSpace(flagValue)
+	if line == "" {
+		line = strings.TrimSpace(os.Getenv("PADAMELON_TRIM_SCHEDULE"))
+	}
+	if line == "" {
+		return "", "", nil, nil
+	}
+	sched, err := schedule.ParseCron(line)
+	if err != nil {
+		return "", "", nil, fmt.Errorf("trim schedule %q: %w", line, err)
+	}
+	m, err := schedule.Parse(sched)
+	if err != nil {
+		return "", "", nil, fmt.Errorf("trim schedule %q: %w", line, err)
+	}
+	return line, schedule.Describe(sched), m, nil
 }

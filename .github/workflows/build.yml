@@ -47,18 +47,28 @@ jobs:
             exit 1
           fi
           # 2. Inside internal/actions: every .Domain* call must be one of
-          #    the six reviewed verbs. A new verb means a PR note, not a
-          #    quiet addition.
+          #    the seven reviewed verbs. A new verb means a PR note, not a
+          #    quiet addition. DomainReboot is the ACPI fallback of the
+          #    "restart guest" action.
           if grep -rnE '\.Domain[A-Z][A-Za-z]*\(' --include='*.go' ./internal/actions | \
                grep -v 'libvirt\.Domain' | \
-               grep -vE '\.(DomainCreate|DomainShutdownFlags|DomainDestroy|DomainSuspend|DomainResume|DomainGetInfo)\(' ; then
+               grep -vE '\.(DomainCreate|DomainShutdownFlags|DomainDestroy|DomainReboot|DomainSuspend|DomainResume|DomainGetInfo)\(' ; then
             echo "::error::internal/actions called a verb outside the reviewed allowlist"
             exit 1
           fi
           # 3. guest-exec: remote code execution into the guests. Stays
           #    banned everywhere, permanently (IDEAS-EXPLORED.md §4).
-          if grep -rnE 'execute"[[:space:]]*:[[:space:]]*"guest-exec' --include='*.go' . ; then
+          #    The pattern finds the command name in any string, so a
+          #    JSON builder cannot hide it.
+          if grep -rnE '"guest-exec' --include='*.go' . ; then
             echo "::error::found guest-exec; that is a hard no"
+            exit 1
+          fi
+          # 4. Agent write commands occur only in internal/actions, where
+          #    the jobs, the checks and the audit are. Tests are exempt.
+          if grep -rnE '"guest-(fstrim|set-time|set-user-password|ssh-add-authorized-keys|ssh-remove-authorized-keys|shutdown|fsfreeze-freeze|fsfreeze-thaw|suspend-[a-z]+|file-[a-z]+|set-vcpus|set-memory-blocks)' \
+               --include='*.go' . | grep -v 'internal/actions/' | grep -v '_test\.go:' ; then
+            echo "::error::found a guest agent write command outside internal/actions"
             exit 1
           fi
 

@@ -102,6 +102,16 @@ services:
 # switch, the dashboard is read-only, and no action routes exist.
 # Pademelon queues each action as a job and runs it in the background.
 # The dashboard says "requested", and the poller confirms the result.
+#
+# With actions on, Pademelon can also trim the guest disks on a
+# schedule. Give a 5-field cron line (minute hour day month weekday).
+# The example trims every running VM with the agent at 03:00 on Sunday,
+# one VM at a time. Leave it out to trim only from the button:
+#
+#    - PADAMELON_TRIM_SCHEDULE=0 3 * * 0
+#
+# The schedule uses the time zone of the container. Set TZ to the zone
+# of the NAS.
 # ---------------------------------------------------------------
 
 # ---------------------------------------------------------------
@@ -109,8 +119,9 @@ services:
 # documentation/truenas-service-account.md gives the three tiers:
 #   - Tier 2 (snapshots): a service account with SNAPSHOT_READ,
 #     SNAPSHOT_WRITE and SNAPSHOT_DELETE.
-#   - Tier 3 (create, edit, delete, VNC, tasks, zvol moves): an API key
-#     of an account with FULL_ADMIN, and a login token.
+#   - Tier 3 needs an API key of an account with FULL_ADMIN, and a
+#     login token. It adds create, edit, delete, VNC, tasks, zvol
+#     moves, guest passwords and SSH keys.
 #
 # You need:
 #   1. A TrueNAS account with an API key for the tier that you want.

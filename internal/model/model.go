@@ -49,9 +49,13 @@ type Disk struct {
 	Format        string `json:"format,omitempty"` // raw, qcow2, ...
 	Bus           string `json:"bus,omitempty"`    // virtio, sata, ...
 	CapacityBytes uint64 `json:"capacityBytes"`    // 0 when unknown
-	RdBytesPS     uint64 `json:"rdBytesPs"`
-	WrBytesPS     uint64 `json:"wrBytesPs"`
-	RatesKnown    bool   `json:"ratesKnown"` // false on the first poll, no delta yet
+	// Discard is the discard mode of the disk driver in the XML. With
+	// "unmap", a trim in the guest frees space on the zvol. With another
+	// value, the trim stops at the virtual disk.
+	Discard    string `json:"discard,omitempty"`
+	RdBytesPS  uint64 `json:"rdBytesPs"`
+	WrBytesPS  uint64 `json:"wrBytesPs"`
+	RatesKnown bool   `json:"ratesKnown"` // false on the first poll, no delta yet
 }
 
 // Nic is one virtual network interface, on the host side. Device is
@@ -82,6 +86,14 @@ func (f Filesystem) UsedPercent() float64 {
 		return 0
 	}
 	return float64(f.UsedBytes) / float64(f.TotalBytes) * 100
+}
+
+// GuestUser is one login session in the guest. LoginTime is in epoch
+// seconds. Domain is the Windows domain, and is empty on Linux.
+type GuestUser struct {
+	User      string  `json:"user"`
+	Domain    string  `json:"domain,omitempty"`
+	LoginTime float64 `json:"loginTime"`
 }
 
 // ZfsSnapshot is one zvol snapshot as TrueNAS sees it. The snapshots of
@@ -145,6 +157,16 @@ type VM struct {
 	AgentVersion      string  `json:"agentVersion,omitempty"`
 	ClockDriftSeconds float64 `json:"clockDriftSeconds"`
 	ClockDriftKnown   bool    `json:"clockDriftKnown"`
+
+	// AgentCommands is the list of commands that the agent supports, from
+	// guest-info. The page shows a button only if the guest supports its
+	// command, and the actions check the list again.
+	AgentCommands []string `json:"agentCommands,omitempty"`
+
+	// Users is the list of users logged in to the guest, from
+	// guest-get-users. It is empty when nobody is logged in, and when the
+	// agent does not have the command.
+	Users []GuestUser `json:"users,omitempty"`
 
 	Interfaces  []Iface      `json:"interfaces"`
 	Filesystems []Filesystem `json:"filesystems"`
@@ -252,4 +274,15 @@ func (c *Cache) SetError(err error) {
 	for i := range c.snap.VMs {
 		c.snap.VMs[i].Stale = true
 	}
+}
+
+// Supports tells if the agent of the VM lists the command. It is false
+// when the agent did not answer guest-info.
+func (vm *VM) Supports(command string) bool {
+	for _, c := range vm.AgentCommands {
+		if c == command {
+			return true
+		}
+	}
+	return false
 }

@@ -30,7 +30,12 @@ Windows and Linux (tested Windows Server 2022 & Ubuntu Server 24.04.4 LTS)
 - Host OS - kernel (Linux) / OS build (Windows)
 - Drive partitions & usage
 - Disk & network throughput
-- Agent version & clock drift per VM
+- Agent version & clock drift per VM, with a button that sets the guest clock (the clock is also set after a resume)
+- Logged-in guest users, with a warning in the shutdown, reboot, force off and restore dialogs
+- A "disk full" note when a guest filesystem is 90% full or more
+- Disk trim through the guest agent (`guest-fstrim`), from a button or on a schedule (`PADAMELON_TRIM_SCHEDULE`)
+- "Restart guest OS": an in-place restart through the guest agent, with an ACPI fallback
+- Guest password reset and SSH key add through the guest agent (tier 3)
 - VM raw XML viewer
 - Manual refresh button
 - ZFS snapshot list per VM
@@ -49,9 +54,9 @@ Windows and Linux (tested Windows Server 2022 & Ubuntu Server 24.04.4 LTS)
 
 | Tier | TrueNAS access | What you get |
 |---|---|---|
-| 1 — view | none | VM data from libvirt and the guest agent, and power actions |
+| 1 — view | none | VM data from libvirt and the guest agent, power actions, trim and clock sync |
 | 2 — snapshots | scoped account with the `SNAPSHOT_*` roles | tier 1, plus manual snapshots with the guest freeze, rollback and delete |
-| 3 — full | `FULL_ADMIN` API key and a login token | tier 2, plus create, clone, edit, delete, devices, VNC console, ISO upload, scheduled snapshot tasks and zvol moves |
+| 3 — full | `FULL_ADMIN` API key and a login token | tier 2, plus create, clone, edit, delete, devices, VNC console, ISO upload, scheduled snapshot tasks, zvol moves, guest password reset and SSH keys |
 
 Details and setup: [documentation/truenas-service-account.md](documentation/truenas-service-account.md).
 

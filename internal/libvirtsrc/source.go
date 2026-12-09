@@ -209,6 +209,7 @@ type Domains interface {
 	DomainCreate(d libvirt.Domain) error
 	DomainShutdownFlags(d libvirt.Domain, flags libvirt.DomainShutdownFlagValues) error
 	DomainDestroy(d libvirt.Domain) error
+	DomainReboot(d libvirt.Domain, flags libvirt.DomainRebootFlagValues) error
 	DomainSuspend(d libvirt.Domain) error
 	DomainResume(d libvirt.Domain) error
 	DomainGetInfo(d libvirt.Domain) (rState uint8, rMaxMem uint64, rMemory uint64, rNrVirtCPU uint16, rCPUTime uint64, err error)
@@ -716,10 +717,21 @@ func (s *Source) fillFromAgent(conn *libvirt.Libvirt, d libvirt.Domain, vm *mode
 	// The version line quickly answers "why does this VM not show X?".
 	// The clock drift marks paused or restored VMs, whose guest clock is
 	// late until NTP corrects it. The poller reads both if it can.
-	if version, _, err := agent.Info(call); err == nil {
+	if version, commands, err := agent.Info(call); err == nil {
 		vm.AgentVersion = version
+		vm.AgentCommands = commands
 	} else {
 		s.log.Debug("agent info failed", "domain", d.Name, "err", err)
+	}
+
+	// guest-get-users is new in QGA 2.10. An older agent does not have
+	// it, so the poller asks only when the command list shows it.
+	if vm.Supports("guest-get-users") {
+		if users, err := agent.Users(call); err == nil {
+			vm.Users = users
+		} else {
+			s.log.Debug("guest users failed", "domain", d.Name, "err", err)
+		}
 	}
 
 	if nsec, err := agent.Time(call); err == nil {
@@ -952,7 +964,8 @@ type domainXML struct {
 		Disks []struct {
 			Device string `xml:"device,attr"` // disk, cdrom, floppy, lun
 			Driver struct {
-				Type string `xml:"type,attr"` // raw, qcow2, ...
+				Type    string `xml:"type,attr"`    // raw, qcow2, ...
+				Discard string `xml:"discard,attr"` // unmap, ignore or empty
 			} `xml:"driver"`
 			Source struct {
 				Dev  string `xml:"dev,attr"`  // block source (zvol)
@@ -1025,10 +1038,11 @@ func diskShapes(dx *domainXML) []model.Disk {
 			source = xd.Source.File
 		}
 		out = append(out, model.Disk{
-			Dev:    xd.Target.Dev,
-			Source: source,
-			Format: xd.Driver.Type,
-			Bus:    xd.Target.Bus,
+			Dev:     xd.Target.Dev,
+			Source:  source,
+			Format:  xd.Driver.Type,
+			Bus:     xd.Target.Bus,
+			Discard: xd.Driver.Discard,
 		})
 	}
 	return out

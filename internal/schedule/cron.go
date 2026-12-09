@@ -187,3 +187,18 @@ func parseClock(s string, def int) (int, error) {
 	}
 	return hh*60 + mm, nil
 }
+
+// ParseCron reads a 5-field cron line, "minute hour day-of-month month
+// day-of-week", for example "0 3 * * 0". It returns the Schedule for the
+// whole day, and checks it with Parse.
+func ParseCron(line string) (Schedule, error) {
+	f := strings.Fields(line)
+	if len(f) != 5 {
+		return Schedule{}, fmt.Errorf("a cron line needs 5 fields (minute hour day month weekday), got %d", len(f))
+	}
+	s := Schedule{Minute: f[0], Hour: f[1], Dom: f[2], Month: f[3], Dow: f[4]}
+	if _, err := Parse(s); err != nil {
+		return Schedule{}, err
+	}
+	return s, nil
+}

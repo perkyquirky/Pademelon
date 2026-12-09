@@ -210,3 +210,29 @@ func mounts(fs []model.Filesystem) []string {
 	}
 	return out
 }
+
+func TestUsers(t *testing.T) {
+	reply := `{"return":[{"user":"root","login-time":1700000000.25},{"user":"bob","domain":"CORP","login-time":1700000100}]}`
+	users, err := Users(staticCaller(reply))
+	if err != nil {
+		t.Fatalf("Users: %v", err)
+	}
+	if len(users) != 2 || users[0].User != "root" || users[0].LoginTime != 1700000000.25 ||
+		users[1].Domain != "CORP" {
+		t.Errorf("users = %+v", users)
+	}
+	none, err := Users(staticCaller(`{"return":[]}`))
+	if err != nil || len(none) != 0 {
+		t.Errorf("no users: %+v, %v", none, err)
+	}
+}
+
+func TestDecodeTrimReply(t *testing.T) {
+	var r TrimReply
+	if err := Decode(`{"return":{"paths":[{"path":"/","trimmed":42},{"path":"C:\\"}]}}`, &r); err != nil {
+		t.Fatalf("Decode: %v", err)
+	}
+	if len(r.Paths) != 2 || r.Paths[0].Trimmed == nil || *r.Paths[0].Trimmed != 42 || r.Paths[1].Trimmed != nil {
+		t.Errorf("reply = %+v", r)
+	}
+}

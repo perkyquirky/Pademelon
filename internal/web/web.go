@@ -65,6 +65,8 @@ type Server struct {
 	datasets DatasetLister
 	wizard   WizardInventory
 	vms      VMSubmitter
+	guest    GuestSubmitter
+	trimPlan string
 	vmcfg    VMConfigSource
 	isos     ISOUploader
 	tasks    TasksSource
@@ -174,12 +176,18 @@ type Config struct {
 	Datasets DatasetLister
 	Wizard   WizardInventory
 	VMs      VMSubmitter
-	VMConfig VMConfigSource
-	ISOs     ISOUploader
-	Tasks    TasksSource
-	TaskJobs TaskSubmitter
-	TaskRuns TaskScheduler
-	Zvols    ZvolSubmitter
+	// Guest is the job store for the guest password and SSH key jobs.
+	// Nil turns those routes off.
+	Guest GuestSubmitter
+	// TrimSchedule is the plain-text description of the global trim
+	// schedule, for example "every Sunday at 03:00". Empty means off.
+	TrimSchedule string
+	VMConfig     VMConfigSource
+	ISOs         ISOUploader
+	Tasks        TasksSource
+	TaskJobs     TaskSubmitter
+	TaskRuns     TaskScheduler
+	Zvols        ZvolSubmitter
 
 	// SnapshotAutoRefresh is how often an open panel fetches its
 	// snapshot list again. The capabilities route tells the page. Zero
@@ -239,6 +247,8 @@ func New(cfg Config) *Server {
 		snapRF:   cfg.SnapshotAutoRefresh,
 		wizard:   cfg.Wizard,
 		vms:      cfg.VMs,
+		guest:    cfg.Guest,
+		trimPlan: cfg.TrimSchedule,
 		vmcfg:    cfg.VMConfig,
 		isos:     cfg.ISOs,
 	}
@@ -297,6 +307,7 @@ func (s *Server) Handler() http.Handler {
 		mux.Handle("POST /api/vm/{name}/snapshot/{snapshot}/restore", s.requireToken(csrfGuard(http.HandlerFunc(s.handleRestore))))
 		mux.Handle("DELETE /api/vm/{name}/snapshot/{snapshot}", s.requireToken(csrfGuard(http.HandlerFunc(s.handleDelete))))
 	}
+	s.registerGuestRoutes(mux)
 	if s.taskJobs != nil {
 		mux.Handle("POST /api/tasks", s.requireToken(csrfGuard(s.fullAdmin(http.HandlerFunc(s.handleTaskCreate)))))
 		mux.Handle("POST /api/tasks/{id}/update", s.requireToken(csrfGuard(s.fullAdmin(http.HandlerFunc(s.handleTaskUpdate)))))

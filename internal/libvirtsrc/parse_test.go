@@ -40,6 +40,9 @@ func TestParseDomainXMLAlpine(t *testing.T) {
 	if d.Source != "/dev/zvol/nvme/vms/alpine_test-bxuwle" {
 		t.Errorf("disk source = %q", d.Source)
 	}
+	if d.Discard != "unmap" {
+		t.Errorf("disk discard = %q, want unmap", d.Discard)
+	}
 
 	nics := nicShapes(&dx)
 	if len(nics) != 1 {

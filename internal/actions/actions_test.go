@@ -48,6 +48,10 @@ func (f *fakeDomains) DomainDestroy(d libvirt.Domain) error {
 	f.calls = append(f.calls, "destroy")
 	return f.verbErr
 }
+func (f *fakeDomains) DomainReboot(d libvirt.Domain, flags libvirt.DomainRebootFlagValues) error {
+	f.calls = append(f.calls, "reboot")
+	return f.verbErr
+}
 func (f *fakeDomains) DomainSuspend(d libvirt.Domain) error {
 	f.calls = append(f.calls, "suspend")
 	return f.verbErr

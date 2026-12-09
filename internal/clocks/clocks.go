@@ -213,6 +213,11 @@ const (
 	// a start takes longer than a libvirt start.
 	VMStartTimeout = 60 * time.Second
 
+	// TrimTimeout is the time limit of one guest-fstrim call. The trim
+	// of a large disk can take minutes, much longer than the agent
+	// timeout of the read commands.
+	TrimTimeout = 10 * time.Minute
+
 	// ISOUploadTimeout bounds one ISO upload end to end: the
 	// multipart stream to the NAS plus the middleware's filesystem
 	// job wait. A multi-gigabyte installer over a slow LAN link sits
