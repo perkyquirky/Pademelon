@@ -46,7 +46,7 @@ Windows and Linux (tested Windows Server 2022 & Ubuntu Server 24.04.4 LTS)
 - VM edit - settings, and add, change or remove devices (CD-ROM, new zvol disk, NIC, VNC or SPICE console)
 - Scheduled snapshot tasks - see, make and change TrueNAS periodic snapshot tasks, and run them with a guest freeze ([details](documentation/SNAPSHOT-TASKS.md))
 - Zvol moves - move a VM disk to another dataset or pool, with its snapshots and tasks
-- In-browser VNC integration with noVNC, through Pademelon (no TrueNAS web access needed)
+- In-browser VNC integration with noVNC, through Pademelon (no TrueNAS web access needed), with paste into the guest as key presses
 - ISO upload
 - Themeing
 

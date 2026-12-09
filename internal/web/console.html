@@ -13,13 +13,238 @@
   #status { color: #9a9; }
   #status.err { color: #e77; }
   #pane { position: absolute; top: 41px; bottom: 0; left: 0; right: 0; }
+  #paste-open { margin-left: auto; }
+  button, select, textarea { font: inherit; color: inherit; background: #262626;
+    border: 1px solid #444; border-radius: 4px; }
+  button { padding: 3px 10px; cursor: pointer; }
+  button:disabled { opacity: .5; cursor: default; }
+  #paste { position: absolute; top: 41px; right: 0; z-index: 10; width: min(460px, 100%);
+    box-sizing: border-box; padding: 12px; background: #1c1c1c;
+    border: 1px solid #333; border-top: 0; display: flex; flex-direction: column; gap: 8px; }
+  #paste[hidden] { display: none; }
+  #paste textarea { width: 100%; box-sizing: border-box; min-height: 120px; padding: 6px;
+    font-family: ui-monospace, monospace; resize: vertical; }
+  #paste .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  #paste .note { color: #999; font-size: 12px; }
+  #paste-result.err { color: #e77; }
 </style>
 </head>
 <body>
-<div id="bar"><b>console — <span id="name"></span></b><span id="status">loading</span></div>
+<div id="bar"><b>console — <span id="name"></span></b><span id="status">loading</span>
+  <button type="button" id="paste-open" disabled title="types text into the VM, one key at a time">paste</button></div>
 <div id="pane"></div>
+<div id="paste" hidden>
+  <textarea id="paste-text" spellcheck="false" placeholder="paste or write the text here"></textarea>
+  <div class="row">
+    <label for="paste-layout">guest keyboard layout</label>
+    <select id="paste-layout"></select>
+  </div>
+  <div class="note">The console types the text as key presses. If symbols come out wrong, choose the layout that the guest uses. Nothing copies back out of the VM.</div>
+  <div class="row">
+    <button type="button" id="paste-type">type into the VM</button>
+    <button type="button" id="paste-close">close</button>
+    <span id="paste-result"></span>
+  </div>
+</div>
 <script type="module">
 import RFB from "/novnc/core/rfb.js";
+import keysyms from "/novnc/core/input/keysymdef.js";
+
+// Paste as typing. QEMU gives no clipboard path to a TrueNAS guest, so
+// the page sends each character as the key presses that make it. noVNC
+// sends the physical key (the scancode) to QEMU, and the guest keymap
+// turns it into a character. Thus the page must know the guest layout,
+// not the browser layout.
+//
+// KEY_CODES gives the 48 character keys in their physical order: the
+// number row, then the three letter rows. The key left of Z
+// (IntlBackslash) is the last key of an ISO keyboard.
+const KEY_CODES = [
+  "Backquote", "Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6", "Digit7", "Digit8", "Digit9", "Digit0", "Minus", "Equal",
+  "KeyQ", "KeyW", "KeyE", "KeyR", "KeyT", "KeyY", "KeyU", "KeyI", "KeyO", "KeyP", "BracketLeft", "BracketRight", "Backslash",
+  "KeyA", "KeyS", "KeyD", "KeyF", "KeyG", "KeyH", "KeyJ", "KeyK", "KeyL", "Semicolon", "Quote",
+  "IntlBackslash", "KeyZ", "KeyX", "KeyC", "KeyV", "KeyB", "KeyN", "KeyM", "Comma", "Period", "Slash",
+];
+
+// Each layout gives three strings of 48 characters, in KEY_CODES order:
+// the key alone, the key with Shift, and the key with AltGr. A space
+// means that the key gives no character at that level. "dead" lists the
+// dead keys of the layout: the page sends a Space after each one, so the
+// guest prints the character alone.
+const LAYOUTS = {
+  us: {
+    label: "English (US)",
+    levels: [
+      "`1234567890-=" + "qwertyuiop[]\\" + "asdfghjkl;'" + " zxcvbnm,./",
+      "~!@#$%^&*()_+" + "QWERTYUIOP{}|" + "ASDFGHJKL:\"" + " ZXCVBNM<>?",
+      "",
+    ],
+    dead: "",
+  },
+  gb: {
+    label: "English (UK)",
+    levels: [
+      "`1234567890-=" + "qwertyuiop[]#" + "asdfghjkl;'" + "\\zxcvbnm,./",
+      "¬!\"£$%^&*()_+" + "QWERTYUIOP{}~" + "ASDFGHJKL:@" + "|ZXCVBNM<>?",
+      "¦   €        " + "             " + "           " + "           ",
+    ],
+    dead: "",
+  },
+  de: {
+    label: "German",
+    levels: [
+      "^1234567890ß´" + "qwertzuiopü+#" + "asdfghjklöä" + "<yxcvbnm,.-",
+      "°!\"§$%&/()=?`" + "QWERTZUIOPÜ*'" + "ASDFGHJKLÖÄ" + ">YXCVBNM;:_",
+      "  ²³   {[]}\\ " + "@ €        ~ " + "           " + "|      µ   ",
+    ],
+    dead: "^´`",
+  },
+  fr: {
+    label: "French",
+    levels: [
+      "²&é\"'(-è_çà)=" + "azertyuiop^$*" + "qsdfghjklmù" + "<wxcvbn,;:!",
+      " 1234567890°+" + "AZERTYUIOP¨£µ" + "QSDFGHJKLM%" + ">WXCVBN?./§",
+      "  ~#{[|`\\^@]}" + "  €        ¤ " + "           " + "           ",
+    ],
+    dead: "^¨~`",
+  },
+};
+
+// SPECIAL_KEYS are the keys that are the same in all layouts.
+const SPECIAL_KEYS = {
+  " ": { sym: 0x0020, code: "Space" },
+  "\n": { sym: 0xff0d, code: "Enter" },
+  "\t": { sym: 0xff09, code: "Tab" },
+};
+const MODIFIERS = { shift: { sym: 0xffe1, code: "ShiftLeft" }, altgr: { sym: 0xfe03, code: "AltRight" } };
+const LEVEL_MODIFIERS = [[], [MODIFIERS.shift], [MODIFIERS.altgr]];
+
+// PASTE_LIMIT is the largest paste in characters. A long paste takes
+// minutes, and SSH is the better tool for it.
+const PASTE_LIMIT = 4000;
+// KEY_EVENT_MS is the time for each key event. QEMU sends key events to
+// the guest with a 10 ms gap, so the page waits that long for each event.
+// Thus "stop" stops the typing soon, because QEMU holds few events.
+const KEY_EVENT_MS = 10;
+
+// keyMap makes the map from a character to its key and modifiers. The
+// first level that gives a character wins.
+function keyMap(layout) {
+  const map = new Map();
+  layout.levels.forEach((row, level) => {
+    Array.from(row).forEach((ch, i) => {
+      if (ch === " " || map.has(ch) || i >= KEY_CODES.length) return;
+      map.set(ch, {
+        sym: keysyms.lookup(ch.codePointAt(0)),
+        code: KEY_CODES[i],
+        mods: LEVEL_MODIFIERS[level],
+        dead: layout.dead.includes(ch),
+      });
+    });
+  });
+  return map;
+}
+
+// keyEvents gives the number of key events that pressKey sends.
+function keyEvents(key) {
+  return 2 + 2 * key.mods.length + (key.dead ? 2 : 0);
+}
+
+// pressKey sends one character: the modifiers down, the key down and up,
+// then the modifiers up in the opposite order.
+function pressKey(rfb, key) {
+  for (const m of key.mods) rfb.sendKey(m.sym, m.code, true);
+  rfb.sendKey(key.sym, key.code);
+  for (const m of [...key.mods].reverse()) rfb.sendKey(m.sym, m.code, false);
+  if (key.dead) rfb.sendKey(SPECIAL_KEYS[" "].sym, SPECIAL_KEYS[" "].code);
+}
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// wirePaste connects the paste panel to the connection. The browser keeps
+// the chosen layout for each VM.
+function wirePaste(rfb, openBtn) {
+  const panel = document.getElementById("paste");
+  const text = document.getElementById("paste-text");
+  const select = document.getElementById("paste-layout");
+  const typeBtn = document.getElementById("paste-type");
+  const closeBtn = document.getElementById("paste-close");
+  const result = document.getElementById("paste-result");
+  const storeKey = "pademelon.console.layout." + name;
+  for (const [id, layout] of Object.entries(LAYOUTS)) {
+    select.add(new Option(layout.label, id));
+  }
+  let saved = null;
+  try { saved = localStorage.getItem(storeKey); } catch { /* storage is off */ }
+  select.value = LAYOUTS[saved] ? saved : "us";
+  select.addEventListener("change", () => {
+    try { localStorage.setItem(storeKey, select.value); } catch { /* storage is off */ }
+  });
+
+  let typing = false;
+  let stop = false;
+  const show = (msg, err) => { result.textContent = msg; result.className = err ? "err" : ""; };
+
+  openBtn.addEventListener("click", () => {
+    panel.hidden = !panel.hidden;
+    if (!panel.hidden) text.focus();
+  });
+  closeBtn.addEventListener("click", () => {
+    stop = true;
+    panel.hidden = true;
+    rfb.focus();
+  });
+  typeBtn.addEventListener("click", async () => {
+    if (typing) {
+      stop = true;
+      return;
+    }
+    const value = text.value;
+    if (!value) {
+      show("there is no text to type.", true);
+      return;
+    }
+    if (Array.from(value).length > PASTE_LIMIT) {
+      show(`the limit is ${PASTE_LIMIT} characters. Use SSH for more text.`, true);
+      return;
+    }
+    typing = true;
+    stop = false;
+    typeBtn.textContent = "stop";
+    const { typed, skipped } = await typeText(rfb, value, LAYOUTS[select.value],
+      (done, total) => show(`typing ${done} of ${total}`), () => stop);
+    typing = false;
+    typeBtn.textContent = "type into the VM";
+    let msg = (stop ? "stopped after " : "typed ") + typed + " characters.";
+    if (skipped.length) {
+      msg += ` The ${LAYOUTS[select.value].label} layout cannot type: ${skipped.slice(0, 20).map((c) => JSON.stringify(c)).join(" ")}`;
+    }
+    show(msg, skipped.length > 0);
+    if (!stop) rfb.focus();
+  });
+}
+
+// typeText types the text into the VM. It returns the number of typed
+// characters and the characters that the layout cannot type.
+async function typeText(rfb, text, layout, progress, stopped) {
+  const map = keyMap(layout);
+  const chars = Array.from(text.replace(/\r\n?/g, "\n"));
+  const skipped = new Set();
+  let typed = 0;
+  for (let i = 0; i < chars.length; i++) {
+    if (stopped()) break;
+    const key = SPECIAL_KEYS[chars[i]] ? { ...SPECIAL_KEYS[chars[i]], mods: [], dead: false } : map.get(chars[i]);
+    if (!key) {
+      skipped.add(chars[i]);
+      continue;
+    }
+    pressKey(rfb, key);
+    typed++;
+    progress(i + 1, chars.length);
+    await sleep(KEY_EVENT_MS * keyEvents(key));
+  }
+  return { typed, skipped: [...skipped] };
+}
 
 const status = document.getElementById("status");
 const name = new URLSearchParams(location.search).get("name") || "";
@@ -48,9 +273,12 @@ try {
   const rfb = new RFB(document.getElementById("pane"), url,
     known ? { credentials: { password: known } } : {});
   rfb.scaleViewport = true;
+  const pasteOpen = document.getElementById("paste-open");
+  wirePaste(rfb, pasteOpen);
   rfb.addEventListener("connect", () => {
     status.className = "";
     status.textContent = "connected — click the screen to send input.";
+    pasteOpen.disabled = false;
     rfb.focus();
   });
   rfb.addEventListener("credentialsrequired", () => {
@@ -68,6 +296,8 @@ try {
     status.textContent = "VNC login failed: " + ((e.detail && e.detail.reason) || "wrong password") + ".";
   });
   rfb.addEventListener("disconnect", (e) => {
+    pasteOpen.disabled = true;
+    document.getElementById("paste").hidden = true;
     if (status.className === "err") return; // keep the more exact reason
     status.className = "err";
     status.textContent = e.detail && e.detail.clean

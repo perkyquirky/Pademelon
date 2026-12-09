@@ -37,6 +37,11 @@ func TestConsolePagePins(t *testing.T) {
 		"/api/vm/${encodeURIComponent(name)}/display",
 		`location.host + "/api/vm/" + encodeURIComponent(name) + "/vnc"`,
 		`id="status"`,
+		// The paste panel uses the vendored keysym table and the noVNC
+		// key API.
+		`import keysyms from "/novnc/core/input/keysymdef.js"`,
+		"rfb.sendKey(",
+		`id="paste-open"`,
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("console.html missing %q", want)

@@ -258,6 +258,14 @@ At tier 3, Pademelon starts a VM through TrueNAS (`vm.start`), so TrueNAS writes
 
 An empty listen address in the create wizard becomes `0.0.0.0`. To change the listen address later, open **edit**, open the display device, and set **listen address**. The change takes effect after the VM stops and starts.
 
+### Paste in the browser console
+
+TrueNAS gives the VNC console no clipboard path to the guest. The **paste** button of the browser console types the text as key presses. It sends the physical keys, and the guest keymap turns them into characters. Thus the page must know the keyboard layout of the guest, not the layout of your computer.
+
+If symbols come out wrong, open **paste** and set **guest keyboard layout** to the layout that the guest uses. The browser keeps the choice for each VM. The page can type only the characters on the keys of that layout. It tells you which characters it skipped. A paste can have at most 4000 characters. Use SSH for longer text.
+
+The console cannot copy text out of the VM. Use SSH for that.
+
 ### Middleware schemas for the VM calls
 
 Pademelon builds its create and edit forms from these schemas. Save a new copy after each TrueNAS upgrade, then compare it with the files in `internal/truenas/testdata/`.
