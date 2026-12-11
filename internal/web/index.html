@@ -903,7 +903,11 @@ dialog.sched-dialog { max-width: 900px; max-height: calc(100vh - 60px); overflow
 .sp-runs li { padding: 3px 6px; }
 .sp-runs li:nth-child(odd) { background: color-mix(in srgb, var(--card) 60%, transparent); }
 .se-checks-row > span { align-self: start; padding-top: 3px; }
-.se-checks { display: grid; grid-template-columns: repeat(4, auto); gap: 4px 10px; justify-content: start; }
+/* The day and month grids use the same column widths, so their boxes
+   line up. An "auto" column takes the width of its own words, and "Wed"
+   is wider than "Jan". The 4em minimum fits the widest word with its box.
+   On a narrow screen, both grids keep the minimum and stay aligned. */
+.se-checks { display: grid; grid-template-columns: repeat(4, minmax(4em, 1fr)); gap: 4px 10px; }
 .se-checks label { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
 .se-err { color: var(--bad-tx); font-size: 12px; font-weight: 650; min-height: 1.3em; margin: 4px 0; }
 .sched-dialog input.bad { border-color: var(--bad-tx); }
@@ -1194,10 +1198,16 @@ dialog#images-dialog { max-width: 570px; }
     border-bottom: 1px solid var(--border);
   }
   .vmgrid {
-    max-height: 45vh;
+    max-height: 30vh; /* fallback; sizeVMList sets 2.75 boxes */
   }
   .detail-inner { padding: 16px; }
   .minis { grid-template-columns: 1fr; }
+  /* A snapshot name gets its own full line, and wraps if it is long. The
+     age, the size and the buttons go on the line below it: the age on
+     the left, the buttons on the right. */
+  .snap { flex-wrap: wrap; row-gap: 2px; }
+  .snap .snap-name { flex-basis: 100%; white-space: normal; overflow-wrap: anywhere; }
+  .snap .sub { margin-left: 0; margin-right: auto; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1650,10 +1660,10 @@ dialog#images-dialog { max-width: 570px; }
 
     <details class="create-sec">
       <summary>storage <span class="create-sec-hint">— installer and disk</span></summary>
-      <label class="ctl" title="an ISO from the image location in settings, attached as a CD-ROM">installer iso
+      <label class="ctl" title="an ISO from the image location in the images dialog, attached as a CD-ROM">installer iso
         <select id="create-iso" aria-label="Installer ISO"></select>
       </label>
-      <p class="auth-hint" id="create-iso-note"></p>
+      <p class="auth-hint"><span id="create-iso-note"></span> <button type="button" class="linkish" id="create-iso-pick" hidden title="open the images dialog to choose the image location">choose image location</button></p>
       <label class="ctl" title="the dataset that holds the new zvol; the full path is this dataset plus the zvol name">disk — zvol location
         <select id="create-zvol-location" aria-label="zvol parent dataset"></select>
       </label>
@@ -2566,7 +2576,31 @@ function renderVMs(vms) {
     selectedDomain = null;
     paintPlaceholder();
   }
+  sizeVMList();
 }
+
+// On a small screen the VM list sits above the detail panel. The list
+// shows 2.75 boxes, so the part of the next box tells the user that the
+// list scrolls. The height comes from the first box, because the box
+// height changes with the font size. On a wide screen, the CSS sets the
+// height. SMALL_SCREEN must match the "max-width" of the small-screen CSS.
+const SMALL_SCREEN = window.matchMedia("(max-width: 880px)");
+const SMALL_SCREEN_BOXES = 2.75;
+
+function sizeVMList() {
+  const host = document.getElementById("rows");
+  const first = host.querySelector(".vmcell");
+  if (!SMALL_SCREEN.matches || !first) {
+    host.style.maxHeight = "";
+    return;
+  }
+  // Each box after the first has a 1px gap (the separator line) above it.
+  const box = first.getBoundingClientRect().height + 1;
+  host.style.maxHeight = Math.round(box * SMALL_SCREEN_BOXES) + "px";
+}
+
+SMALL_SCREEN.addEventListener("change", sizeVMList);
+window.addEventListener("resize", sizeVMList);
 
 
 async function tick() {
@@ -2834,7 +2868,33 @@ function restoreLocation(sel, key) {
   if (saved) sel.value = saved;
 }
 
-async function loadDatasets() {
+// showDatasetsLoading puts one disabled "loading" row in each location
+// picker, so a slow NAS shows work in progress and not an empty picker.
+function showDatasetsLoading() {
+  for (const sel of [imageLocationSelect, zvolLocationSelect]) {
+    sel.textContent = "";
+    const opt = document.createElement("option");
+    opt.value = "";
+    opt.textContent = "loading datasets…";
+    sel.appendChild(opt);
+    sel.disabled = true;
+  }
+}
+
+// loadDatasets fetches the dataset list and fills both location pickers.
+// It returns an error message, or "" on success. If a fetch is already in
+// progress, the second caller gets the same promise, so two dialogs do not
+// start two slow queries.
+let datasetsLoading = null;
+function loadDatasets() {
+  if (!datasetsLoading) {
+    datasetsLoading = fetchDatasets().finally(() => { datasetsLoading = null; });
+  }
+  return datasetsLoading;
+}
+
+async function fetchDatasets() {
+  showDatasetsLoading();
   try {
     const res = await fetch("/api/datasets", { cache: "no-store" });
     if (!res.ok) throw new Error((await res.text()).trim());
@@ -2843,10 +2903,9 @@ async function loadDatasets() {
   } catch (err) {
     // datasetList stays null, so the next open retries rather than
     // caching a failure.
-    imageLocationSelect.disabled = true;
-    zvolLocationSelect.disabled = true;
-    settingsMsg.textContent = imagesMsg.textContent = "can't list datasets: " + err.message;
-    return;
+    const msg = "can't list datasets: " + err.message + " — close and open the dialog again to retry.";
+    settingsMsg.textContent = imagesMsg.textContent = msg;
+    return msg;
   }
   imageLocationSelect.disabled = false;
   zvolLocationSelect.disabled = false;
@@ -2855,14 +2914,22 @@ async function loadDatasets() {
   restoreLocation(imageLocationSelect, IMAGE_LOCATION_KEY);
   restoreLocation(zvolLocationSelect, ZVOL_LOCATION_KEY);
   settingsMsg.textContent = imagesMsg.textContent = "";
+  return "";
 }
 
 // rememberLocation saves the choice when it changes, and says so. Only
 // the wizard reads it, and the wizard fetches its own lists when it opens.
+// Some private windows block storage. Then the message tells the user that
+// the choice is not saved, instead of a false "saved.".
 function rememberLocation(sel, key, msg) {
   sel.addEventListener("change", () => {
-    try { localStorage.setItem(key, sel.value); } catch (e) {}
-    msg.textContent = sel.value ? "saved." : "";
+    try {
+      localStorage.setItem(key, sel.value);
+    } catch (e) {
+      msg.textContent = "can't save the choice: this browser blocks local storage.";
+      return;
+    }
+    msg.textContent = sel.value ? "saved in this browser." : "";
   });
 }
 
@@ -3565,9 +3632,9 @@ function addDeviceFormHtml(type) {
   if (type === "iso") {
     const isos = editCfg.isos || [];
     if (!isos.length) {
-      return `<p class="auth-hint">no ISOs found — pick an image location in settings, or upload an ISO there.</p>`;
+      return `<p class="auth-hint">no ISOs found — pick an image location in the images dialog, or upload an ISO there.</p>`;
     }
-    html += field("an ISO from the image location in settings", "iso",
+    html += field("an ISO from the image location in the images dialog", "iso",
       `<select id="add-iso">${opt(isos, isos[0])}</select>`);
   } else if (type === "disk") {
     const n = (editCfg.devices || []).filter(d => d.dtype === "DISK").length + 1;
@@ -3868,6 +3935,7 @@ const cloneMsg = document.getElementById("clone-msg");
 const cloneSubmit = document.getElementById("clone-submit");
 const createISO = document.getElementById("create-iso");
 const createISONote = document.getElementById("create-iso-note");
+const createISOPick = document.getElementById("create-iso-pick");
 const createZvolLoc = document.getElementById("create-zvol-location");
 const createNic = document.getElementById("create-nic");
 const createNicNote = document.getElementById("create-nic-note");
@@ -3995,8 +4063,12 @@ function refreshCreateDependents() {
 createDialog.addEventListener("input", refreshCreateDependents);
 createDialog.addEventListener("change", refreshCreateDependents);
 
-// One /api/wizard reply per page load; the open repaints from it.
+// The last /api/wizard reply. The open repaints from it while the image
+// location stays the same. wizardImage is the image location that the
+// reply is for. A change of the location, in this tab or in another tab,
+// makes the next open fetch the ISO list again.
 let wizardList = null;
+let wizardImage = "";
 
 function savedSetting(key) {
   try { return localStorage.getItem(key) || ""; } catch (e) { return ""; }
@@ -4017,11 +4089,13 @@ function fillSelect(sel, values, lead) {
 }
 
 function paintWizard() {
-  const image = savedSetting("pademelon.imageLocation");
+  const image = wizardImage;
   fillSelect(createISO, wizardList.isos || [], "no installer ISO");
   createISONote.textContent = image
     ? "isos in " + image + ((wizardList.isos || []).length ? "" : " — none found there yet")
-    : "no image location chosen — pick one in settings";
+    : "no image location chosen — pick one in the images dialog";
+  // The button is only useful if this user can open the images dialog.
+  createISOPick.hidden = !!image || btnImages.hidden;
   fillSelect(createZvolLoc, datasetList || [], "pick a dataset");
   const savedZvol = savedSetting("pademelon.zvolLocation");
   if (savedZvol) createZvolLoc.value = savedZvol;
@@ -4038,15 +4112,19 @@ function paintWizard() {
   refreshCreateDependents();
 }
 
-// Loads the wizard lists once. Returns an error message, or "" on success.
+// Loads the wizard lists for the saved image location. It does nothing if
+// the last reply is for the same location. Returns an error message, or ""
+// on success.
 async function loadWizardList() {
-  if (wizardList !== null) return "";
-  const image = savedSetting("pademelon.imageLocation");
+  const image = savedSetting(IMAGE_LOCATION_KEY);
+  if (wizardList !== null && wizardImage === image) return "";
+  wizardList = null;
   try {
     const qs = image ? "?image=" + encodeURIComponent(image) : "";
     const res = await fetch("/api/wizard" + qs, { cache: "no-store" });
     if (!res.ok) throw new Error((await res.text()).trim());
     wizardList = await res.json();
+    wizardImage = image;
   } catch (err) {
     return "can't load the wizard lists: " + err.message;
   }
@@ -4056,22 +4134,27 @@ async function loadWizardList() {
 async function openWizard() {
   createMsg.textContent = "";
   createDialog.showModal();
-  if (wizardList !== null) { paintWizard(); return; }
   const failure = await loadWizardList();
   if (failure) {
     createMsg.textContent = failure;
     return;
   }
-  if (datasetList === null) {
-    // The settings dialog usually loads this; fetch it here for a page
-    // that never opened settings.
-    try {
-      const res = await fetch("/api/datasets", { cache: "no-store" });
-      if (res.ok) datasetList = (await res.json()).datasets || [];
-    } catch (e) { /* the zvol picker stays on its placeholder */ }
-  }
+  // The images or settings dialog usually loads the dataset list. Load it
+  // here for a page that never opened them. A failure does not stop the
+  // wizard: the zvol picker stays on its placeholder, and the message
+  // tells why.
+  const dsFailure = datasetList === null ? await loadDatasets() : "";
   paintWizard();
+  if (dsFailure) createMsg.textContent = dsFailure;
 }
+
+// The button closes the wizard and opens the images dialog, where the
+// image location is chosen. The next open of the wizard reads the new
+// location.
+createISOPick.addEventListener("click", () => {
+  createDialog.close();
+  btnImages.click();
+});
 
 cpuModeSel.addEventListener("change", () => {
   cpuModelRow.hidden = cpuModeSel.value !== "CUSTOM";
@@ -4083,7 +4166,7 @@ document.getElementById("create-cancel").addEventListener("click", () => createD
 createSubmit.addEventListener("click", async () => {
   const opts = { name: document.getElementById("create-name").value.trim() };
   Object.assign(opts, readCreateFields(CREATE_VM_FIELDS));
-  if (createISO.value) opts.iso = { dataset: savedSetting("pademelon.imageLocation"), name: createISO.value };
+  if (createISO.value) opts.iso = { dataset: wizardImage, name: createISO.value };
   if (createZvolLoc.value && document.getElementById("create-zvol-name").value.trim()) {
     opts.disk = readCreateFields(CREATE_DISK_FIELDS);
   }

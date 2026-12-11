@@ -731,14 +731,18 @@ func (c *Client) Snapshots(ctx context.Context, dataset string) ([]Snapshot, err
 	return out, nil
 }
 
-// Datasets lists the pool datasets that the settings dialog offers for
-// ISO storage and new zvols. It makes one call with no filter and drops
-// the rows that TrueNAS manages, so they never reach the page. A saved
-// setting with ".system" or ".ix-virt" would cause a middleware refusal
-// later, in the wizard. It drops zvols for the same reason: a zvol is a
-// disk, not a place for files.
+// Datasets lists the pool datasets that the images and settings dialogs
+// offer for ISO storage and new zvols. It makes one call with no filter
+// and drops the rows that TrueNAS manages, so they never reach the page.
+// A saved setting with ".system" or ".ix-virt" would cause a middleware
+// refusal later, in the wizard. It drops zvols for the same reason: a
+// zvol is a disk, not a place for files.
+//
+// The query asks only for the name and the type. Without these options,
+// the middleware reads every ZFS property of every dataset. On a large
+// pool, that read takes many seconds and can hit the middleware timeout.
 func (c *Client) Datasets(ctx context.Context) ([]string, error) {
-	res, err := c.Call(ctx, "pool.dataset.query")
+	res, err := c.Call(ctx, "pool.dataset.query", [][]any{}, datasetListOptions)
 	if err != nil {
 		return nil, err
 	}
@@ -757,6 +761,18 @@ func (c *Client) Datasets(ctx context.Context) ([]string, error) {
 		out = append(out, it.Name)
 	}
 	return out, nil
+}
+
+// datasetListOptions are the query options for Datasets. "select" keeps
+// only the two fields that Datasets decodes. "extra" stops the read of
+// ZFS properties and user properties, which are the slow part.
+var datasetListOptions = map[string]any{
+	"select": []string{"name", "type"},
+	"extra": map[string]any{
+		"flat":            true,
+		"properties":      []string{},
+		"user_properties": false,
+	},
 }
 
 // isManagedDataset tells if a dataset name has a part that starts with a
