@@ -589,6 +589,74 @@ func (c *Client) NicAttachChoices(ctx context.Context) ([]string, error) {
 // and makes the /mnt path when it submits. The provision job checks
 // both parts again.
 func (c *Client) ISOs(ctx context.Context, dataset string) ([]string, error) {
+	files, err := c.imageFiles(ctx, dataset)
+	if err != nil {
+		return nil, err
+	}
+	out := []string{}
+	for _, f := range files {
+		if strings.HasSuffix(strings.ToLower(f.Name), ".iso") {
+			out = append(out, f.Name)
+		}
+	}
+	return out, nil
+}
+
+// DiskImageExtensions are the disk image types that vm.device.convert
+// imports. The middleware picks the direction of a convert by these
+// suffixes (VALID_DISK_FORMATS in plugins/vm/vm_devices.py), so a file
+// with another suffix, such as .img, cannot be imported as it is. See
+// StoredImageName.
+var DiskImageExtensions = []string{".qcow2", ".qed", ".raw", ".vdi", ".vhdx", ".vmdk"}
+
+// StoredImageName gives the name that an uploaded or downloaded image gets
+// in the dataset. An .img file is saved as .raw: vm.device.convert does
+// not take .img, and qemu-img reads the real format (raw or qcow2) from
+// the content, not from the name. Other names stay as they are.
+func StoredImageName(name string) string {
+	if strings.HasSuffix(strings.ToLower(name), ".img") {
+		return name[:len(name)-len(".img")] + ".raw"
+	}
+	return name
+}
+
+// DiskImage is one disk image file in the image location. Size is the
+// size of the file in bytes. For a raw image it is the disk size; a
+// qcow2 file is often much smaller than its disk. VirtualSize gives the
+// disk size.
+type DiskImage struct {
+	Name string `json:"name"`
+	Size int64  `json:"size"`
+}
+
+// IsDiskImage tells if a file name has a disk image extension.
+func IsDiskImage(name string) bool {
+	lower := strings.ToLower(name)
+	for _, ext := range DiskImageExtensions {
+		if strings.HasSuffix(lower, ext) {
+			return true
+		}
+	}
+	return false
+}
+
+// DiskImages lists the disk image files in the image location, by name.
+func (c *Client) DiskImages(ctx context.Context, dataset string) ([]DiskImage, error) {
+	files, err := c.imageFiles(ctx, dataset)
+	if err != nil {
+		return nil, err
+	}
+	out := []DiskImage{}
+	for _, f := range files {
+		if IsDiskImage(f.Name) {
+			out = append(out, f)
+		}
+	}
+	return out, nil
+}
+
+// imageFiles lists the plain files of the image location, sorted by name.
+func (c *Client) imageFiles(ctx context.Context, dataset string) ([]DiskImage, error) {
 	if err := ValidDatasetName(dataset); err != nil {
 		return nil, err
 	}
@@ -600,22 +668,82 @@ func (c *Client) ISOs(ctx context.Context, dataset string) ([]string, error) {
 	var items []struct {
 		Name string `json:"name"`
 		Type string `json:"type"`
+		Size int64  `json:"size"`
 	}
 	if err := json.Unmarshal(res, &items); err != nil {
-		return nil, fmt.Errorf("decode iso listing for %s: %w", dataset, err)
+		return nil, fmt.Errorf("decode image listing for %s: %w", dataset, err)
 	}
-	out := []string{}
+	out := []DiskImage{}
 	for _, it := range items {
 		// The middleware sends FILE. FILE_TYPE is the older spelling.
 		if it.Type != "FILE" && it.Type != "FILE_TYPE" {
 			continue
 		}
-		if strings.HasSuffix(strings.ToLower(it.Name), ".iso") {
-			out = append(out, it.Name)
+		out = append(out, DiskImage{Name: it.Name, Size: it.Size})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out, nil
+}
+
+// ConvertImage writes a disk image from the image location into an
+// existing zvol, with vm.device.convert (TrueNAS 25.04 and later). The
+// middleware runs qemu-img, so a qcow2, vmdk or other image becomes the
+// raw disk of the zvol. The zvol must be at least as large as the disk
+// of the image. The call is a job, and ConvertImage waits for it.
+//
+// The middleware (TrueNAS 25.10, plugins/vm/vm_devices.py) takes the
+// source as an absolute path under /mnt, and the destination as a zvol
+// path with or without /dev/zvol. The zvol must exist, must be at least
+// as large as the disk of the image, and must not be in a running VM.
+func (c *Client) ConvertImage(ctx context.Context, dataset, name, zvol string) error {
+	if err := ValidDatasetName(dataset); err != nil {
+		return err
+	}
+	if err := ValidImageName(name); err != nil || !IsDiskImage(name) {
+		return fmt.Errorf("%q is not a disk image name", name)
+	}
+	if err := ValidDatasetName(zvol); err != nil {
+		return err
+	}
+	res, err := c.Call(ctx, "vm.device.convert", convertBody(dataset, name, zvol))
+	if err != nil {
+		return fmt.Errorf("import %s into %s: %w", name, zvol, err)
+	}
+	if job, ok := jobID(res); ok {
+		if err := c.WaitJob(ctx, job, 3*time.Second); err != nil {
+			return fmt.Errorf("import %s into %s: %w", name, zvol, err)
 		}
 	}
-	sort.Strings(out)
-	return out, nil
+	return nil
+}
+
+// VirtualSize gives the disk size of a disk image in bytes, from
+// vm.device.virtual_size (qemu-img info on the NAS). For a qcow2 image it
+// is the size of the disk, not of the file.
+func (c *Client) VirtualSize(ctx context.Context, dataset, name string) (int64, error) {
+	if err := ValidDatasetName(dataset); err != nil {
+		return 0, err
+	}
+	if err := ValidImageName(name); err != nil || !IsDiskImage(name) {
+		return 0, fmt.Errorf("%q is not a disk image name", name)
+	}
+	res, err := c.Call(ctx, "vm.device.virtual_size", map[string]any{"path": "/mnt/" + dataset + "/" + name})
+	if err != nil {
+		return 0, err
+	}
+	var size int64
+	if err := json.Unmarshal(res, &size); err != nil {
+		return 0, fmt.Errorf("decode virtual size of %s: %w", name, err)
+	}
+	return size, nil
+}
+
+// convertBody is the one parameter of vm.device.convert.
+func convertBody(dataset, name, zvol string) map[string]any {
+	return map[string]any{
+		"source":      "/mnt/" + dataset + "/" + name,
+		"destination": "/dev/zvol/" + zvol,
+	}
 }
 
 // ValidDatasetName accepts the plain dataset paths that the guards of

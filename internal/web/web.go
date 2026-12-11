@@ -123,6 +123,11 @@ type WizardInventory interface {
 	VMs(ctx context.Context) ([]truenas.VMRow, error)
 	NicAttachChoices(ctx context.Context) ([]string, error)
 	ISOs(ctx context.Context, dataset string) ([]string, error)
+	// DiskImages lists the disk image files (.img, .qcow2, ...) that
+	// a new disk can start from.
+	DiskImages(ctx context.Context, dataset string) ([]truenas.DiskImage, error)
+	// VirtualSize gives the disk size of a disk image in bytes.
+	VirtualSize(ctx context.Context, dataset, name string) (int64, error)
 }
 
 // VMSubmitter is the create/clone slice of the actions store,
@@ -274,6 +279,7 @@ func (s *Server) Handler() http.Handler {
 	// Tier-3 routes go through fullAdmin: they need a FULL_ADMIN key.
 	mux.Handle("GET /api/datasets", s.fullAdmin(http.HandlerFunc(s.handleDatasets)))
 	mux.Handle("GET /api/wizard", s.fullAdmin(http.HandlerFunc(s.handleWizard)))
+	mux.Handle("GET /api/image/virtual-size", s.fullAdmin(http.HandlerFunc(s.handleVirtualSize)))
 	mux.Handle("GET /api/tasks", s.fullAdmin(http.HandlerFunc(s.handleTasks)))
 	mux.HandleFunc("GET /console", s.handleConsole)
 	mux.HandleFunc("GET /i18n.js", handleI18nJS)

@@ -182,6 +182,7 @@ type fakeWizard struct {
 	vms     []truenas.VMRow
 	bridges []string
 	isos    []string
+	disks   []truenas.DiskImage
 	err     error
 }
 
@@ -194,6 +195,14 @@ func (f *fakeWizard) ISOs(ctx context.Context, dataset string) ([]string, error)
 		return nil, f.err
 	}
 	return f.isos, f.err
+}
+
+func (f *fakeWizard) DiskImages(ctx context.Context, dataset string) ([]truenas.DiskImage, error) {
+	return f.disks, f.err
+}
+
+func (f *fakeWizard) VirtualSize(ctx context.Context, dataset, name string) (int64, error) {
+	return 20 << 30, f.err
 }
 
 func TestWizardRoute(t *testing.T) {
@@ -211,6 +220,7 @@ func TestWizardRoute(t *testing.T) {
 			vms:     []truenas.VMRow{{ID: 7, Name: "alpine_test", Status: "RUNNING"}},
 			bridges: []string{"br0"},
 			isos:    []string{"install.iso"},
+			disks:   []truenas.DiskImage{{Name: "haos.qcow2", Size: 400 << 20}},
 		}})
 	code, _, body = doGetBody(on, "/api/wizard", nil)
 	if code != http.StatusOK {
@@ -223,8 +233,14 @@ func TestWizardRoute(t *testing.T) {
 	}
 
 	code, _, body = doGetBody(on, "/api/wizard?image=tank/isos", nil)
-	if code != http.StatusOK || !strings.Contains(body, `"install.iso"`) {
-		t.Errorf("wizard with an image location = %d %s, want the ISO listed", code, body)
+	if code != http.StatusOK || !strings.Contains(body, `"install.iso"`) || !strings.Contains(body, `"haos.qcow2"`) {
+		t.Errorf("wizard with an image location = %d %s, want the ISO and the disk image listed", code, body)
+	}
+
+	// The disk size of an image, for the size field of a new disk.
+	code, _, body = doGetBody(on, "/api/image/virtual-size?dataset=tank/isos&name=haos.qcow2", nil)
+	if code != http.StatusOK || !strings.Contains(body, `"size": 21474836480`) {
+		t.Errorf("virtual size = %d %s, want 20 GiB", code, body)
 	}
 
 	// On but the middleware refused: the reason is the answer.

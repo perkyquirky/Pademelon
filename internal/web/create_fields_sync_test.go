@@ -68,7 +68,8 @@ func TestPageCreateFieldsMatchServer(t *testing.T) {
 		// name, the three sub-objects and the clone id are not plain rows:
 		// the page builds them in the submit handler.
 		{"CREATE_VM_FIELDS", jsonTags(actions.CreateVMOpts{}, "name", "disk", "iso", "nic", "display", "cloneOf", "cloneDisks")},
-		{"CREATE_DISK_FIELDS", jsonTags(actions.CreateDisk{})},
+		// image is an object, like iso: the submit handler builds it.
+		{"CREATE_DISK_FIELDS", jsonTags(actions.CreateDisk{}, "image")},
 		{"CREATE_NIC_FIELDS", jsonTags(actions.CreateNIC{})},
 		{"CREATE_DISPLAY_FIELDS", jsonTags(actions.CreateDisplay{})},
 	}

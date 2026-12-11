@@ -13,6 +13,7 @@
 package imagefetch
 
 import (
+	"compress/gzip"
 	"context"
 	"errors"
 	"fmt"
@@ -30,6 +31,8 @@ import (
 	"sync/atomic"
 	"syscall"
 	"time"
+
+	"github.com/ulikunitz/xz"
 
 	"pademelon/internal/clocks"
 	"pademelon/internal/truenas"
@@ -76,16 +79,20 @@ const (
 // Job is one download, as the list shows it. Bytes and Total count the
 // downloaded bytes. Total is -1 if the server did not send a length.
 type Job struct {
-	ID      string    `json:"id"`
-	Source  string    `json:"source"` // the URL without its user info and query
-	Name    string    `json:"name"`
-	Dataset string    `json:"dataset"`
-	State   string    `json:"state"`
-	Detail  string    `json:"detail,omitempty"`
-	Bytes   int64     `json:"bytes"`
-	Total   int64     `json:"total"`
-	Started time.Time `json:"started"`
-	Ended   time.Time `json:"ended,omitzero"`
+	ID      string `json:"id"`
+	Source  string `json:"source"` // the URL without its user info and query
+	Name    string `json:"name"`
+	Dataset string `json:"dataset"`
+	State   string `json:"state"`
+	Detail  string `json:"detail,omitempty"`
+	Bytes   int64  `json:"bytes"`
+	Total   int64  `json:"total"`
+	// Compression is "xz" or "gzip" for a compressed download, else "".
+	// Bytes and Total then count the compressed bytes, and Name is the
+	// name without the suffix.
+	Compression string    `json:"compression,omitempty"`
+	Started     time.Time `json:"started"`
+	Ended       time.Time `json:"ended,omitzero"`
 }
 
 // Config wires a Fetcher.
@@ -257,28 +264,52 @@ func NameFromURL(raw string) string {
 	return name
 }
 
-// check validates a request. It returns the parsed URL, the name and
-// the hash in lower case.
-func check(req Request) (*url.URL, string, string, error) {
+// compressions maps a file suffix to the compression that a download
+// removes on the way to the NAS.
+var compressions = []struct{ suffix, kind string }{
+	{".xz", "xz"},
+	{".gz", "gzip"},
+}
+
+// SplitCompression gives the name without a compression suffix, and the
+// compression: "xz" for "disk.img.xz", "gzip" for "disk.qcow2.gz", "" for
+// a name with no such suffix.
+func SplitCompression(name string) (string, string) {
+	lower := strings.ToLower(name)
+	for _, c := range compressions {
+		if strings.HasSuffix(lower, c.suffix) {
+			return name[:len(name)-len(c.suffix)], c.kind
+		}
+	}
+	return name, ""
+}
+
+// check validates a request. It returns the parsed URL, the name in the
+// dataset (without a compression suffix), the hash in lower case and the
+// compression of the download.
+func check(req Request) (*url.URL, string, string, string, error) {
 	if err := truenas.ValidDatasetName(req.Dataset); err != nil {
-		return nil, "", "", fmt.Errorf("%w: pick an image location first", ErrBadRequest)
+		return nil, "", "", "", fmt.Errorf("%w: pick an image location first", ErrBadRequest)
 	}
 	u, err := url.Parse(strings.TrimSpace(req.URL))
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-		return nil, "", "", fmt.Errorf("%w: the URL must start with http:// or https:// and have a host", ErrBadRequest)
+		return nil, "", "", "", fmt.Errorf("%w: the URL must start with http:// or https:// and have a host", ErrBadRequest)
 	}
 	name := strings.TrimSpace(req.Name)
 	if name == "" {
 		name = NameFromURL(u.String())
 	}
+	name, kind := SplitCompression(name)
 	if err := truenas.ValidImageName(name); err != nil {
-		return nil, "", "", fmt.Errorf("%w: %v", ErrBadRequest, err)
+		return nil, "", "", "", fmt.Errorf("%w: %v", ErrBadRequest, err)
 	}
+	// An .img file is saved as .raw, so it can become a VM disk.
+	name = truenas.StoredImageName(name)
 	sum, err := truenas.NormalizeSHA256(req.SHA256)
 	if err != nil {
-		return nil, "", "", fmt.Errorf("%w: %v", ErrBadRequest, err)
+		return nil, "", "", "", fmt.Errorf("%w: %v", ErrBadRequest, err)
 	}
-	return u, name, sum, nil
+	return u, name, sum, kind, nil
 }
 
 // source gives the URL for the job list and the log: without the user
@@ -293,7 +324,7 @@ func source(u *url.URL) string {
 
 // Start checks the request and starts the download in the background.
 func (f *Fetcher) Start(req Request) (Job, error) {
-	u, name, sum, err := check(req)
+	u, name, sum, kind, err := check(req)
 	if err != nil {
 		return Job{}, err
 	}
@@ -318,6 +349,8 @@ func (f *Fetcher) Start(req Request) (Job, error) {
 		State:   StateRunning,
 		Total:   -1,
 		Started: time.Now().UTC(),
+
+		Compression: kind,
 	}}
 	f.jobs[e.job.ID] = e
 	f.order = append(f.order, e.job.ID)
@@ -380,16 +413,67 @@ func (f *Fetcher) download(ctx context.Context, e *entry, u *url.URL, sum string
 	// The length check comes first, so a short body fails as short
 	// and not as a hash mismatch.
 	body := truenas.NewSHA256Reader(&countingReader{r: res.Body, n: &e.bytes, total: res.ContentLength}, sum)
-	if err := f.cfg.Uploader.UploadImage(ctx, e.job.Dataset, e.job.Name, res.ContentLength, body); err != nil {
+	// A compressed download is decompressed on its way to the NAS. The
+	// hash and the length check stay on the compressed bytes, because
+	// the publisher gives the hash of the compressed file. The size of
+	// the decompressed file is not known, so the upload gets -1.
+	var upload io.Reader = body
+	size := res.ContentLength
+	if e.job.Compression != "" {
+		dec, err := decompressor(e.job.Compression, body)
+		if err != nil {
+			return "", fmt.Errorf("the file is not valid %s: %w", e.job.Compression, err)
+		}
+		upload = &drainAtEOF{r: dec, rest: body}
+		size = -1
+	}
+	if err := f.cfg.Uploader.UploadImage(ctx, e.job.Dataset, e.job.Name, size, upload); err != nil {
 		if herr := body.Mismatch(); herr != nil {
 			return "", fmt.Errorf("%v. The file can stay in the dataset as %s. Delete it in TrueNAS", herr, e.job.Name)
 		}
+		if e.job.Compression != "" && ctx.Err() == nil {
+			return "", fmt.Errorf("%v. The part that arrived can stay in the dataset as %s. Delete it in TrueNAS", err, e.job.Name)
+		}
 		return "", err
 	}
-	if sum != "" {
-		return "downloaded " + e.job.Name + "; the SHA-256 matches", nil
+	note := ""
+	if e.job.Compression != "" {
+		note = " (decompressed from " + e.job.Compression + ")"
 	}
-	return "downloaded " + e.job.Name + "; no SHA-256 given, so the file is not checked", nil
+	if sum != "" {
+		return "downloaded " + e.job.Name + note + "; the SHA-256 matches", nil
+	}
+	return "downloaded " + e.job.Name + note + "; no SHA-256 given, so the file is not checked", nil
+}
+
+// decompressor gives a reader that decompresses r.
+func decompressor(kind string, r io.Reader) (io.Reader, error) {
+	switch kind {
+	case "xz":
+		return xz.NewReader(r)
+	case "gzip":
+		return gzip.NewReader(r)
+	}
+	return nil, fmt.Errorf("unknown compression %q", kind)
+}
+
+// drainAtEOF reads the rest of the compressed body when the decompressor
+// ends. A decompressor can stop before the last bytes of its input, for
+// example the padding of an xz stream. Without the drain, the hash and
+// the length check would not see the end of the body.
+type drainAtEOF struct {
+	r    io.Reader
+	rest io.Reader
+}
+
+func (d *drainAtEOF) Read(p []byte) (int, error) {
+	n, err := d.r.Read(p)
+	if err == io.EOF {
+		if _, derr := io.Copy(io.Discard, d.rest); derr != nil {
+			return n, derr
+		}
+	}
+	return n, err
 }
 
 // countingReader counts the bytes for the progress. It checks the length

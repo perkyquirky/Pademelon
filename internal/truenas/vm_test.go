@@ -249,6 +249,107 @@ func TestISOsFilterAndValidate(t *testing.T) {
 	}
 }
 
+// TestDiskImagesList checks the disk image list: the disk image types
+// only, with their sizes, sorted by name.
+func TestDiskImagesList(t *testing.T) {
+	f := newFake(t, false)
+	f.listdir = map[string][]map[string]any{
+		"/mnt/tank/isos": {
+			{"name": "noble.img", "type": "FILE", "size": 600 << 20},
+			{"name": "noble.raw", "type": "FILE", "size": 3 << 30},
+			{"name": "a.iso", "type": "FILE"},
+			{"name": "haos.qcow2", "type": "FILE", "size": 400 << 20},
+			{"name": "old.vmdk", "type": "FILE_TYPE", "size": 10},
+			{"name": "notes.txt", "type": "FILE"},
+			{"name": "disks.img", "type": "DIRECTORY"},
+		},
+	}
+	c, cancel := connectFake(t, f)
+	defer cancel()
+
+	got, err := c.DiskImages(context.Background(), "tank/isos")
+	if err != nil {
+		t.Fatalf("DiskImages: %v", err)
+	}
+	// noble.img is not in the list: the middleware does not import .img.
+	want := []DiskImage{{"haos.qcow2", 400 << 20}, {"noble.raw", 3 << 30}, {"old.vmdk", 10}}
+	if len(got) != len(want) {
+		t.Fatalf("disk images = %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("disk image %d = %v, want %v", i, got[i], want[i])
+		}
+	}
+}
+
+// TestConvertImage checks the one parameter of vm.device.convert, the
+// wait for its job, and the checks before the call.
+func TestConvertImage(t *testing.T) {
+	f := newFake(t, false)
+	c, cancel := connectFake(t, f)
+	defer cancel()
+
+	if err := c.ConvertImage(context.Background(), "tank/isos", "haos.qcow2", "tank/vms/haos-disk1"); err != nil {
+		t.Fatalf("ConvertImage: %v", err)
+	}
+	f.mu.Lock()
+	converts := f.converts
+	f.mu.Unlock()
+	want := `[{"destination":"/dev/zvol/tank/vms/haos-disk1","source":"/mnt/tank/isos/haos.qcow2"}]`
+	if len(converts) != 1 || converts[0] != want {
+		t.Errorf("convert params = %v, want %s", converts, want)
+	}
+
+	for _, bad := range [][3]string{
+		{"tank/isos", "a.iso", "tank/vms/x"},
+		{"tank/isos", "a.img", "tank/vms/x"},
+		{"tank/isos", "../a.img", "tank/vms/x"},
+		{"", "a.img", "tank/vms/x"},
+		{"tank/isos", "a.img", "tank/../x"},
+	} {
+		if err := c.ConvertImage(context.Background(), bad[0], bad[1], bad[2]); err == nil {
+			t.Errorf("ConvertImage(%v) was accepted", bad)
+		}
+	}
+
+	f.mu.Lock()
+	f.jobRows = []map[string]any{{"id": 7, "state": "FAILED", "error": "zvol is too small"}}
+	f.mu.Unlock()
+	if err := c.ConvertImage(context.Background(), "tank/isos", "a.raw", "tank/vms/x"); err == nil || !strings.Contains(err.Error(), "too small") {
+		t.Errorf("a failed convert job = %v, want its error", err)
+	}
+}
+
+// TestVirtualSize checks the size call and its checks.
+func TestVirtualSize(t *testing.T) {
+	f := newFake(t, false)
+	c, cancel := connectFake(t, f)
+	defer cancel()
+	got, err := c.VirtualSize(context.Background(), "tank/isos", "haos.qcow2")
+	if err != nil || got != 20<<30 {
+		t.Errorf("VirtualSize = %d, %v; want 20 GiB", got, err)
+	}
+	if _, err := c.VirtualSize(context.Background(), "tank/isos", "a.iso"); err == nil {
+		t.Error("VirtualSize accepted an ISO")
+	}
+}
+
+// TestStoredImageName checks that an .img file is saved as .raw, the
+// name that vm.device.convert can import.
+func TestStoredImageName(t *testing.T) {
+	for in, want := range map[string]string{
+		"noble-server-cloudimg-amd64.img": "noble-server-cloudimg-amd64.raw",
+		"OS.IMG":                          "OS.raw",
+		"haos.qcow2":                      "haos.qcow2",
+		"debian.iso":                      "debian.iso",
+	} {
+		if got := StoredImageName(in); got != want {
+			t.Errorf("StoredImageName(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
 func TestVMGetDecodesConfig(t *testing.T) {
 	f := newFake(t, false)
 	f.vmInstances = map[int]map[string]any{

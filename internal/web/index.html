@@ -1182,6 +1182,8 @@ dialog#images-dialog { max-width: 570px; }
 }
 .iso-chosen-name { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: clip; }
 .iso-chosen.unset .iso-chosen-name { color: var(--muted); }
+/* A refused file (a compressed one) shows its reason in full. */
+.iso-chosen-name.bad { white-space: normal; color: var(--bad-tx); }
 .iso-chosen-size { color: var(--muted); white-space: nowrap; }
 .iso-upload-row progress { flex: 1; min-width: 0; }
 .iso-upload-row .auth-hint { margin: 0; min-width: 9em; text-align: end; white-space: nowrap; }
@@ -1473,7 +1475,7 @@ dialog#images-dialog { max-width: 570px; }
 
 <dialog id="images-dialog" aria-labelledby="images-title">
   <h2 id="images-title" class="card-title" data-i18n="common.images">images</h2>
-  <p class="auth-hint" data-i18n="images.iso_installers_and_disk">ISO installers and disk images: .iso, .img, .raw, .qcow2, .vmdk, .vhdx and .vdi. The create wizard lists the ISOs.</p>
+  <p class="auth-hint" data-i18n="images.iso_installers_and_disk">ISO installers and disk images: .iso, .img, .raw, .qcow2, .qed, .vmdk, .vhdx and .vdi. A download by URL can also end in .xz or .gz: Pademelon decompresses it. The create wizard lists the ISOs and the disk images.</p>
   <p class="auth-hint" id="img-location-note"></p>
   <label class="ctl"><span data-i18n="common.source">source</span>
     <select id="img-source" aria-label="image source" data-i18n-aria="common.image_source">
@@ -1485,7 +1487,7 @@ dialog#images-dialog { max-width: 570px; }
     <div class="img-pane" id="img-pane-file">
       <div class="ctl"><span data-i18n="common.file">file</span>
         <button type="button" id="iso-browse" title="choose an image file on this computer" data-i18n-title="images.choose_an_image_file" data-i18n="images.choose_a_file">choose a file</button>
-        <input type="file" id="iso-file" accept=".iso,.img,.raw,.qcow2,.vmdk,.vhdx,.vdi" aria-label="image file to upload" hidden data-i18n-aria="images.image_file_to_upload">
+        <input type="file" id="iso-file" accept=".iso,.img,.raw,.qcow2,.qed,.vmdk,.vhdx,.vdi" aria-label="image file to upload" hidden data-i18n-aria="images.image_file_to_upload">
       </div>
       <div class="iso-chosen" id="iso-chosen" aria-live="polite">
         <span class="iso-chosen-name" id="iso-chosen-name" data-i18n="images.no_image_selected">no image selected</span>
@@ -1786,6 +1788,10 @@ dialog#images-dialog { max-width: 570px; }
         <input type="text" id="create-zvol-name" placeholder="new_vm-disk1" spellcheck="false" data-i18n-placeholder="create.new_vm_disk1">
       </label>
       <p class="auth-hint" data-i18n="create.a_disk_is_added">a disk is added when both a location and a name are set.</p>
+      <label class="ctl" title="an empty disk, or a disk image from the image location; the job writes the image into the new zvol" data-i18n-title="create.disk_image_title"><span data-i18n="create.disk_start_from">disk — start from</span>
+        <select id="create-disk-image" aria-label="Disk image" data-i18n-aria="create.disk_image_aria"></select>
+      </label>
+      <p class="auth-hint" id="create-disk-image-note" hidden></p>
       <label class="ctl" title="size of the new disk in GiB" data-i18n-title="create.size_of_the_new"><span data-i18n="create.disk_size_gib">disk — size (GiB)</span>
         <input type="number" id="create-disk-size" min="1" max="65536" value="20">
       </label>
@@ -3278,7 +3284,11 @@ const IMG_POLL_MS = 1000;
 
 // IMAGE_NAME_RE matches a file name that the image location accepts. The
 // server checks the name again.
-const IMAGE_NAME_RE = /^[^./\\][^/\\]*\.(iso|img|raw|qcow2|vmdk|vhdx|vdi)$/i;
+const IMAGE_NAME_RE = /^[^./\\][^/\\]*\.(iso|img|raw|qcow2|qed|vmdk|vhdx|vdi)$/i;
+// COMPRESSED_RE matches the suffixes that a URL download decompresses on
+// its way to the NAS, as SplitCompression in Go does.
+const COMPRESSED_RE = /\.(xz|gz)$/i;
+const COMPRESSION_NAMES = { xz: "xz", gz: "gzip" };
 
 // imgAllowLan mirrors PADAMELON_IMAGE_URL_ALLOW_LAN. The download list
 // tells the page the value.
@@ -3350,12 +3360,30 @@ function showLanNote() {
   return refused;
 }
 
-// imgNameFromURL gives the last part of the URL path, as the server
-// does. The name field shows it as its placeholder.
+// imgNameFromURL gives the name that a download gets in the dataset, as
+// the server does: the last part of the URL path, without a .xz or .gz
+// suffix.
 function imgNameFromURL(raw) {
   try {
     const parts = new URL(raw).pathname.split("/");
-    return decodeURIComponent(parts[parts.length - 1] || "");
+    return storedImageName(decodeURIComponent(parts[parts.length - 1] || "").replace(COMPRESSED_RE, ""));
+  } catch (e) {
+    return "";
+  }
+}
+
+// storedImageName gives the name of an image in the dataset, as
+// StoredImageName in Go does: an .img file is saved as .raw, because
+// TrueNAS imports .raw and not .img into a VM disk.
+function storedImageName(name) {
+  return name.replace(/\.img$/i, ".raw");
+}
+
+// imgCompression gives the compression of a URL ("xz", "gzip"), or "".
+function imgCompression(raw) {
+  try {
+    const m = COMPRESSED_RE.exec(new URL(raw).pathname);
+    return m ? COMPRESSION_NAMES[m[1].toLowerCase()] : "";
   } catch (e) {
     return "";
   }
@@ -3388,7 +3416,9 @@ function showURLName(given) {
   imgName.classList.toggle("unset", !url && !given);
   markBad(imgName, !!url && !given && !ok);
   if (!url && !given) imgName.textContent = tr("images.from_the_url");
-  else if (ok || given) imgName.textContent = name;
+  else if (given) imgName.textContent = name;
+  else if (ok) imgName.textContent = imgCompression(url)
+    ? tr("images.name_decompressed", { name, kind: imgCompression(url) }) : name;
   else imgName.textContent = name ? tr("images.bad_name", { name }) : tr("images.url_no_name");
 }
 
@@ -3411,7 +3441,8 @@ function paintImageButton() {
   isoUploadBtn.textContent = tr(url ? "images.download" : "common.upload");
   isoUploadBtn.title = tr(url ? "images.download_title" : "images.upload_title");
   const lanRefused = showLanNote();
-  isoUploadBtn.disabled = shaBad || (url ? lanRefused || !IMAGE_NAME_RE.test(imgNameFromURL(imgURL.value.trim())) : !isoFile.files.length);
+  isoUploadBtn.disabled = shaBad || (url ? lanRefused || !IMAGE_NAME_RE.test(imgNameFromURL(imgURL.value.trim()))
+    : !isoFile.files.length || !IMAGE_NAME_RE.test(isoFile.files[0].name));
 }
 
 // showChosenIso writes the chosen file into the chosen line, so the user
@@ -3419,7 +3450,14 @@ function paintImageButton() {
 function showChosenIso() {
   const file = isoFile.files[0];
   isoChosen.classList.toggle("unset", !file);
-  isoChosenName.textContent = file ? file.name : tr("images.no_image_selected");
+  // The browser cannot decompress xz, so a compressed file does not
+  // upload. A download by URL decompresses it on the server.
+  const packed = !!file && COMPRESSED_RE.test(file.name);
+  const stored = file ? storedImageName(file.name) : "";
+  isoChosenName.textContent = !file ? tr("images.no_image_selected")
+    : packed ? tr("images.upload_compressed", { name: file.name })
+    : stored !== file.name ? tr("images.saved_as", { name: file.name, stored }) : file.name;
+  markBad(isoChosenName, packed);
   isoChosen.title = file ? file.name : "";
   isoChosenSize.textContent = file ? fmtBytes(file.size) : "";
   paintImageButton();
@@ -3502,8 +3540,13 @@ function startUpload() {
   xhr.onload = () => {
     if (xhr.status === 200) {
       let checked = false;
-      try { checked = JSON.parse(xhr.responseText).sha256 === "matches"; } catch (e) {}
-      imageDone(tr(checked ? "images.uploaded_checked" : "images.uploaded_unchecked", { name: file.name }), true);
+      let stored = file.name;
+      try {
+        const reply = JSON.parse(xhr.responseText);
+        checked = reply.sha256 === "matches";
+        stored = reply.uploaded || stored;
+      } catch (e) {}
+      imageDone(tr(checked ? "images.uploaded_checked" : "images.uploaded_unchecked", { name: stored }), true);
       return;
     }
     let msg = "HTTP " + xhr.status;
@@ -3568,7 +3611,14 @@ async function pollDownloads() {
     return;
   }
   if (job.state === "running") {
-    setImgProgress(job.bytes, job.total, job.total > 0 ? "" : tr("images.of_unknown", { size: fmtBytes(job.bytes) }));
+    let note = job.total > 0 ? "" : tr("images.of_unknown", { size: fmtBytes(job.bytes) });
+    // The bytes of a compressed download count the compressed file.
+    if (job.compression) {
+      note = job.total > 0
+        ? tr("images.decompressing", { done: fmtBytes(job.bytes), total: fmtBytes(job.total) })
+        : tr("images.decompressing_unknown", { done: fmtBytes(job.bytes) });
+    }
+    setImgProgress(job.bytes, job.total, note);
     if (imagesDialog.open) imgPoll = setTimeout(pollDownloads, IMG_POLL_MS);
     return;
   }
@@ -3958,6 +4008,9 @@ function addDeviceFormHtml(type) {
       `<select id="add-disk-location">${opt(locs, savedSetting("pademelon.zvolLocation") || locs[0])}</select>`);
     html += field(tr("create.name_of_the_new"), tr("common.zvol_name"),
       `<input type="text" id="add-disk-zvol" value="${esc((editCfg.vm.name || "vm") + "-disk" + n)}" spellcheck="false">`);
+    html += field(tr("create.disk_image_title"), tr("create.disk_start_from"),
+      `<select id="add-disk-image" aria-label="${trh("create.disk_image_aria")}"></select>`);
+    html += `<p class="auth-hint" id="add-disk-image-note" hidden></p>`;
     html += field(tr("create.size_of_the_new"), tr("edit.size_gib"),
       `<input type="number" id="add-disk-size" min="1" max="65536" value="20">`);
     html += field(tr("create.ahci_works_in_every"), tr("edit.bus"),
@@ -4019,6 +4072,7 @@ function addDeviceBody(type) {
       location: v("add-disk-location"), zvol: v("add-disk-zvol"), sizeGiB: n("add-disk-size"),
       bus: v("add-disk-bus"), ioType: v("add-disk-iotype"),
       logicalSector: n("add-disk-logical"), physicalSector: n("add-disk-physical"),
+      image: v("add-disk-image") ? { dataset: savedSetting(IMAGE_LOCATION_KEY), name: v("add-disk-image") } : "",
     }) };
   }
   if (type === "nic") {
@@ -4134,6 +4188,23 @@ editBody.addEventListener("change", async (e) => {
     }
     form.innerHTML = type ? addDeviceFormHtml(type) : "";
     form.hidden = !type;
+    if (type === "disk") {
+      const sel = document.getElementById("add-disk-image");
+      fillDiskImageSelect(sel, editCfg.diskImages || []);
+      // TrueNAS does not write into a disk of a running VM.
+      const vm = latestVMs.find(v => v.domain === editDomain);
+      if (vm && vm.running && sel.options.length > 1) {
+        sel.disabled = true;
+        const note = document.getElementById("add-disk-image-note");
+        note.textContent = tr("edit.image_needs_stop");
+        note.hidden = false;
+      }
+    }
+    return;
+  }
+  if (e.target.id === "add-disk-image") {
+    diskImagePicked(e.target, document.getElementById("add-disk-size"), document.getElementById("add-disk-image-note"),
+      savedSetting(IMAGE_LOCATION_KEY));
     return;
   }
   if (e.target.id === "add-display-type") {
@@ -4356,7 +4427,7 @@ function refreshCreateDependents() {
   document.getElementById("create-ovmf").disabled = !uefi;
 
   const diskOn = !!(createZvolLoc.value && document.getElementById("create-zvol-name").value.trim());
-  for (const id of ["create-disk-size", "create-disk-bus", "create-disk-iotype", "create-disk-logical"]) {
+  for (const id of ["create-disk-image", "create-disk-size", "create-disk-bus", "create-disk-iotype", "create-disk-logical"]) {
     document.getElementById(id).disabled = !diskOn;
   }
   const logical = document.getElementById("create-disk-logical");
@@ -4412,6 +4483,7 @@ function paintWizard() {
   // The button is only useful if this user can list the datasets. The
   // images button shows for the same rights (full admin on TrueNAS).
   createISOPick.hidden = !!image || btnImages.hidden;
+  fillDiskImageSelect(createDiskImage, wizardList.diskImages || []);
   fillSelect(createZvolLoc, datasetList || [], tr("common.pick_a_dataset"));
   const savedZvol = savedSetting("pademelon.zvolLocation");
   if (savedZvol) createZvolLoc.value = savedZvol;
@@ -4478,12 +4550,67 @@ cpuModeSel.addEventListener("change", () => {
 btnCreate.addEventListener("click", openWizard);
 document.getElementById("create-cancel").addEventListener("click", () => createDialog.close());
 
+// DISK_IMAGE_SIZE_NOTE: the size of a raw image file is its disk size;
+// a qcow2, vmdk, vhdx, vdi or qed file is often much smaller than its
+// disk. The size field starts at the file size, rounded up to whole GiB.
+const GiB = 1024 * 1024 * 1024;
+
+// fillDiskImageSelect makes the "start from" picker: an empty disk
+// first, then each disk image with its file size.
+function fillDiskImageSelect(sel, images) {
+  sel.textContent = "";
+  const empty = document.createElement("option");
+  empty.value = "";
+  empty.textContent = tr("create.empty_disk");
+  sel.appendChild(empty);
+  for (const img of images) {
+    const opt = document.createElement("option");
+    opt.value = img.name;
+    opt.dataset.size = String(img.size || 0);
+    opt.textContent = tr("create.image_option", { name: img.name, size: fmtBytes(img.size || 0) });
+    sel.appendChild(opt);
+  }
+}
+
+// diskImagePicked sets the size field and the note for a picked image.
+// The size never goes down: a size that the user typed stays if it is
+// larger.
+// It asks the NAS for the disk size of the image (qemu-img info): a qcow2
+// file is often much smaller than its disk, and the import refuses a zvol
+// that is too small.
+async function diskImagePicked(sel, sizeInput, note, dataset) {
+  const name = sel.value;
+  note.hidden = !name;
+  if (!name) return;
+  note.textContent = tr("create.image_checking");
+  let bytes = 0;
+  try {
+    const res = await fetch("/api/image/virtual-size?dataset=" + encodeURIComponent(dataset) +
+      "&name=" + encodeURIComponent(name), { cache: "no-store" });
+    if (!res.ok) throw new Error(serverText((await res.text()).trim()) || "HTTP " + res.status);
+    bytes = (await res.json()).size || 0;
+  } catch (err) {
+    note.textContent = tr("create.image_size_unknown", { err: err.message });
+    return;
+  }
+  if (sel.value !== name) return; // the user picked another image meanwhile
+  const gib = Math.max(1, Math.ceil(bytes / GiB));
+  if ((Number(sizeInput.value) || 0) < gib) sizeInput.value = String(gib);
+  sizeInput.min = String(gib);
+  note.textContent = tr("create.image_note", { gib });
+}
+
+const createDiskImage = document.getElementById("create-disk-image");
+createDiskImage.addEventListener("change", () => diskImagePicked(createDiskImage,
+  document.getElementById("create-disk-size"), document.getElementById("create-disk-image-note"), wizardImage));
+
 createSubmit.addEventListener("click", async () => {
   const opts = { name: document.getElementById("create-name").value.trim() };
   Object.assign(opts, readCreateFields(CREATE_VM_FIELDS));
   if (createISO.value) opts.iso = { dataset: wizardImage, name: createISO.value };
   if (createZvolLoc.value && document.getElementById("create-zvol-name").value.trim()) {
     opts.disk = readCreateFields(CREATE_DISK_FIELDS);
+    if (createDiskImage.value) opts.disk.image = { dataset: wizardImage, name: createDiskImage.value };
   }
   if (createNic.value) opts.nic = readCreateFields(CREATE_NIC_FIELDS);
   opts.display = readCreateFields(CREATE_DISPLAY_FIELDS);
@@ -5891,6 +6018,7 @@ const STEP_KEYS = {
   "autostart": "step.autostart",
   "clone": "step.clone",
   "disk names": "step.disk_names",
+  "import": "step.import",
   "update": "step.update",
   "device-update": "step.device_update",
   "device-add": "step.device_add",

@@ -201,6 +201,7 @@ const (
 	StepCreate    = "create"
 	StepCdrom     = "iso"
 	StepDisk      = "disk"
+	StepImport    = "import" // a disk image written into the new disk
 	StepNic       = "nic"
 	StepDisplay   = "display"
 	StepAutostart = "autostart"

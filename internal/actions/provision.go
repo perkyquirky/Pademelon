@@ -83,6 +83,17 @@ type CreateDisk struct {
 	IOType         string `json:"ioType"`
 	LogicalSector  int    `json:"logicalSector"`
 	PhysicalSector int    `json:"physicalSector"`
+	// Image is a disk image from the image location. The job makes the
+	// zvol at SizeGiB, then writes the image into it. Nil makes an empty
+	// disk.
+	Image *CreateImage `json:"image"`
+}
+
+// CreateImage is a disk image file (.img, .qcow2, ...) in the image
+// location.
+type CreateImage struct {
+	Dataset string `json:"dataset"`
+	Name    string `json:"name"`
 }
 
 // CreateISO is an installer ISO from the settings' image location.
@@ -124,6 +135,8 @@ type VMProvisioner interface {
 	VMDelete(ctx context.Context, id int, zvols bool) error
 	VMSetAutostart(ctx context.Context, id int, on bool) error
 	VMAttachDisk(ctx context.Context, vmID, order int, d truenas.DiskDevice) error
+	// ConvertImage writes a disk image into an existing zvol.
+	ConvertImage(ctx context.Context, dataset, name, zvol string) error
 	VMAttachCdrom(ctx context.Context, vmID, order int, path string) error
 	VMAttachNic(ctx context.Context, vmID, order int, d truenas.NicDevice) error
 	VMAttachDisplay(ctx context.Context, vmID, order int, d truenas.DisplayDevice) error
@@ -417,6 +430,9 @@ func createSteps(opts CreateVMOpts) []JobStep {
 	}
 	if opts.Disk != nil {
 		steps = append(steps, JobStep{Name: StepDisk, State: StepPending})
+		if opts.Disk.Image != nil {
+			steps = append(steps, JobStep{Name: StepImport, State: StepPending})
+		}
 	}
 	if opts.NIC != nil {
 		steps = append(steps, JobStep{Name: StepNic, State: StepPending})
@@ -515,6 +531,13 @@ func (s *Store) provisionCreate(ctx context.Context, job *Job, opts CreateVMOpts
 		}
 		kept = append(kept, zvol)
 		s.setStep(job, StepDisk, StepDone, zvol)
+		if img := opts.Disk.Image; img != nil {
+			s.setStep(job, StepImport, StepActive, img.Name)
+			if err := p.ConvertImage(ctx, img.Dataset, img.Name, zvol); err != nil {
+				return "", rollback(StepImport, err)
+			}
+			s.setStep(job, StepImport, StepDone, img.Name)
+		}
 	}
 	if opts.NIC != nil {
 		s.setStep(job, StepNic, StepActive, "")
@@ -621,6 +644,15 @@ func normalizeDisk(d *CreateDisk) error {
 	}
 	if d.SizeGiB < 1 || d.SizeGiB > 65536 {
 		return fmt.Errorf("%w: disk size %d GiB is not between 1 and 65536", ErrBadCreate, d.SizeGiB)
+	}
+	if d.Image != nil {
+		if err := truenas.ValidDatasetName(d.Image.Dataset); err != nil {
+			return fmt.Errorf("%w: disk image location: %v", ErrBadCreate, err)
+		}
+		if err := truenas.ValidImageName(d.Image.Name); err != nil || !truenas.IsDiskImage(d.Image.Name) {
+			return fmt.Errorf("%w: %q is not a disk image (%s)", ErrBadCreate, d.Image.Name,
+				strings.Join(truenas.DiskImageExtensions, ", "))
+		}
 	}
 	switch d.Bus {
 	case "":
@@ -1233,6 +1265,14 @@ func (s *Store) SubmitDeviceAdd(ctx context.Context, opts DeviceAddOpts) (*Job, 
 				// The middleware can make the zvol and then fail the
 				// attach, so name it for a manual check.
 				return "", fmt.Errorf("%w — check whether zvol %s exists without a VM", err, zvol)
+			}
+			if img := opts.Disk.Image; img != nil {
+				// The disk is attached and empty. A failed import keeps
+				// it, and the message says so.
+				if err := p.ConvertImage(ctx, img.Dataset, img.Name, zvol); err != nil {
+					return "", fmt.Errorf("%w — the empty disk %s stays attached; remove it, or import again", err, zvol)
+				}
+				return "added disk " + zvol + " from " + img.Name, nil
 			}
 			return "added disk " + zvol, nil
 		case opts.NIC != nil:

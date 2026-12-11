@@ -502,6 +502,8 @@ func (s *Server) handleISOUpload(w http.ResponseWriter, r *http.Request) {
 				s.actionJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 				return
 			}
+			// An .img file is saved as .raw, so it can become a VM disk.
+			name = truenas.StoredImageName(name)
 			ctx, cancel := context.WithTimeout(r.Context(), clocks.ImageUploadTimeout)
 			defer cancel()
 			s.log.Info("image upload started", "dataset", dataset, "name", name, "sha256", sum != "")

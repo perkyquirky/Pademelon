@@ -1,6 +1,8 @@
 package imagefetch
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -15,6 +17,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/ulikunitz/xz"
 )
 
 // fakeUploader reads the whole body, as the middleware does, and keeps
@@ -111,7 +115,7 @@ func TestGuardedClientRefusesLoopback(t *testing.T) {
 
 func TestCheck(t *testing.T) {
 	good := Request{Dataset: "tank/isos", URL: "https://example.org/dl/alpine-virt-3.20.iso?token=x"}
-	_, name, _, err := check(good)
+	_, name, _, _, err := check(good)
 	if err != nil || name != "alpine-virt-3.20.iso" {
 		t.Fatalf("check = %q, %v", name, err)
 	}
@@ -126,12 +130,116 @@ func TestCheck(t *testing.T) {
 		{Dataset: "tank/isos", URL: good.URL, Name: ".hidden.iso"},
 		{Dataset: "tank/isos", URL: good.URL, SHA256: "abc"},
 	} {
-		if _, _, _, err := check(bad); !errors.Is(err, ErrBadRequest) {
+		if _, _, _, _, err := check(bad); !errors.Is(err, ErrBadRequest) {
 			t.Errorf("check(%+v) = %v, want ErrBadRequest", bad, err)
 		}
 	}
-	if _, name, _, err := check(Request{Dataset: "tank/isos", URL: "https://example.org/download", Name: "disk.qcow2"}); err != nil || name != "disk.qcow2" {
+	if _, name, _, _, err := check(Request{Dataset: "tank/isos", URL: "https://example.org/download", Name: "disk.qcow2"}); err != nil || name != "disk.qcow2" {
 		t.Errorf("a given name = %q, %v", name, err)
+	}
+	// A compressed image keeps its name without the suffix. A compressed
+	// file that is not an image is still refused.
+	for url, want := range map[string][2]string{
+		"https://example.org/os.img.xz":         {"os.raw", "xz"},
+		"https://example.org/haos_ova.qcow2.XZ": {"haos_ova.qcow2", "xz"},
+		"https://example.org/disk.raw.gz":       {"disk.raw", "gzip"},
+	} {
+		_, name, _, kind, err := check(Request{Dataset: "tank/isos", URL: url})
+		if err != nil || name != want[0] || kind != want[1] {
+			t.Errorf("check(%s) = %q, %q, %v; want %q, %q", url, name, kind, err, want[0], want[1])
+		}
+	}
+	for _, url := range []string{"https://example.org/a.tar.gz", "https://example.org/a.xz"} {
+		if _, _, _, _, err := check(Request{Dataset: "tank/isos", URL: url}); !errors.Is(err, ErrBadRequest) {
+			t.Errorf("check(%s) = %v, want ErrBadRequest", url, err)
+		}
+	}
+}
+
+// compressed gives body compressed with kind.
+func compressed(t *testing.T, kind, body string) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	var w io.WriteCloser
+	switch kind {
+	case "xz":
+		xw, err := xz.NewWriter(&buf)
+		if err != nil {
+			t.Fatal(err)
+		}
+		w = xw
+	case "gzip":
+		w = gzip.NewWriter(&buf)
+	}
+	if _, err := io.WriteString(w, body); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+// TestCompressedDownload checks that an xz or gzip download reaches the
+// uploader decompressed, under the name without the suffix. The hash is
+// the hash of the compressed file, as the publishers give it.
+func TestCompressedDownload(t *testing.T) {
+	plain := strings.Repeat("disk-image-bytes ", 5000)
+	for kind, suffix := range map[string]string{"xz": ".xz", "gzip": ".gz"} {
+		t.Run(kind, func(t *testing.T) {
+			packed := compressed(t, kind, plain)
+			sum := sha256.Sum256(packed)
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Length", strconv.Itoa(len(packed)))
+				_, _ = w.Write(packed)
+			}))
+			defer srv.Close()
+			up := &fakeUploader{}
+			f := New(Config{Uploader: up, Log: quiet(), Client: http.DefaultClient})
+
+			job, err := f.Start(Request{Dataset: "tank/isos", URL: srv.URL + "/os.img" + suffix, SHA256: hex.EncodeToString(sum[:])})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if job.Name != "os.raw" || job.Compression != kind {
+				t.Errorf("job name %q, compression %q", job.Name, job.Compression)
+			}
+			end := waitEnd(t, f, job.ID)
+			if end.State != StateOK || end.Bytes != int64(len(packed)) || !strings.Contains(end.Detail, "decompressed from "+kind) {
+				t.Errorf("job = %+v", end)
+			}
+			if up.got["tank/isos/os.raw"] != plain {
+				t.Error("the uploader did not get the decompressed body")
+			}
+
+			// A hash of the decompressed file is not the hash of the
+			// download, so the job fails.
+			plainSum := sha256.Sum256([]byte(plain))
+			job, _ = f.Start(Request{Dataset: "tank/isos", URL: srv.URL + "/b.img" + suffix, SHA256: hex.EncodeToString(plainSum[:])})
+			if end := waitEnd(t, f, job.ID); end.State != StateFailed || !strings.Contains(end.Detail, "SHA-256") {
+				t.Errorf("wrong hash job = %+v", end)
+			}
+		})
+	}
+}
+
+// TestCorruptCompressedDownload checks that a body that is not valid xz
+// fails, and that the message tells the user about the partial file.
+func TestCorruptCompressedDownload(t *testing.T) {
+	packed := compressed(t, "xz", strings.Repeat("x", 100000))
+	packed[len(packed)/2] ^= 0xff
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Length", strconv.Itoa(len(packed)))
+		_, _ = w.Write(packed)
+	}))
+	defer srv.Close()
+	f := New(Config{Uploader: &fakeUploader{}, Log: quiet(), Client: http.DefaultClient})
+	job, _ := f.Start(Request{Dataset: "tank/isos", URL: srv.URL + "/os.img.xz"})
+	if end := waitEnd(t, f, job.ID); end.State != StateFailed || !strings.Contains(end.Detail, "Delete it") {
+		t.Errorf("corrupt job = %+v", end)
+	}
+	if _, err := f.Start(Request{Dataset: "tank/isos", URL: "https://example.org/a.txt.gz"}); !errors.Is(err, ErrBadRequest) {
+		t.Errorf("a .txt.gz = %v, want ErrBadRequest", err)
 	}
 }
 

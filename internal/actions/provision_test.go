@@ -34,6 +34,7 @@ type fakeProvisioner struct {
 	attachOrders []int // the order of each attach call
 	attachDisks  []truenas.DiskDevice
 	attachPaths  []string // cd-rom paths
+	converts     []string // disk image imports, "dataset/name -> zvol"
 }
 
 func (f *fakeProvisioner) noteOrder(order int) {
@@ -97,6 +98,13 @@ func (f *fakeProvisioner) VMAttachDisk(ctx context.Context, vmID, order int, d t
 	f.attachDisks = append(f.attachDisks, d)
 	f.mu.Unlock()
 	return f.attach("disk")()
+}
+
+func (f *fakeProvisioner) ConvertImage(ctx context.Context, dataset, name, zvol string) error {
+	f.mu.Lock()
+	f.converts = append(f.converts, dataset+"/"+name+" -> "+zvol)
+	f.mu.Unlock()
+	return f.attach("import")()
 }
 
 func (f *fakeProvisioner) VMAttachCdrom(ctx context.Context, vmID, order int, path string) error {
@@ -217,6 +225,81 @@ func TestCreateVMRollbackKeepsZvols(t *testing.T) {
 	}
 	if states["nic"] != StepFailed || states["display"] != StepSkipped || states["autostart"] != StepSkipped {
 		t.Errorf("step states = %v, want nic failed, display and autostart skipped", states)
+	}
+}
+
+// TestCreateVMFromDiskImage checks a disk from a disk image: the job
+// makes the zvol, then writes the image into it, as its own step.
+func TestCreateVMFromDiskImage(t *testing.T) {
+	fp := &fakeProvisioner{}
+	s := newProvisionStore(fp)
+	opts := fullCreateOpts()
+	opts.Disk.Image = &CreateImage{Dataset: "tank/isos", Name: "haos.qcow2"}
+
+	job, err := s.SubmitCreateVM(opts)
+	if err != nil {
+		t.Fatalf("SubmitCreateVM: %v", err)
+	}
+	done := waitForJob(t, s, job.ID, StateOK)
+	want := []string{"create", "iso", "disk", "import", "nic", "display", "autostart"}
+	if strings.Join(fp.calls, " ") != strings.Join(want, " ") {
+		t.Errorf("calls = %v, want %v", fp.calls, want)
+	}
+	if len(fp.converts) != 1 || fp.converts[0] != "tank/isos/haos.qcow2 -> nvme/vms/new_vm-disk1" {
+		t.Errorf("converts = %v", fp.converts)
+	}
+	var names []string
+	for _, st := range done.Steps {
+		names = append(names, st.Name)
+	}
+	if strings.Join(names, " ") != "create iso disk import nic display autostart" {
+		t.Errorf("steps = %v", names)
+	}
+}
+
+// TestCreateVMImportFailRollsBack checks that a failed import deletes
+// the half-built VM, keeps the zvol and names it.
+func TestCreateVMImportFailRollsBack(t *testing.T) {
+	fp := &fakeProvisioner{failDevice: "import"}
+	s := newProvisionStore(fp)
+	opts := fullCreateOpts()
+	opts.Disk.Image = &CreateImage{Dataset: "tank/isos", Name: "haos.qcow2"}
+
+	job, err := s.SubmitCreateVM(opts)
+	if err != nil {
+		t.Fatalf("SubmitCreateVM: %v", err)
+	}
+	done := waitForState(t, s, job.ID, StateFailed)
+	if len(fp.deletes) != 1 || fp.deleteZvols[0] {
+		t.Errorf("rollback deletes = %v zvols %v, want one delete that keeps the zvols", fp.deletes, fp.deleteZvols)
+	}
+	if !strings.Contains(done.Detail, "nvme/vms/new_vm-disk1") {
+		t.Errorf("detail %q should name the kept zvol", done.Detail)
+	}
+	states := map[string]string{}
+	for _, st := range done.Steps {
+		states[st.Name] = st.State
+	}
+	if states["disk"] != StepDone || states["import"] != StepFailed || states["nic"] != StepSkipped {
+		t.Errorf("step states = %v", states)
+	}
+}
+
+// TestCreateVMRefusesBadDiskImage checks the image name and location
+// before the job starts.
+func TestCreateVMRefusesBadDiskImage(t *testing.T) {
+	s := newProvisionStore(&fakeProvisioner{})
+	for _, img := range []CreateImage{
+		{Dataset: "tank/isos", Name: "debian.iso"},
+		{Dataset: "tank/isos", Name: "noble.img"},
+		{Dataset: "tank/isos", Name: "../x.img"},
+		{Dataset: "", Name: "x.img"},
+	} {
+		opts := fullCreateOpts()
+		opts.Disk.Image = &img
+		if _, err := s.SubmitCreateVM(opts); !errors.Is(err, ErrBadCreate) {
+			t.Errorf("image %+v = %v, want ErrBadCreate", img, err)
+		}
 	}
 }
 
@@ -508,6 +591,49 @@ func TestSubmitDeviceAdd(t *testing.T) {
 			t.Errorf("%s: orders = %v, want [1005]", tc.name, fp.attachOrders)
 		}
 	}
+}
+
+// TestSubmitDeviceAddDiskImage checks a disk from a disk image in the
+// edit dialog: attach, then import; a failed import names the disk.
+func TestSubmitDeviceAddDiskImage(t *testing.T) {
+	for _, fail := range []bool{false, true} {
+		fp := &fakeProvisioner{devicesByID: map[int][]truenas.VMDevice{4: nil}}
+		if fail {
+			fp.failDevice = "import"
+		}
+		s := newProvisionStore(fp)
+		job, err := s.SubmitDeviceAdd(context.Background(), DeviceAddOpts{Domain: "4_alpine", VMID: 4,
+			Disk: &CreateDisk{Location: "tank/vms", Zvol: "alpine-disk2", SizeGiB: 10,
+				Image: &CreateImage{Dataset: "tank/isos", Name: "noble.raw"}}})
+		if err != nil {
+			t.Fatalf("fail=%v: %v", fail, err)
+		}
+		if strings.Join(fp.callsAfter(t, s, job.ID, fail), " ") != "disk import" {
+			t.Errorf("fail=%v: calls = %v, want [disk import]", fail, fp.calls)
+		}
+		if len(fp.converts) != 1 || fp.converts[0] != "tank/isos/noble.raw -> tank/vms/alpine-disk2" {
+			t.Errorf("fail=%v: converts = %v", fail, fp.converts)
+		}
+	}
+}
+
+// callsAfter waits for the job to end (failed or ok) and gives the calls.
+func (f *fakeProvisioner) callsAfter(t *testing.T, s *Store, id string, fail bool) []string {
+	t.Helper()
+	if fail {
+		done := waitForState(t, s, id, StateFailed)
+		if !strings.Contains(done.Detail, "tank/vms/alpine-disk2 stays attached") {
+			t.Errorf("failed import detail %q should name the empty disk", done.Detail)
+		}
+	} else {
+		done := waitForJob(t, s, id, StateOK)
+		if !strings.Contains(done.Detail, "from noble.raw") {
+			t.Errorf("detail %q should name the image", done.Detail)
+		}
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.calls
 }
 
 // TestSubmitDeviceAddOrderAndPaths checks the fallback order for a VM

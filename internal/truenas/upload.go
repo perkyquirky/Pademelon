@@ -20,7 +20,7 @@ import (
 
 // ImageExtensions are the file types that the image location keeps: ISO
 // installers, and disk images in the formats that qemu-img reads.
-var ImageExtensions = []string{".iso", ".img", ".raw", ".qcow2", ".vmdk", ".vhdx", ".vdi"}
+var ImageExtensions = []string{".iso", ".img", ".raw", ".qcow2", ".qed", ".vmdk", ".vhdx", ".vdi"}
 
 // ValidImageName accepts a plain file name with one of the
 // ImageExtensions. The name must have no slash, must not start with a

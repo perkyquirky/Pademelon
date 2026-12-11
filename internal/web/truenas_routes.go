@@ -138,11 +138,19 @@ func (s *Server) handleWizard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var isos []string
+	var disks []truenas.DiskImage
 	if image := r.URL.Query().Get("image"); image != "" {
 		if isos, err = s.wizard.ISOs(ctx, image); err != nil {
 			http.Error(w, err.Error(), http.StatusBadGateway)
 			return
 		}
+		if disks, err = s.wizard.DiskImages(ctx, image); err != nil {
+			http.Error(w, err.Error(), http.StatusBadGateway)
+			return
+		}
+	}
+	if disks == nil {
+		disks = []truenas.DiskImage{}
 	}
 	if vms == nil {
 		vms = []truenas.VMRow{}
@@ -155,7 +163,7 @@ func (s *Server) handleWizard(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
-	s.writeJSON(w, map[string]any{"vms": vms, "bridges": bridges, "isos": isos})
+	s.writeJSON(w, map[string]any{"vms": vms, "bridges": bridges, "isos": isos, "diskImages": disks})
 }
 
 // handleVMConfig collects all that the edit dialog shows when it opens.
@@ -200,11 +208,19 @@ func (s *Server) handleVMConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var isos []string
+	var disks []truenas.DiskImage
 	if image := r.URL.Query().Get("image"); image != "" {
 		if isos, err = s.wizard.ISOs(ctx, image); err != nil {
 			http.Error(w, err.Error(), http.StatusBadGateway)
 			return
 		}
+		if disks, err = s.wizard.DiskImages(ctx, image); err != nil {
+			http.Error(w, err.Error(), http.StatusBadGateway)
+			return
+		}
+	}
+	if disks == nil {
+		disks = []truenas.DiskImage{}
 	}
 	if devices == nil {
 		devices = []truenas.VMDevice{}
@@ -253,10 +269,29 @@ func (s *Server) handleVMConfig(w http.ResponseWriter, r *http.Request) {
 			"bootloaderOvmf":    inst.BootloaderOVMF,
 			"secureBoot":        inst.SecureBoot,
 		},
-		"devices": devices,
-		"bridges": bridges,
-		"isos":    isos,
+		"devices":    devices,
+		"bridges":    bridges,
+		"isos":       isos,
+		"diskImages": disks,
 	})
+}
+
+// handleVirtualSize gives the disk size of one disk image, so the page
+// can make the new zvol large enough before the import. The middleware
+// runs qemu-img info on the NAS.
+func (s *Server) handleVirtualSize(w http.ResponseWriter, r *http.Request) {
+	if s.wizard == nil {
+		http.Error(w, "middleware integration is off", http.StatusServiceUnavailable)
+		return
+	}
+	q := r.URL.Query()
+	size, err := s.wizard.VirtualSize(r.Context(), q.Get("dataset"), q.Get("name"))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	s.writeJSON(w, map[string]any{"size": size})
 }
 
 // handleDatasets serves the two location lists of the settings dialog.

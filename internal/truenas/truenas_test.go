@@ -60,6 +60,7 @@ type fakeMiddleware struct {
 	uploadAuth    string                      // its Authorization header
 	uploadFiles   []namedFile                 // the files the /_upload POST streamed
 	jobRows       []map[string]any            // canned rows for core.get_jobs
+	converts      []string                    // the params of each vm.device.convert
 
 	conns []*websocket.Conn // every accepted connection, for test-side kills
 
@@ -449,6 +450,16 @@ func newFake(t *testing.T, tls bool) *fakeMiddleware {
 				result = true
 			case "core.job_wait":
 				result = true
+			case "vm.device.virtual_size":
+				// 20 GiB, the disk of a small qcow2 file.
+				result = int64(20 << 30)
+			case "vm.device.convert":
+				// The middleware runs the convert as a job: the reply is
+				// the job id, and core.get_jobs gives its end.
+				f.mu.Lock()
+				f.converts = append(f.converts, p)
+				f.mu.Unlock()
+				result = 7
 			case "core.get_jobs":
 				f.mu.Lock()
 				rows := f.jobRows
