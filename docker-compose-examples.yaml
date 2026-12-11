@@ -43,7 +43,9 @@ services:
     # is stale. Do not adjust unless necessary.
       - "-stats-period=10s"
 
-    # Sets the level of logging: `debug`, `info`, `warn`, `error`
+    # Sets the level of logging: `debug`, `info`, `warn`, `error`.
+    # The PADAMELON_LOG_LEVEL environment variable does the same. Refer to
+    # documentation/configuration.md, "Logs".
       - "-log-level=info"
 
     # Sets the logging output format: `text` or `json`

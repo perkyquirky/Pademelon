@@ -136,6 +136,11 @@ const (
 	// calls have their own limit, -agent-timeout.
 	InspectBudget = 20 * time.Second
 
+	// SlowPoll is the time after which the poller logs a warning: for
+	// one VM that took this long, and for a whole poll that took this
+	// long. A healthy poll takes some milliseconds.
+	SlowPoll = 5 * time.Second
+
 	// JobRetention is how long finished jobs stay in the registry before
 	// the lazy sweep drops them. Long enough to audit what happened over a
 	// working session; short enough that the map cannot grow without bound.

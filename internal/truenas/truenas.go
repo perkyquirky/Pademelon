@@ -563,7 +563,20 @@ type rpcResponse struct {
 // request writes one request on the given connection and waits for the
 // reply the read loop delivers. Pending calls are registered under the
 // connection lock and dispatched by numeric id.
-func (c *Client) request(ctx context.Context, conn *websocket.Conn, method string, params ...any) (json.RawMessage, error) {
+func (c *Client) request(ctx context.Context, conn *websocket.Conn, method string, params ...any) (res json.RawMessage, err error) {
+	// One debug line for each call: the method, the time and the error.
+	// The parameters are not in the line. auth.login_ex sends
+	// the API key, and other calls can send a password.
+	start := time.Now()
+	defer func() {
+		if err != nil {
+			c.log.Debug("middleware call", "method", method,
+				"took", time.Since(start).Round(time.Millisecond), "err", err)
+			return
+		}
+		c.log.Debug("middleware call", "method", method,
+			"took", time.Since(start).Round(time.Millisecond), "bytes", len(res))
+	}()
 	if params == nil {
 		params = []any{} // nil marshals to null; the server demands an array
 	}
@@ -586,18 +599,18 @@ func (c *Client) request(ctx context.Context, conn *websocket.Conn, method strin
 	defer cancel()
 
 	c.writeMu.Lock()
-	err := conn.Write(cctx, websocket.MessageText, req)
+	err = conn.Write(cctx, websocket.MessageText, req)
 	c.writeMu.Unlock()
 	if err != nil {
 		return nil, fmt.Errorf("write %s: %w", method, err)
 	}
 
 	select {
-	case res := <-wait:
-		if res.err != nil {
-			return nil, fmt.Errorf("%s: %w", method, res.err)
+	case r := <-wait:
+		if r.err != nil {
+			return nil, fmt.Errorf("%s: %w", method, r.err)
 		}
-		return res.data, nil
+		return r.data, nil
 	case <-cctx.Done():
 		return nil, fmt.Errorf("%s: %w", method, cctx.Err())
 	}

@@ -899,6 +899,8 @@ func (s *Store) nudgePoller() {
 func (s *Store) setStep(job *Job, name, state, detail string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.cfg.Log.Debug("job step", "job", job.ID, "domain", job.Domain, "action", job.Action,
+		"step", name, "state", state, "detail", detail)
 	for i := range job.Steps {
 		if job.Steps[i].Name == name {
 			job.Steps[i].State = state

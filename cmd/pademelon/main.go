@@ -57,8 +57,8 @@ func main() {
 		trimSched    = flag.String("trim-schedule", "", "cron line for the global guest trim, e.g. \"0 3 * * 0\"; empty disables (default: $PADAMELON_TRIM_SCHEDULE)")
 		imageLAN     = flag.Bool("image-url-allow-lan", false, "let image downloads from a URL connect to private LAN addresses (default: $PADAMELON_IMAGE_URL_ALLOW_LAN)")
 		snapAutoRF   = flag.Duration("snapshot-auto-refresh", 0, "how often an open VM panel refetches its snapshot list, e.g. 60s; 0s disables (default: $PADAMELON_SNAPSHOT_AUTO_REFRESH)")
-		logLevel     = flag.String("log-level", "info", "debug, info, warn or error")
-		logFormat    = flag.String("log-format", "text", "text or json")
+		logLevel     = flag.String("log-level", "info", "debug, info, warn or error (default: $PADAMELON_LOG_LEVEL, then info)")
+		logFormat    = flag.String("log-format", "text", "text or json (default: $PADAMELON_LOG_FORMAT, then text)")
 		showVersion  = flag.Bool("version", false, "print version and exit")
 		healthcheck  = flag.Bool("healthcheck", false, "probe a running instance and exit 0 or 1")
 	)
@@ -165,7 +165,10 @@ func main() {
 		os.Exit(probe(*listen))
 	}
 
-	log, err := newLogger(*logLevel, *logFormat)
+	log, err := newLogger(
+		flagOrEnv("log-level", *logLevel, "PADAMELON_LOG_LEVEL"),
+		flagOrEnv("log-format", *logFormat, "PADAMELON_LOG_FORMAT"),
+	)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "pademelon:", err)
 		os.Exit(2)
@@ -507,12 +510,25 @@ func main() {
 // data and marks it stale, and the next tick connects again. A libvirtd
 // restart or a NAS reboot must never need a restart of this container.
 func pollLoop(ctx context.Context, src *libvirtsrc.Source, cache *model.Cache, interval time.Duration, nudge chan struct{}, log *slog.Logger) {
+	// A libvirt outage fails each poll in the same way. The loop logs the
+	// first failure and each new error at error level, and the repeats at
+	// debug level. It logs at info level when a poll works again.
+	lastErr := ""
 	poll := func() {
 		snap, err := src.Poll()
 		if err != nil {
-			log.Error("poll failed", "err", err)
+			if err.Error() != lastErr {
+				log.Error("poll failed; the same error again logs at debug level", "err", err)
+			} else {
+				log.Debug("poll failed again", "err", err)
+			}
+			lastErr = err.Error()
 			cache.SetError(err)
 			return
+		}
+		if lastErr != "" {
+			log.Info("poll works again")
+			lastErr = ""
 		}
 		cache.Set(snap)
 	}
@@ -720,7 +736,29 @@ func resolveSnapshotAutoRefresh(flagValue time.Duration) (time.Duration, error) 
 	return v, nil
 }
 
+// flagOrEnv returns the value of a flag that the command line sets. If
+// the command line does not set it, the function returns the environment
+// variable. If that is empty too, it returns the default of the flag.
+func flagOrEnv(name, value, env string) string {
+	set := false
+	flag.Visit(func(f *flag.Flag) {
+		if f.Name == name {
+			set = true
+		}
+	})
+	if !set {
+		if v := strings.TrimSpace(os.Getenv(env)); v != "" {
+			return v
+		}
+	}
+	return value
+}
+
+// newLogger makes the logger. The level and the format do not depend on
+// case, so DEBUG and debug are the same.
 func newLogger(level, format string) (*slog.Logger, error) {
+	level = strings.ToLower(strings.TrimSpace(level))
+	format = strings.ToLower(strings.TrimSpace(format))
 	var lv slog.Level
 	switch level {
 	case "debug":
@@ -732,7 +770,7 @@ func newLogger(level, format string) (*slog.Logger, error) {
 	case "error":
 		lv = slog.LevelError
 	default:
-		return nil, fmt.Errorf("unknown log level %q", level)
+		return nil, fmt.Errorf("unknown log level %q: use debug, info, warn or error", level)
 	}
 
 	opts := &slog.HandlerOptions{Level: lv}
@@ -742,7 +780,7 @@ func newLogger(level, format string) (*slog.Logger, error) {
 	case "json":
 		return slog.New(slog.NewJSONHandler(os.Stdout, opts)), nil
 	default:
-		return nil, fmt.Errorf("unknown log format %q", format)
+		return nil, fmt.Errorf("unknown log format %q: use text or json", format)
 	}
 }
 

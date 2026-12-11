@@ -133,6 +133,13 @@ type Source struct {
 	// poll that must show a domain without new data.
 	inspecting map[string]string
 	lastRows   map[string]model.VM
+	// readErrs holds, by domain and read, the error of each read that
+	// failed in the last poll. noteRead logs a failure once, and not
+	// again in each poll.
+	readErrs map[string]string
+	// lastPollVMs is the number of VMs in the last poll, or -1 before
+	// the first poll. logPoll uses it.
+	lastPollVMs int
 	// inspectBudget is clocks.InspectBudget. Tests make it short.
 	inspectBudget time.Duration
 
@@ -203,6 +210,8 @@ func New(cfg Config) *Source {
 		agentEvents:    map[int32]time.Time{},
 		subscribe:      subscribeAgentLifecycle,
 		inspecting:     map[string]string{},
+		readErrs:       map[string]string{},
+		lastPollVMs:    -1,
 		lastRows:       map[string]model.VM{},
 		inspectBudget:  clocks.InspectBudget,
 	}
@@ -416,7 +425,7 @@ func (s *Source) Poll() (model.Snapshot, error) {
 		return model.Snapshot{}, fmt.Errorf("list domains: %w", err)
 	}
 
-	vms := s.collect(domains, func(d libvirt.Domain) model.VM { return s.inspect(conn, d) })
+	vms, slowest, slowestTook := s.collect(domains, func(d libvirt.Domain) model.VM { return s.inspect(conn, d) })
 
 	withAgent := 0
 	for _, v := range vms {
@@ -426,6 +435,7 @@ func (s *Source) Poll() (model.Snapshot, error) {
 	}
 
 	took := time.Since(start)
+	s.logPoll(len(vms), withAgent, took, slowest, slowestTook)
 	s.log.Info("poll ok",
 		"vms", len(vms),
 		"with_agent", withAgent,
@@ -453,11 +463,12 @@ const (
 // One stuck domain thus cannot stop the data of the other domains. A
 // domain whose inspect did not return gets its last row. The inspect
 // continues, and the next poll does not start a second one on it.
-func (s *Source) collect(domains []libvirt.Domain, inspect func(libvirt.Domain) model.VM) []model.VM {
-	vms := make([]model.VM, len(domains))
+func (s *Source) collect(domains []libvirt.Domain, inspect func(libvirt.Domain) model.VM) (vms []model.VM, slowest string, slowestTook time.Duration) {
+	vms = make([]model.VM, len(domains))
 	type result struct {
-		i  int
-		vm model.VM
+		i    int
+		vm   model.VM
+		took time.Duration
 	}
 	results := make(chan result, len(domains))
 
@@ -492,12 +503,17 @@ func (s *Source) collect(domains []libvirt.Domain, inspect func(libvirt.Domain) 
 		go func(i int, d libvirt.Domain) {
 			sem <- struct{}{}
 			defer func() { <-sem }()
+			start := time.Now()
 			vm := inspect(d)
+			took := time.Since(start)
+			if took >= clocks.SlowPoll {
+				s.log.Warn("slow VM poll", "domain", d.Name, "took", took.Round(time.Millisecond))
+			}
 			s.mu.Lock()
 			delete(s.inspecting, d.Name)
 			s.lastRows[d.Name] = vm
 			s.mu.Unlock()
-			results <- result{i, vm}
+			results <- result{i, vm, took}
 		}(i, d)
 	}
 
@@ -510,6 +526,9 @@ wait:
 		case r := <-results:
 			vms[r.i] = r.vm
 			got[r.i] = true
+			if r.took > slowestTook {
+				slowest, slowestTook = domains[r.i].Name, r.took
+			}
 			waiting--
 		case <-deadline.C:
 			break wait
@@ -526,13 +545,47 @@ wait:
 		}
 		vms[i] = s.overdueRowLocked(d, s.inspecting[d.Name])
 	}
-	// Forget the rows of domains that are gone.
+	// Forget the rows and read errors of domains that are gone.
 	for name := range s.lastRows {
 		if !live[name] {
 			delete(s.lastRows, name)
 		}
 	}
-	return vms
+	for key := range s.readErrs {
+		if domain, _, _ := strings.Cut(key, "\x00"); !live[domain] {
+			delete(s.readErrs, key)
+		}
+	}
+	return vms, slowest, slowestTook
+}
+
+// logPoll writes the line for one poll. A normal poll logs at debug
+// level, so the info log does not get a line each interval. The first
+// poll and a change in the number of VMs log at info. A slow poll logs a
+// warning.
+func (s *Source) logPoll(vms, withAgent int, took time.Duration, slowest string, slowestTook time.Duration) {
+	s.mu.Lock()
+	prev := s.lastPollVMs
+	s.lastPollVMs = vms
+	s.mu.Unlock()
+
+	args := []any{
+		"vms", vms,
+		"with_agent", withAgent,
+		"took", took.Round(time.Millisecond),
+		"slowest", slowest,
+		"slowest_took", slowestTook.Round(time.Millisecond),
+	}
+	switch {
+	case took >= clocks.SlowPoll:
+		s.log.Warn("slow poll", args...)
+	case prev < 0:
+		s.log.Info("first poll ok", args...)
+	case prev != vms:
+		s.log.Info("poll ok; the number of VMs changed", append(args, "was", prev)...)
+	default:
+		s.log.Debug("poll ok", args...)
+	}
 }
 
 // overdueRowLocked is the row of a domain whose inspect did not return in
@@ -648,6 +701,7 @@ func (s *Source) inspect(conn *libvirt.Libvirt, d libvirt.Domain) model.VM {
 		s.forgetCPU(d.Name)
 		s.forgetDomainSamples(d.Name)
 		s.forgetStatsPeriod(d.Name)
+		s.forgetReadErrs(d.Name)
 		vm.Agent = model.AgentAbsent
 		return vm
 	}
@@ -702,16 +756,15 @@ func (s *Source) inspect(conn *libvirt.Libvirt, d libvirt.Domain) model.VM {
 // failure the disk keeps its shape and shows no numbers.
 func (s *Source) fillDiskLive(conn *libvirt.Libvirt, d libvirt.Domain, disk *model.Disk, now time.Time) {
 	_, capacity, _, err := conn.DomainGetBlockInfo(d, disk.Dev, 0)
-	if err != nil {
-		s.log.Debug("block info failed", "domain", d.Name, "dev", disk.Dev, "err", err)
-	} else {
+	s.noteRead(d.Name, "block info "+disk.Dev, err)
+	if err == nil {
 		disk.CapacityBytes = capacity
 	}
 
 	key := d.Name + "\x00" + disk.Dev
 	_, rd, _, wr, _, err := conn.DomainBlockStats(d, disk.Dev)
+	s.noteRead(d.Name, "block stats "+disk.Dev, err)
 	if err != nil {
-		s.log.Debug("block stats failed", "domain", d.Name, "dev", disk.Dev, "err", err)
 		return
 	}
 	s.mu.Lock()
@@ -747,8 +800,8 @@ func (s *Source) fillNicLive(conn *libvirt.Libvirt, d libvirt.Domain, nic *model
 	}
 	key := d.Name + "\x00" + nic.Device
 	rx, _, _, _, tx, _, _, _, err := conn.DomainInterfaceStats(d, nic.Device)
+	s.noteRead(d.Name, "interface stats "+nic.Device, err)
 	if err != nil {
-		s.log.Debug("interface stats failed", "domain", d.Name, "dev", nic.Device, "err", err)
 		return
 	}
 	s.mu.Lock()
@@ -814,56 +867,92 @@ func (s *Source) fillFromAgent(conn *libvirt.Libvirt, d libvirt.Domain, vm *mode
 	}
 	vm.Agent = model.AgentOK
 
-	if host, err := agent.Hostname(call); err == nil {
+	host, err := agent.Hostname(call)
+	s.noteRead(d.Name, "hostname", err)
+	if err == nil {
 		vm.Hostname = host
-	} else {
-		s.log.Debug("hostname failed", "domain", d.Name, "err", err)
 	}
 
-	if osName, kernel, err := agent.OSInfo(call); err == nil {
+	osName, kernel, err := agent.OSInfo(call)
+	s.noteRead(d.Name, "osinfo", err)
+	if err == nil {
 		vm.OS, vm.Kernel = osName, kernel
-	} else {
-		s.log.Debug("osinfo failed", "domain", d.Name, "err", err)
 	}
 
-	if ifaces, err := agent.Interfaces(call); err == nil {
+	ifaces, err := agent.Interfaces(call)
+	s.noteRead(d.Name, "interfaces", err)
+	if err == nil {
 		vm.Interfaces = ifaces
-	} else {
-		s.log.Debug("interfaces failed", "domain", d.Name, "err", err)
 	}
 
-	if fs, err := agent.Filesystems(call); err == nil {
+	fs, err := agent.Filesystems(call)
+	s.noteRead(d.Name, "fsinfo", err)
+	if err == nil {
 		vm.Filesystems = fs
-	} else {
-		s.log.Debug("fsinfo failed", "domain", d.Name, "err", err)
 	}
 
 	// The version line quickly answers "why does this VM not show X?".
 	// The clock drift marks paused or restored VMs, whose guest clock is
 	// late until NTP corrects it. The poller reads both if it can.
-	if version, commands, err := agent.Info(call); err == nil {
+	version, commands, err := agent.Info(call)
+	s.noteRead(d.Name, "agent info", err)
+	if err == nil {
 		vm.AgentVersion = version
 		vm.AgentCommands = commands
-	} else {
-		s.log.Debug("agent info failed", "domain", d.Name, "err", err)
 	}
 
 	// guest-get-users is new in QGA 2.10. An older agent does not have
 	// it, so the poller asks only when the command list shows it.
 	if vm.Supports("guest-get-users") {
-		if users, err := agent.Users(call); err == nil {
+		users, err := agent.Users(call)
+		s.noteRead(d.Name, "guest users", err)
+		if err == nil {
 			vm.Users = users
-		} else {
-			s.log.Debug("guest users failed", "domain", d.Name, "err", err)
 		}
 	}
 
-	if nsec, err := agent.Time(call); err == nil {
+	nsec, err := agent.Time(call)
+	s.noteRead(d.Name, "guest time", err)
+	if err == nil {
 		vm.ClockDriftSeconds = time.Duration(nsec - time.Now().UnixNano()).Seconds()
 		vm.ClockDriftKnown = true
-	} else {
-		s.log.Debug("guest time failed", "domain", d.Name, "err", err)
 	}
+}
+
+// noteRead logs a failed read at debug level when it starts to fail, or
+// when its error changes. It logs again when the read works again. A
+// read that fails in each poll thus writes one line, not one line for
+// each poll. For example, an agent that does not have a command fails in
+// the same way each time.
+func (s *Source) noteRead(domain, what string, err error) {
+	key := domain + "\x00" + what
+	s.mu.Lock()
+	prev, failed := s.readErrs[key]
+	if err == nil {
+		delete(s.readErrs, key)
+	} else {
+		s.readErrs[key] = err.Error()
+	}
+	s.mu.Unlock()
+	switch {
+	case err != nil && (!failed || prev != err.Error()):
+		s.log.Debug("read failed; logged again only if the error changes",
+			"domain", domain, "read", what, "err", err)
+	case err == nil && failed:
+		s.log.Debug("read works again", "domain", domain, "read", what)
+	}
+}
+
+// forgetReadErrs drops the read errors of a domain that stopped. The
+// next boot logs its failures again.
+func (s *Source) forgetReadErrs(domain string) {
+	s.mu.Lock()
+	for key := range s.readErrs {
+		if d, _, _ := strings.Cut(key, "\x00"); d == domain {
+			delete(s.readErrs, key)
+		}
+	}
+	s.mu.Unlock()
 }
 
 // secondsInt32 converts a duration to the whole seconds libvirt's agent and
@@ -895,8 +984,8 @@ func (s *Source) agentCaller(conn *libvirt.Libvirt, d libvirt.Domain) agent.Call
 // look full.
 func (s *Source) memory(conn *libvirt.Libvirt, d libvirt.Domain) (used, total uint64, ok bool) {
 	stats, err := conn.DomainMemoryStats(d, 16, 0)
+	s.noteRead(d.Name, "memory stats", err)
 	if err != nil {
-		s.log.Debug("memory stats failed", "domain", d.Name, "err", err)
 		return 0, 0, false
 	}
 
@@ -1020,7 +1109,7 @@ func (s *Source) enableStatsPeriod(conn *libvirt.Libvirt, d libvirt.Domain) {
 		s.mu.Lock()
 		delete(s.statsPeriodSet, d.Name)
 		s.mu.Unlock()
-		s.log.Debug("stats period failed", "domain", d.Name, "err", err)
+		s.noteRead(d.Name, "stats period", err)
 		return
 	}
 	s.log.Debug("balloon stats polling enabled", "domain", d.Name, "stats_period", s.cfg.StatsPeriod)

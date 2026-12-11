@@ -24,8 +24,8 @@ Most settings are command-line flags. Some flags also read an environment variab
 | `-trim-schedule` | `PADAMELON_TRIM_SCHEDULE` | empty (off) | A cron line for the trim of all VMs, for example `0 3 * * 0`. A schedule that you set in the page wins. Refer to [tasks.md](tasks.md#the-trim-schedule). |
 | `-image-url-allow-lan` | `PADAMELON_IMAGE_URL_ALLOW_LAN` | `false` | Lets image downloads connect to private LAN addresses. Refer to [images.md](images.md#download-from-a-url). |
 | `-snapshot-auto-refresh` | `PADAMELON_SNAPSHOT_AUTO_REFRESH` | `0s` (off) | How often an open VM panel gets its snapshot list again. The minimum is `30s`. Refer to [snapshots.md](snapshots.md#the-snapshot-list). |
-| `-log-level` | — | `info` | `debug`, `info`, `warn` or `error`. |
-| `-log-format` | — | `text` | `text` or `json`. |
+| `-log-level` | `PADAMELON_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. Upper case also works. Refer to [Logs](#logs). |
+| `-log-format` | `PADAMELON_LOG_FORMAT` | `text` | `text` or `json`. |
 | `-version` | — | — | Shows the version, then stops. |
 | `-healthcheck` | — | — | Probes a running Pademelon and stops with 0 or 1. The Dockerfile uses it. |
 
@@ -54,7 +54,24 @@ Pademelon refuses to start for these settings. The log line tells the problem:
 
 The container time zone comes from `TZ`, for example `TZ=Europe/London`. Set it to the time zone of the NAS. Freeze tasks and the trim schedule run on this clock, and snapshot names use it.
 
-Logs go to stdout, so TrueNAS and Dockge show them. A VM whose agent stops answering logs one line when the state changes, not one line for each poll.
+## Logs
+
+Logs go to stdout, so TrueNAS and Dockge show them. A problem that repeats in each poll logs one line when it starts and one line when it stops, not one line for each poll.
+
+| Level | What it shows |
+|---|---|
+| `error` | Failures that stop a feature, for example a poll that cannot reach libvirt. |
+| `warn` | Problems to look at: a VM that does not respond, a slow poll (5s or more), a guest agent that stops, a failed login. |
+| `info` | The start, connections, each submitted action and its result, scheduled runs, and changes in the number of VMs. A normal poll writes no line. |
+| `debug` | All of the above, and: each poll with its slowest VM, each step of a job, each TrueNAS middleware call with its time and error, each read from libvirt or the guest agent that fails, and each HTTP request that fails or changes something. |
+
+Use `debug` to find a problem, then set the level back to `info`. The debug log does not contain the token, the API key, guest passwords or the parameters of a TrueNAS call. A successful HTTP read, for example the refresh of the page every 1.5s, writes no line.
+
+To turn on debug logs, add this line to the `environment` block of the compose file, then restart the container:
+
+```yaml
+      - PADAMELON_LOG_LEVEL=debug
+```
 
 ## Timers
 
@@ -86,6 +103,7 @@ The cache has no expiry. If a poll fails, the page shows the last data, marked a
 | Action | 10s | The longest time for one power action. |
 | Force off | 60s | The longest time for one force off. libvirt sends SIGKILL after 10s, and stops its wait after 40s, plus 2s for each passthrough device. |
 | Abandoned call | 10 min | After a job reaches its time limit, its libvirt call can continue. Until the call returns, Pademelon refuses new actions on that VM. After this time it accepts them again. |
+| Slow poll | 5s | A poll or one VM that takes this long logs a warning. |
 | VM poll budget | 20s | How long one poll waits for the libvirt calls of one VM. After this time, the VM shows "not responding", and the other VMs get new data. |
 | Job history | 1h | How long a finished job stays in the job list. |
 | Reboot wait | 3 min | How long a reboot or a staged restore waits for the guest to stop. |
