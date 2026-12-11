@@ -18,6 +18,21 @@ TrueNAS 25.10 has a web display (websockify) only for SPICE devices, and refuses
 
 The browser console needs a VNC display with a fixed port. Pademelon allows 8 console connections at the same time.
 
+If the connection drops, the console connects again by itself. It tries 6 times, after 1s, 2s, 4s, 8s, 15s and 15s. The status line shows each try. The console stops the tries if the VM stops, or if the VNC login fails.
+
+### Quality
+
+The **quality** select in the console tab sets how QEMU encodes the screen. The browser keeps your choice for each VM. A change takes effect at once.
+
+| Choice | JPEG quality | zlib compression | Use it for |
+|---|---|---|---|
+| auto | 6 | 2 | The noVNC default. |
+| high | 8 | 1 | A fast LAN, sharp text. |
+| balanced | 4 | 1 | A busy VM. |
+| low | 1 | 0 | A very busy VM, or a slow link. |
+
+QEMU encodes the screen with the CPU of the host. A lower JPEG quality sends less data for each frame. A lower compression level costs QEMU less CPU. If the console is slow, refer to [troubleshooting.md](troubleshooting.md#the-console-is-slow-or-freezes).
+
 A screen reader cannot read the console. It is a picture of the screen of the VM.
 
 ## Type text into the VM

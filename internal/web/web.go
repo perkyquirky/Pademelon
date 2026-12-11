@@ -470,7 +470,9 @@ func (s *Server) handleVMDisplay(w http.ResponseWriter, r *http.Request) {
 		}
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")
-		body := map[string]any{"domain": name, "display": nil}
+		// running lets the console stop its reconnect tries when the VM
+		// stops.
+		body := map[string]any{"domain": name, "display": nil, "running": vm.Running}
 		if vm.Display != nil {
 			body["display"] = map[string]any{
 				"protocol": vm.Display.Protocol,

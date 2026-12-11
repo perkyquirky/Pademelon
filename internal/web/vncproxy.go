@@ -26,6 +26,10 @@ const (
 	maxVNCSessions = 8
 	// vncDialTimeout bounds the TCP connect to the VNC port.
 	vncDialTimeout = 5 * time.Second
+	// vncCopyBuffer is the buffer for the copy from the VNC port to the
+	// browser. One read becomes one websocket frame. A large buffer
+	// sends a large screen update in fewer frames.
+	vncCopyBuffer = 256 << 10
 )
 
 // vncTarget finds the host:port of a VM's VNC console. It returns an
@@ -99,15 +103,28 @@ func (s *Server) handleVNCProxy(w http.ResponseWriter, r *http.Request) {
 	ws.SetReadLimit(16 << 20)
 
 	ip := remoteIP(r)
+	start := time.Now()
+	var out, in int64
 	s.log.Info("vnc proxy: open", "domain", name, "target", target, "remote", ip)
-	defer s.log.Info("vnc proxy: closed", "domain", name, "remote", ip)
+	// The byte counts show if a stream stopped (few bytes out) or ended.
+	// The copies are done when this runs, so the counts need no lock.
+	defer func() {
+		s.log.Info("vnc proxy: closed", "domain", name, "remote", ip,
+			"bytes_out", out, "bytes_in", in,
+			"duration", time.Since(start).Round(time.Second))
+	}()
 
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
 	conn := websocket.NetConn(ctx, ws, websocket.MessageBinary)
 	done := make(chan struct{}, 2)
-	go func() { _, _ = io.Copy(conn, tcp); done <- struct{}{} }()
-	go func() { _, _ = io.Copy(tcp, conn); done <- struct{}{} }()
+	go func() {
+		// The wrapper hides TCPConn.WriteTo. If not, io.CopyBuffer
+		// calls it, and it copies with its own 32 KiB buffer.
+		out, _ = io.CopyBuffer(conn, struct{ io.Reader }{tcp}, make([]byte, vncCopyBuffer))
+		done <- struct{}{}
+	}()
+	go func() { in, _ = io.Copy(tcp, conn); done <- struct{}{} }()
 	// When one direction ends, close both sides so the other copy ends too.
 	<-done
 	cancel()

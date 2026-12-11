@@ -37,6 +37,17 @@ QEMU collects the balloon values only while its timer runs, and TrueNAS does not
 
 libvirt asked the guest to shut down, and the guest did not finish. Often the guest stops its agent early in the shutdown and then does not power off. Windows can take about two minutes, which is normal. If the VM does not stop, use **force off**.
 
+### The console is slow or freezes
+
+QEMU encodes the screen of the VM in its own threads, on the CPU of the host. If the guest uses all of its vCPUs, these threads must wait for CPU time. QEMU then sends the screen late, and skips frames. The console lags or stops for some seconds.
+
+1. In the console tab, set **quality** to `balanced` or `low`. Refer to [console.md](console.md#quality).
+2. Give the VM fewer vCPUs than the number of threads of the host. Then QEMU has CPU time for the display.
+3. Set a lower screen resolution in the guest. A smaller screen is less data for each frame.
+4. For long work in a busy guest, use SSH, or RDP for a Windows guest. Use the VNC console for installs and repairs.
+
+The Pademelon log shows `bytes_out`, `bytes_in` and `duration` when a console closes. If the console connects again by itself, the log shows a `vnc proxy: closed` line and a new `vnc proxy: open` line.
+
 ### A VM does not stop
 
 Force off stops a VM as a power cut. libvirt sends SIGTERM to the QEMU process, and SIGKILL 10s later. If the process is still there after 40s, libvirt stops its wait. Then the process is stuck in a call to the host kernel, and no signal can stop it. Pademelon cannot prevent this.

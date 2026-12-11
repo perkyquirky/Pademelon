@@ -15,7 +15,7 @@
   #status { color: #9a9; }
   #status.err { color: #e77; }
   #pane { position: absolute; top: 41px; bottom: 0; left: 0; right: 0; }
-  #paste-open { margin-inline-start: auto; }
+  #quality-wrap { margin-inline-start: auto; display: flex; gap: 6px; align-items: baseline; }
   button, select, textarea { font: inherit; color: inherit; background: #262626;
     border: 1px solid #444; border-radius: 4px; }
   button { padding: 3px 10px; cursor: pointer; }
@@ -33,6 +33,13 @@
 </head>
 <body>
 <div id="bar"><b><span data-i18n="common.console">console —</span> <span id="name"></span></b><span id="status" data-i18n="common.loading">loading</span>
+  <span id="quality-wrap"><label for="quality" data-i18n="console.quality">quality</label>
+  <select id="quality" title="lower quality sends less data and costs QEMU less CPU. Use it when the VM is busy." data-i18n-title="console.quality_title">
+    <option value="auto" data-i18n="console.quality_auto">auto</option>
+    <option value="high" data-i18n="console.quality_high">high</option>
+    <option value="balanced" data-i18n="console.quality_balanced">balanced</option>
+    <option value="low" data-i18n="console.quality_low">low</option>
+  </select></span>
   <button type="button" id="paste-open" disabled title="types text into the VM, one key at a time" data-i18n-title="console.types_text_into_the" data-i18n="common.paste">paste</button></div>
 <div id="pane" role="region" aria-label="VM screen. A screen reader cannot read it: it is a picture of the display of the VM." data-i18n-aria="a11y.vm_screen"></div>
 <div id="paste" hidden>
@@ -438,8 +445,9 @@ function pressKey(rfb, key) {
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // wirePaste connects the paste panel to the connection. The browser keeps
-// the chosen layout for each VM.
-function wirePaste(rfb, openBtn) {
+// the chosen layout for each VM. current returns the live connection,
+// because a reconnect makes a new one.
+function wirePaste(current, openBtn) {
   const panel = document.getElementById("paste");
   const text = document.getElementById("paste-text");
   const select = document.getElementById("paste-layout");
@@ -468,7 +476,7 @@ function wirePaste(rfb, openBtn) {
   closeBtn.addEventListener("click", () => {
     stop = true;
     panel.hidden = true;
-    rfb.focus();
+    current().focus();
   });
   typeBtn.addEventListener("click", async () => {
     if (typing) {
@@ -487,8 +495,12 @@ function wirePaste(rfb, openBtn) {
     typing = true;
     stop = false;
     typeBtn.textContent = tr("console.stop");
+    // A reconnect during the typing ends it. The new connection must not
+    // get the rest of a text that the guest did not see the start of.
+    const rfb = current();
     const { typed, skipped } = await typeText(rfb, value, LAYOUTS[select.value],
-      (done, total) => show(tr("console.typing", { done: num(done), total: num(total) })), () => stop);
+      (done, total) => show(tr("console.typing", { done: num(done), total: num(total) })),
+      () => stop || current() !== rfb);
     typing = false;
     typeBtn.textContent = tr("console.type_into_the_vm");
     let msg = tr(stop ? "console.stopped_after" : "console.typed", { count: typed });
@@ -497,7 +509,7 @@ function wirePaste(rfb, openBtn) {
         chars: skipped.slice(0, 20).map((c) => JSON.stringify(c)).join(" ") });
     }
     show(msg, skipped.length > 0);
-    if (!stop) rfb.focus();
+    if (!stop) current().focus();
   });
 }
 
@@ -534,56 +546,136 @@ async function displayInfo() {
   return res.json();
 }
 
-try {
+// QUALITY maps the quality choice to the noVNC settings. qualityLevel
+// sets the JPEG quality (0 to 9). compressionLevel sets the zlib level
+// (0 to 9), which costs QEMU CPU. "auto" is the noVNC default. A busy
+// host has little CPU left for QEMU's display thread, so the lower
+// choices cut both.
+const QUALITY = {
+  auto: { qualityLevel: 6, compressionLevel: 2 },
+  high: { qualityLevel: 8, compressionLevel: 1 },
+  balanced: { qualityLevel: 4, compressionLevel: 1 },
+  low: { qualityLevel: 1, compressionLevel: 0 },
+};
+
+// wireQuality connects the quality select. The browser keeps the choice
+// for each VM. noVNC sends a new choice to QEMU at once.
+function wireQuality(current) {
+  const select = document.getElementById("quality");
+  const storeKey = "pademelon.console.quality." + name;
+  let saved = null;
+  try { saved = localStorage.getItem(storeKey); } catch { /* storage is off */ }
+  select.value = QUALITY[saved] ? saved : "auto";
+  select.addEventListener("change", () => {
+    try { localStorage.setItem(storeKey, select.value); } catch { /* storage is off */ }
+    const rfb = current();
+    if (rfb) applyQuality(rfb);
+  });
+}
+
+function applyQuality(rfb) {
+  const q = QUALITY[document.getElementById("quality").value] || QUALITY.auto;
+  rfb.qualityLevel = q.qualityLevel;
+  rfb.compressionLevel = q.compressionLevel;
+}
+
+// After a connection drops, the console connects again after these
+// waits. A short drop, for example while the host is busy, then costs
+// some seconds and not a reload of the page.
+const RETRY_MS = [1000, 2000, 4000, 8000, 15000, 15000];
+
+let rfb = null;
+let tries = 0;
+let gaveUp = false; // a login failure or a cancelled password: no retry
+const pasteOpen = document.getElementById("paste-open");
+wirePaste(() => rfb, pasteOpen);
+wireQuality(() => rfb);
+
+function fail(msg) {
+  status.className = "err";
+  status.textContent = msg;
+}
+
+// final makes an error that ends the reconnect tries: another try cannot
+// work, for example because the VM stopped.
+const final = (msg) => Object.assign(new Error(msg), { final: true });
+
+// connect reads the display details, then opens a new connection. It
+// throws a message for the status line if the console cannot connect.
+async function connect() {
   const disp = await displayInfo();
-  if (!disp.display) throw new Error(tr("vnc.no_display"));
-  if (!disp.browser) throw new Error(tr("vnc.no_browser", { why: disp.browserWhy ? serverText(disp.browserWhy) : tr("vnc.no_usable") }));
+  if (!disp.display) throw final(tr("vnc.no_display"));
+  if (!disp.browser) throw final(tr("vnc.no_browser", { why: disp.browserWhy ? serverText(disp.browserWhy) : tr("vnc.no_usable") }));
+  if (disp.running === false) throw final(tr("console.not_running"));
   // Pademelon proxies the websocket to the VM's VNC port. TrueNAS 25.10
   // has no web access for VNC devices, so the page never dials TrueNAS.
   const scheme = location.protocol === "https:" ? "wss://" : "ws://";
   const url = scheme + location.host + "/api/vm/" + encodeURIComponent(name) + "/vnc";
-  status.textContent = tr("common.connecting");
   // An empty string is a real password to noVNC, and the server then
   // refuses it. With no known password, send no credentials, so noVNC
   // raises credentialsrequired and the page asks for one.
   const known = disp.display.password || "";
-  const rfb = new RFB(document.getElementById("pane"), url,
+  const conn = new RFB(document.getElementById("pane"), url,
     known ? { credentials: { password: known } } : {});
-  rfb.scaleViewport = true;
-  const pasteOpen = document.getElementById("paste-open");
-  wirePaste(rfb, pasteOpen);
-  rfb.addEventListener("connect", () => {
+  rfb = conn;
+  conn.scaleViewport = true;
+  applyQuality(conn);
+  conn.addEventListener("connect", () => {
+    tries = 0;
     status.className = "";
     status.textContent = tr("console.connected");
     pasteOpen.disabled = false;
-    rfb.focus();
+    conn.focus();
   });
-  rfb.addEventListener("credentialsrequired", () => {
+  conn.addEventListener("credentialsrequired", () => {
     const typed = window.prompt(tr("console.password_prompt", { name }));
     if (typed === null) {
-      status.className = "err";
-      status.textContent = tr("console.no_password");
-      rfb.disconnect();
+      gaveUp = true;
+      fail(tr("console.no_password"));
+      conn.disconnect();
       return;
     }
-    rfb.sendCredentials({ password: typed });
+    conn.sendCredentials({ password: typed });
   });
-  rfb.addEventListener("securityfailure", (e) => {
-    status.className = "err";
-    status.textContent = tr("console.login_failed", { why: (e.detail && e.detail.reason) || tr("console.wrong_password") });
+  conn.addEventListener("securityfailure", (e) => {
+    gaveUp = true;
+    fail(tr("console.login_failed", { why: (e.detail && e.detail.reason) || tr("console.wrong_password") }));
   });
-  rfb.addEventListener("disconnect", (e) => {
+  conn.addEventListener("disconnect", (e) => {
     pasteOpen.disabled = true;
     document.getElementById("paste").hidden = true;
-    if (status.className === "err") return; // keep the more exact reason
-    status.className = "err";
-    status.textContent = e.detail && e.detail.clean
-      ? tr("console.closed")
-      : tr("console.unreachable");
+    if (gaveUp) return; // keep the more exact reason
+    retry(e.detail && e.detail.clean);
   });
-} catch (err) {
+}
+
+// retry waits, then connects again, until the tries run out. A VM that
+// stopped ends the tries with its reason.
+async function retry(clean) {
+  if (tries >= RETRY_MS.length) {
+    fail(clean ? tr("console.closed") : tr("console.unreachable"));
+    return;
+  }
+  const wait = RETRY_MS[tries];
+  tries++;
   status.className = "err";
-  status.textContent = err.message;
+  status.textContent = tr("console.retrying", { n: tries, total: RETRY_MS.length });
+  await sleep(wait);
+  try {
+    await connect();
+  } catch (err) {
+    if (err.final) {
+      fail(err.message);
+      return;
+    }
+    retry(clean);
+  }
+}
+
+try {
+  await connect();
+} catch (err) {
+  fail(err.message);
 }
 </script>
 </body>

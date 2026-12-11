@@ -71,6 +71,7 @@ Tested with Windows Server 2022 and Ubuntu Server 24.04 guests on TrueNAS Scale 
 
 ### Console
 - In-browser VNC console (noVNC), no TrueNAS web access needed
+- Quality setting for busy VMs, automatic reconnect after a drop
 - Paste text into the VM as key presses, with 23 keyboard layouts
 
 ### Interface
