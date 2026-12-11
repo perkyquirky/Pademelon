@@ -20,14 +20,16 @@ The power actions need actions on (tier 1). Refer to [access.md](access.md#actio
 | Restart guest OS | Restarts the guest OS, and QEMU continues to run. Device changes do not apply. Refer to [guest-agent.md](guest-agent.md#restart-guest-os). |
 | Force off | Stops the VM at once, as a power cut. |
 | Pause | Stops the vCPUs. The VM keeps its RAM. |
-| Resume | Starts the vCPUs again and syncs the guest clock. |
+| Resume | Starts the vCPUs again and syncs the guest clock. On a suspended VM, it wakes the guest from sleep. |
 
 Each action is a job. The page shows "requested", and the next poll shows the real state.
 
 - The power menu does not hide actions by state. If an action is not possible, the server refuses it and tells why.
 - A reboot waits up to 3 minutes for the guest to stop, and sends the shutdown again every 20 seconds. Some guests ignore the first request. If the guest does not stop, the job ends with a timeout and does not touch the VM.
 - Force off asks two times, because the guest cannot save its data. A database or a file that is being written can lose recent changes. Use it only for a VM that does not answer.
+- Force off works in each state except "stopped". Use it to recover a VM that shows "shutting down", "crashed", "blocked", "unknown" or "not responding". After the force off, use start.
 - Force off can take up to a minute. If it does not stop the VM, refer to [troubleshooting.md](troubleshooting.md#a-vm-does-not-stop).
+- A VM shows "suspended" when the guest OS put itself to sleep (ACPI S3). This is not "paused". Only resume and force off work on a suspended VM. Refer to [troubleshooting.md](troubleshooting.md#a-vm-shows-suspended).
 - A VM can show "shutting down" for a long time. libvirt asked the guest to shut down, and the guest did not finish. Windows can take about two minutes. If the guest stops its agent and then does not power off, use force off.
 
 ### Shut down all

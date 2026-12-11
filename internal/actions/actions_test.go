@@ -65,6 +65,10 @@ func (f *fakeDomains) DomainResume(d libvirt.Domain) error {
 	f.calls = append(f.calls, "resume")
 	return f.verbErr
 }
+func (f *fakeDomains) DomainPmWakeup(d libvirt.Domain, flags uint32) error {
+	f.calls = append(f.calls, "pmwakeup")
+	return f.verbErr
+}
 func (f *fakeDomains) DomainGetInfo(d libvirt.Domain) (uint8, uint64, uint64, uint16, uint64, error) {
 	if len(f.getInfo) == 0 {
 		return runningState, 0, 0, 0, 0, f.verbErr
@@ -173,6 +177,94 @@ func TestSubmitValidatesAgainstSnapshot(t *testing.T) {
 	}
 	if _, err := s2.Submit("14_alpine_test", ActionShutdown); !errors.Is(err, ErrInvalidState) {
 		t.Errorf("shutdown on paused err = %v, want ErrInvalidState", err)
+	}
+}
+
+// TestSuspendedGuest: a guest in ACPI S3 shows "suspended". Resume wakes
+// it with a PM wakeup, and force off destroys it. The other verbs stay
+// refused.
+func TestSuspendedGuest(t *testing.T) {
+	var pmsuspendedState uint8 = 7 // libvirt.DomainPmsuspended
+	suspended := model.VM{Domain: "14_alpine_test", State: "suspended", Agent: model.AgentAbsent}
+
+	fds := &fakeDomains{getInfo: []uint8{pmsuspendedState}}
+	s, _ := newTestStore(snapWith(suspended), &fakeConn{doms: fds}, time.Second)
+	for _, a := range []Action{ActionStart, ActionShutdown, ActionReboot, ActionPause} {
+		if _, err := s.Submit("14_alpine_test", a); !errors.Is(err, ErrInvalidState) {
+			t.Errorf("%s on suspended err = %v, want ErrInvalidState", a, err)
+		}
+	}
+	job, err := s.Submit("14_alpine_test", ActionResume)
+	if err != nil {
+		t.Fatalf("resume on suspended: %v", err)
+	}
+	waitForJob(t, s, job.ID, StateOK)
+	if !fds.has("pmwakeup") {
+		t.Errorf("calls = %v, want only pmwakeup", fds.calls)
+	}
+
+	fds2 := &fakeDomains{}
+	s2, _ := newTestStore(snapWith(suspended), &fakeConn{doms: fds2}, time.Second)
+	job, err = s2.Submit("14_alpine_test", ActionForceOff)
+	if err != nil {
+		t.Fatalf("force off on suspended: %v", err)
+	}
+	waitForJob(t, s2, job.ID, StateOK)
+	if !fds2.has("destroy") {
+		t.Errorf("calls = %v, want only destroy", fds2.calls)
+	}
+}
+
+// TestForceOffEveryStateButStopped: force off is the way out of each
+// state except "stopped". The other verbs stay refused in the states
+// that have no other exit.
+func TestForceOffEveryStateButStopped(t *testing.T) {
+	for _, state := range []string{"running", "paused", "suspended", "shutting down",
+		"crashed", "blocked", "unknown", model.StateNotResponding} {
+		fds := &fakeDomains{}
+		vm := model.VM{Domain: "14_alpine_test", State: state, Agent: model.AgentAbsent}
+		s, _ := newTestStore(snapWith(vm), &fakeConn{doms: fds}, time.Second)
+		job, err := s.Submit("14_alpine_test", ActionForceOff)
+		if err != nil {
+			t.Errorf("force off on %q err = %v, want nil", state, err)
+			continue
+		}
+		waitForJob(t, s, job.ID, StateOK)
+		if !fds.has("destroy") {
+			t.Errorf("force off on %q calls = %v, want only destroy", state, fds.calls)
+		}
+	}
+
+	stopped := model.VM{Domain: "14_alpine_test", State: "stopped"}
+	s, _ := newTestStore(snapWith(stopped), &fakeConn{doms: &fakeDomains{}}, time.Second)
+	if _, err := s.Submit("14_alpine_test", ActionForceOff); !errors.Is(err, ErrInvalidState) {
+		t.Errorf("force off on stopped err = %v, want ErrInvalidState", err)
+	}
+
+	for _, state := range []string{"shutting down", "crashed", "blocked", "unknown"} {
+		vm := model.VM{Domain: "14_alpine_test", State: state}
+		s, _ := newTestStore(snapWith(vm), &fakeConn{doms: &fakeDomains{}}, time.Second)
+		for _, a := range []Action{ActionStart, ActionShutdown, ActionResume} {
+			if _, err := s.Submit("14_alpine_test", a); !errors.Is(err, ErrInvalidState) {
+				t.Errorf("%s on %q err = %v, want ErrInvalidState", a, state, err)
+			}
+		}
+	}
+}
+
+// TestResumePausedGuest: a paused guest still gets DomainResume.
+func TestResumePausedGuest(t *testing.T) {
+	var pausedState uint8 = 3 // libvirt.DomainPaused
+	paused := model.VM{Domain: "14_alpine_test", State: "paused", Agent: model.AgentAbsent}
+	fds := &fakeDomains{getInfo: []uint8{pausedState}}
+	s, _ := newTestStore(snapWith(paused), &fakeConn{doms: fds}, time.Second)
+	job, err := s.Submit("14_alpine_test", ActionResume)
+	if err != nil {
+		t.Fatalf("resume on paused: %v", err)
+	}
+	waitForJob(t, s, job.ID, StateOK)
+	if !fds.has("resume") {
+		t.Errorf("calls = %v, want only resume", fds.calls)
 	}
 }
 

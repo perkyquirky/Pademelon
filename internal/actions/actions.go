@@ -446,14 +446,25 @@ func allowedStates(a Action) map[string]bool {
 	case ActionPause:
 		return map[string]bool{"running": true}
 	case ActionResume:
-		return map[string]bool{"paused": true}
+		// "suspended" is a guest that put itself to sleep (ACPI S3).
+		// The resume job wakes it with a PM wakeup, not a resume.
+		return map[string]bool{"paused": true, "suspended": true}
 	case ActionShutdown, ActionReboot, ActionRestartGuest, ActionTrim, ActionSyncClock,
 		ActionGuestPassword, ActionSSHKeys:
 		return map[string]bool{"running": true}
 	case ActionForceOff:
-		// Destroy also works on a paused guest. Sometimes that is the
-		// only way to stop a stuck guest. A VM that does not respond can also need a force off.
-		return map[string]bool{"running": true, "paused": true, model.StateNotResponding: true}
+		// Force off is the way out of each state except "stopped". The
+		// UI tells the user that force off is always available to
+		// recover. Destroy works on a paused, suspended, crashed or
+		// blocked guest, and on a guest that hangs in its shutdown. For
+		// "unknown" and "not responding", the poller does not know the
+		// real state. libvirt refuses the call if the guest is off, and
+		// the job shows that reason.
+		return map[string]bool{
+			"running": true, "paused": true, "suspended": true,
+			"shutting down": true, "crashed": true, "blocked": true,
+			"unknown": true, model.StateNotResponding: true,
+		}
 	case ActionSnapshot:
 		// Running guests get frozen (or paused); a paused or stopped
 		// guest needs no hold.
@@ -967,7 +978,7 @@ func (s *Store) execute(doms libvirtsrc.Domains, job *Job) (string, error) {
 	case ActionPause:
 		return "", doms.DomainSuspend(dom)
 	case ActionResume:
-		if err := doms.DomainResume(dom); err != nil {
+		if err := s.resume(doms, dom); err != nil {
 			return "", err
 		}
 		return s.syncAfterResume(doms, dom, job.Domain), nil
@@ -1602,6 +1613,21 @@ func findDomain(doms libvirtsrc.Domains, name string) (libvirt.Domain, error) {
 		}
 	}
 	return libvirt.Domain{}, fmt.Errorf("%w: %s not running right now", ErrUnknownDomain, name)
+}
+
+// resume continues a paused guest, or wakes a suspended guest. libvirt
+// refuses DomainResume on a guest in ACPI S3 (pmsuspended). Such a guest
+// needs DomainPmWakeup. The job reads the live state, because the
+// poller snapshot can be old.
+func (s *Store) resume(doms libvirtsrc.Domains, dom libvirt.Domain) error {
+	state, _, _, _, _, err := doms.DomainGetInfo(dom)
+	if err != nil {
+		return err
+	}
+	if libvirt.DomainState(state) == libvirt.DomainPmsuspended {
+		return doms.DomainPmWakeup(dom, 0)
+	}
+	return doms.DomainResume(dom)
 }
 
 // detailFor gives a finished job a human-readable closing line.

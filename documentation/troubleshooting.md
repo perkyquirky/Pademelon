@@ -37,6 +37,21 @@ QEMU collects the balloon values only while its timer runs, and TrueNAS does not
 
 libvirt asked the guest to shut down, and the guest did not finish. Often the guest stops its agent early in the shutdown and then does not power off. Windows can take about two minutes, which is normal. If the VM does not stop, use **force off**.
 
+### A VM shows "suspended"
+
+The guest OS put itself to sleep (ACPI S3). Many desktop Linux guests, for example Pop!_OS and Ubuntu, do this after some minutes without input. A suspended VM is not the same as a paused VM. The vCPUs do not run, and the guest does not answer shutdown requests.
+
+1. Click **resume**. Pademelon sends a wakeup to the guest, and the guest continues from where it slept.
+2. If the guest does not wake, use **force off**, then **start**.
+
+To stop the guest sleep again, turn off the automatic suspend in the guest. On a GNOME desktop, set **Settings > Power > Automatic Suspend** to off. On any systemd guest, you can also run this command in the guest:
+
+```shell
+sudo systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.target
+```
+
+From the TrueNAS shell, `dompmwakeup` wakes the guest, and `destroy` stops it. Refer to [the connection string](#the-connection-string).
+
 ### The console is slow or freezes
 
 QEMU encodes the screen of the VM in its own threads, on the CPU of the host. If the guest uses all of its vCPUs, these threads must wait for CPU time. QEMU then sends the screen late, and skips frames. The console lags or stops for some seconds.

@@ -41,18 +41,19 @@ jobs:
           #    exception is the balloon stats switch
           #    (DomainSetMemoryStatsPeriod). It sets no memory and enters no
           #    guest; see documentation/access.md "The libvirt socket".
-          if grep -rnE '\.Domain(Create|Destroy|Undefine|Shutdown|Reboot|Suspend|Resume|SetMemory|AttachDevice|DetachDevice)[A-Za-z]*\(' \
+          if grep -rnE '\.Domain(Create|Destroy|Undefine|Shutdown|Reboot|Suspend|Resume|PmWakeup|SetMemory|AttachDevice|DetachDevice)[A-Za-z]*\(' \
                --include='*.go' . | grep -v './internal/actions/' | grep -vF 'DomainSetMemoryStatsPeriod' ; then
             echo "::error::found a libvirt write call outside internal/actions"
             exit 1
           fi
           # 2. Inside internal/actions: every .Domain* call must be one of
-          #    the seven reviewed verbs. A new verb means a PR note, not a
+          #    the eight reviewed verbs. A new verb means a PR note, not a
           #    quiet addition. DomainReboot is the ACPI fallback of the
-          #    "restart guest" action.
+          #    "restart guest" action. DomainPmWakeup wakes a guest that
+          #    is in ACPI S3 ("suspended") for the "resume" action.
           if grep -rnE '\.Domain[A-Z][A-Za-z]*\(' --include='*.go' ./internal/actions | \
                grep -v 'libvirt\.Domain' | \
-               grep -vE '\.(DomainCreate|DomainShutdownFlags|DomainDestroy|DomainReboot|DomainSuspend|DomainResume|DomainGetInfo)\(' ; then
+               grep -vE '\.(DomainCreate|DomainShutdownFlags|DomainDestroy|DomainReboot|DomainSuspend|DomainResume|DomainPmWakeup|DomainGetInfo)\(' ; then
             echo "::error::internal/actions called a verb outside the reviewed allowlist"
             exit 1
           fi

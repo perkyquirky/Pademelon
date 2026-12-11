@@ -234,6 +234,7 @@ type Domains interface {
 	DomainReboot(d libvirt.Domain, flags libvirt.DomainRebootFlagValues) error
 	DomainSuspend(d libvirt.Domain) error
 	DomainResume(d libvirt.Domain) error
+	DomainPmWakeup(d libvirt.Domain, flags uint32) error
 	DomainGetInfo(d libvirt.Domain) (rState uint8, rMaxMem uint64, rMemory uint64, rNrVirtCPU uint16, rCPUTime uint64, err error)
 	QEMUDomainAgentCommand(d libvirt.Domain, cmd string, timeout int32, flags uint32) (libvirt.OptString, error)
 	ConnectListAllDomains(need int32, flags libvirt.ConnectListAllDomainsFlags) ([]libvirt.Domain, uint32, error)
