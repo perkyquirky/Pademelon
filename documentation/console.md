@@ -20,18 +20,26 @@ The browser console needs a VNC display with a fixed port. Pademelon allows 8 co
 
 If the connection drops, the console connects again by itself. It tries 6 times, after 1s, 2s, 4s, 8s, 15s and 15s. The status line shows each try. The console stops the tries if the VM stops, or if the VNC login fails.
 
-### Quality
+### Compression
 
-The **quality** select in the console tab sets how QEMU encodes the screen. The browser keeps your choice for each VM. A change takes effect at once.
+The **compression** select in the console tab sets how much QEMU compresses the screen of the VM. The browser keeps your choice for each VM. A change takes effect at once. Click the **i** button next to the select to see a short help.
 
-| Choice | JPEG quality | zlib compression | Use it for |
+QEMU compresses the screen with the CPU of the VM host. A higher level uses more CPU on the host and sends less data on the network.
+
+| Level | CPU load on the VM host | Network traffic | Use it for |
 |---|---|---|---|
-| auto | 6 | 2 | The noVNC default. |
-| high | 8 | 1 | A fast LAN, sharp text. |
-| balanced | 4 | 1 | A busy VM. |
-| low | 1 | 0 | A very busy VM, or a slow link. |
+| 0 | lowest (no compression) | most | A fast LAN and a busy host. |
+| 2 | low | medium | The noVNC default. |
+| 4, 6 | higher | less | A slower link. |
+| 8 | highest | least | A slow link and a host with free CPU. |
 
-QEMU encodes the screen with the CPU of the host. A lower JPEG quality sends less data for each frame. A lower compression level costs QEMU less CPU. If the console is slow, refer to [troubleshooting.md](troubleshooting.md#the-console-is-slow-or-freezes).
+The image quality is the same at each level. TrueNAS starts QEMU without the `lossy` option of the VNC display, so QEMU does not send JPEG. To see the options, run this command in the TrueNAS shell:
+
+```shell
+ps -eo args | grep '[q]emu' | grep -o '\-vnc [^ ]*'
+```
+
+If the console is slow, refer to [troubleshooting.md](troubleshooting.md#the-console-is-slow-or-freezes).
 
 A screen reader cannot read the console. It is a picture of the screen of the VM.
 

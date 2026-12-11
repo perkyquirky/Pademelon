@@ -56,7 +56,7 @@ From the TrueNAS shell, `dompmwakeup` wakes the guest, and `destroy` stops it. R
 
 QEMU encodes the screen of the VM in its own threads, on the CPU of the host. If the guest uses all of its vCPUs, these threads must wait for CPU time. QEMU then sends the screen late, and skips frames. The console lags or stops for some seconds.
 
-1. In the console tab, set **quality** to `balanced` or `low`. Refer to [console.md](console.md#quality).
+1. In the console tab, set **compression** to `0`. This uses the least CPU on the host, but sends the most data. Refer to [console.md](console.md#compression).
 2. Give the VM fewer vCPUs than the number of threads of the host. Then QEMU has CPU time for the display.
 3. Set a lower screen resolution in the guest. A smaller screen is less data for each frame.
 4. For long work in a busy guest, use SSH, or RDP for a Windows guest. Use the VNC console for installs and repairs.
