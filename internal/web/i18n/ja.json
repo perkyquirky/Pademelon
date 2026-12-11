@@ -678,6 +678,7 @@
  "sshkeys.the_guest_agent_adds": "ゲストエージェントがユーザーの authorized_keys ファイルに公開鍵を追加します。既存の鍵はそのまま残ります。",
  "state.blocked": "ブロック中",
  "state.crashed": "クラッシュ",
+ "state.not_responding": "応答なし",
  "state.paused": "一時停止中",
  "state.running": "実行中",
  "state.shutting_down": "シャットダウン中",

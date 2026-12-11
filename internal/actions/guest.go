@@ -137,7 +137,7 @@ func (s *Store) trim(doms libvirtsrc.Domains, dom libvirt.Domain, domain string)
 	}
 	detail := trimDetail(reply)
 	if vm := s.lookupVM(s.cfg.Snapshot(), domain); vm != nil && !discardOn(vm.Disks) {
-		detail += ". The disk driver does not pass discards to the zvol, so the zvol keeps the space (see TROUBLESHOOTING)"
+		detail += ". The disk driver does not pass discards to the zvol, so the zvol keeps the space (see documentation/troubleshooting.md)"
 	}
 	return detail, nil
 }

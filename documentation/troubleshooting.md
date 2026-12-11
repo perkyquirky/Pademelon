@@ -1,6 +1,105 @@
-# TrueNAS Shell Commands
+# Troubleshooting
 
-My list of probes for poking at VMs from the TrueNAS shell. 
+This page lists the usual problems and their fixes first. Then it gives the shell commands to examine VMs and the middleware on the NAS.
+
+## Common problems
+
+### The container does not start
+
+Pademelon refuses some settings at start. The last log line tells the problem. [configuration.md](configuration.md#settings) lists each case.
+
+### The header is red, or says "libvirt disconnected"
+
+libvirt refused the connection. Make sure that:
+
+- the compose file has `user: "0:0"`;
+- the compose file mounts the directory `/run/truenas_libvirt`, not the socket file. libvirtd makes a new socket when it restarts, and a mounted file then points at nothing.
+
+The log line `connect to /run/truenas_libvirt/libvirt-sock: ... no such file` means that the mount is missing or that it points at an old socket file.
+
+### Each VM says "agent not installed"
+
+The agent is not installed or does not run in the guests.
+
+1. In a Linux guest, run `systemctl status qemu-guest-agent`. In Windows, look for the "QEMU Guest Agent" service.
+2. On the NAS, make sure that the channel shows `state='connected'`. Refer to [The first commands](#first-things-to-run).
+3. Give the dashboard up to 30 seconds after the agent starts.
+
+### Disk rows look wrong
+
+Pademelon shows only real filesystems. Snap mounts, tmpfs and other pseudo filesystems do not show, because a snap shows as a squashfs at 100% full. On Windows, mounted ISOs and volumes without a drive letter do not show.
+
+### The memory value does not change, or looks wrong
+
+QEMU collects the balloon values only while its timer runs, and TrueNAS does not start it. Pademelon starts it (`-stats-period`). If that fails, Pademelon shows the allocated RAM, not old values. For Windows, refer to [Windows RAM not reporting](#windows-ram-not-reporting).
+
+### A VM shows "shutting down" for a long time
+
+libvirt asked the guest to shut down, and the guest did not finish. Often the guest stops its agent early in the shutdown and then does not power off. Windows can take about two minutes, which is normal. If the VM does not stop, use **force off**.
+
+### A VM does not stop
+
+Force off stops a VM as a power cut. libvirt sends SIGTERM to the QEMU process, and SIGKILL 10s later. If the process is still there after 40s, libvirt stops its wait. Then the process is stuck in a call to the host kernel, and no signal can stop it. Pademelon cannot prevent this.
+
+What you see in Pademelon:
+
+- The force off job ends with "libvirt did not stop the VM in 60s".
+- The VM shows "not responding". Its row keeps the last data. The other VMs continue to update.
+- Pademelon refuses a second action on the VM until the first libvirt call returns. Then the job detail shows the result, for example "The call returned after 1m14s: ok". The log shows the same result as "action late finish".
+
+The usual causes are a zvol that must write a large quantity of data first, for example after an OS install, or the reset of a passthrough device. To find the cause, run these commands in the TrueNAS shell:
+
+1. Show the state of each QEMU process:
+
+   ```shell
+   ps -eo pid,stat,etime,wchan:32,args | grep '[q]emu'
+   ```
+
+   A `D` in the `STAT` column means that the process waits in the kernel. The `WCHAN` column shows the kernel function.
+
+2. Show the kernel messages about blocked tasks:
+
+   ```shell
+   dmesg | grep -i -A 20 'blocked for more'
+   ```
+
+   A stack with `zfs`, `zvol` or `txg` means that the process waits for the pool. A stack with `vfio` means that it waits for a passthrough device.
+
+3. Show if the pool still writes:
+
+   ```shell
+   zpool iostat -v 5
+   ```
+
+4. Wait. A process that waits for the pool stops when the writes are done.
+
+CAUTION: A reboot of the NAS stops all VMs and services on it. Use it only if the process stays in state `D` for a long time. A reboot is the only way to clear a process that stays stuck.
+
+### Snapshot, tasks or create buttons are missing
+
+The buttons show only at the tier that they need, and with actions on. The footer tells you if the TrueNAS connection is down, or why the tier is lower than the key allows. Refer to [access.md](access.md#tiers).
+
+### Windows RAM not reporting
+
+If the memory column shows the allocated RAM of a Windows VM, the balloon driver from the virtio-win package is not installed. The default install does not always install it fully, and without it the guest sends no memory values.
+
+1. Run the virtio-win installer again.
+2. For the Balloon driver, choose "Entire feature will be installed on local hard drive".
+3. Restart the VM.
+
+![Installing VirtIO Drivers](https://github.com/perkyquirky/Pademelon/blob/main/images/install-balloon.png?raw=true)
+
+To make sure that the driver runs, look for the balloon service:
+
+![Balloon Service Running](https://github.com/perkyquirky/Pademelon/blob/main/images/balloon-service-1.png?raw=true)
+
+![Balloon Service in Services](https://github.com/perkyquirky/Pademelon/blob/main/images/balloon-service-2.png?raw=true)
+
+![Balloon Service Process](https://github.com/perkyquirky/Pademelon/blob/main/images/balloon-process.png?raw=true)
+
+## TrueNAS shell commands
+
+My list of probes for poking at VMs from the TrueNAS shell.
 
 ## The connection string
 
@@ -152,23 +251,7 @@ background, so the `used` value of the zvol can take a minute to fall.
 
 #### The trim schedule
 
-The **tasks** dialog shows the automatic trim. At tier 3, **edit** opens
-the schedule editor. TrueNAS keeps the schedule as a cron job with the
-description `Pademelon VM trim schedule (on)` or `(off)`. The job stays
-disabled, and its command does nothing, so TrueNAS never runs it.
-Pademelon reads the job at startup and every 5 minutes, and runs the
-trims on the clock of the container.
-
-CAUTION: Do not enable the cron job in TrueNAS. Pademelon runs the trims.
-Change the schedule in the tasks dialog.
-
-The job in TrueNAS wins over `PADAMELON_TRIM_SCHEDULE`. To go back to
-the variable, delete the job in **System > Advanced > Cron Jobs**. The
-minute must be one number, so a trim runs at most one time each hour.
-
-Pademelon uses the calls `cronjob.query`, `cronjob.create` and
-`cronjob.update`, and `system.general.config` for the time zone of the
-NAS. To see their arguments on your release, run this command on the NAS:
+[tasks.md](tasks.md#the-trim-schedule) tells how the trim schedule works. To see the arguments of the cron job calls on your release, run this command on the NAS:
 
 ```shell
 midclt call core.get_methods | jq '{create: ."cronjob.create".accepts, update: ."cronjob.update".accepts}'
@@ -278,21 +361,9 @@ If the browser console does not connect, look in the Pademelon log for `vnc prox
 
 TrueNAS writes the display devices into the libvirt domain when it starts the VM. A new VM that did not start yet, or a display device added after the last start, is in the TrueNAS configuration but not in the domain XML. The console dialog then shows the device from the TrueNAS configuration and tells you to start the VM. Start the VM, then open the console again.
 
-At tier 3, Pademelon starts a VM through TrueNAS (`vm.start`), so TrueNAS writes the domain from its device list first. At tier 1 and tier 2, Pademelon starts the VM through libvirt, which boots the domain as it was at the last TrueNAS start. If a VM boots without its disk, NIC or display, start it once from the TrueNAS UI, or use a tier 3 key.
+If a VM boots without its disk, NIC or display, Pademelon started it through libvirt, without a `FULL_ADMIN` key. Refer to [access.md](access.md#pademelon-and-truenas-together). Start it once from the TrueNAS UI, or use a tier 3 key.
 
 An empty listen address in the create wizard becomes `0.0.0.0`. To change the listen address later, open **edit**, open the display device, and set **listen address**. The change takes effect after the VM stops and starts.
-
-### Paste in the browser console
-
-TrueNAS gives the VNC console no clipboard path to the guest. The **paste** button of the browser console types the text as key presses. It sends the physical keys, and the guest keymap turns them into characters. Thus the page must know the keyboard layout of the guest, not the layout of your computer.
-
-If symbols come out wrong, open **paste** and set **guest keyboard layout** to the layout that the guest uses. The browser keeps the choice for each VM. The page can type only the characters on the keys of that layout. It tells you which characters it skipped. A paste can have at most 4000 characters. Use SSH for longer text.
-
-The layout tables come from xkeyboard-config, the source of the Linux desktop keymaps. The Linux text console keymaps follow it, but some of them do not have all the AltGr characters. Thus the page types a character with a plain or Shift key when the layout has one, and uses AltGr only when it must. A dead key, for example `^` on a German keyboard, gets a Space after it, so the guest prints the character alone. If one character comes out wrong in a text console, but the layout is correct, report the character and the layout.
-
-To add a layout, add it to the `LAYOUTS` list in `scripts/gen-console-layouts.py`, then run the script. The script needs Python 3 and libxkbcommon.
-
-The console cannot copy text out of the VM. Use SSH for that.
 
 ### Middleware schemas for the VM calls
 
@@ -335,32 +406,11 @@ TrueNAS has `python3` so `python3 -m json.tool` is good for pretty-printing any 
 virsh -c 'qemu+unix:///system?socket=/run/truenas_libvirt/libvirt-sock' qemu-agent-command 13_wintest --timeout 5 '{"execute":"guest-get-fsinfo"}' | python3 -m json.tool
 ```
 
-### Image upload and download
+### Image downloads fail
 
-The **images** button opens the images dialog. It needs tier 3. The dialog keeps ISO installers and disk images (`.iso`, `.img`, `.raw`, `.qcow2`, `.vmdk`, `.vhdx` and `.vdi`) in the image location. The create wizard lists only the ISOs.
+[images.md](images.md) tells how uploads and downloads work.
 
-**From this computer.** The browser sends the file through Pademelon to the `/_upload` endpoint of TrueNAS. At 100%, the browser sent all bytes, and the bar shows "TrueNAS writes the file" until the write ends. Keep the page open until the upload ends. The time limit is one hour.
-
-**From a URL.** Pademelon downloads the URL and streams the bytes into the same upload. The file name comes from the last part of the URL path. The **download** button stays off until that name ends in one of the image types. The container keeps no copy. The download runs in the background, so you can close the dialog. Open the dialog again to see the progress. The time limit is six hours. This source needs a login token (`PADAMELON_TOKEN`), also on a deployment that is open without one.
-
-A download makes Pademelon connect to an address that a user gives. Pademelon thus checks each address that it connects to, after the DNS lookup and after each redirect:
-
-- It refuses loopback, link-local (for example `169.254.169.254`), multicast and reserved addresses always.
-- It refuses private LAN addresses (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `100.64.0.0/10` and `fc00::/7`) unless `PADAMELON_IMAGE_URL_ALLOW_LAN=true`. The compose files set it to `false`.
-- It follows at most 5 redirects, and only to `http` or `https`.
-- It does not use a proxy (`HTTPS_PROXY`), because the check must see the address of the server.
-
-CAUTION: `PADAMELON_IMAGE_URL_ALLOW_LAN=true` lets each user with the token make Pademelon fetch a URL from any host on your LAN, the TrueNAS host included. Set it only if you download from a mirror on your LAN.
-
-If a download fails with "the address is not allowed", the message names the address and the reason. If it fails to connect at all, make sure that the container can reach the internet.
-
-The image trusts the public certificate authorities of the Alpine `ca-certificates` package of its build. If a download fails with `x509: certificate signed by unknown authority`, the server uses a private CA, or the image is older than the CA bundle. Use a current image.
-
-The **SHA-256** field applies to both sources. It is optional. Pademelon computes the hash while the bytes stream to TrueNAS, and compares it at the end. The browser does not compute the hash, because a browser can hash only a file that is fully in memory. If the hash does not match, the upload or the download fails. TrueNAS can keep the file that it received. A canceled transfer can also leave a part of the file. Delete such a file in the TrueNAS UI or shell. The job message names the file.
-
-### Clone disk names
-
-TrueNAS names each disk of a clone `<source zvol>_<clone name>`. The clone dialog shows one box for each disk of the source VM, with that name in it. The name follows the clone name until you edit the box. The new disk stays in the dataset of the source disk. To put it in another dataset, use **move** after the clone.
-
-If you change a name, the clone job first makes sure that no dataset has that name. Then it clones the VM, renames the new zvol, and points the disk of the new VM at it. If the clone works but a rename fails, the job fails with a message that names the zvol. The new VM then keeps the name that TrueNAS gave. A ZFS clone depends on a snapshot of the source zvol. The rename does not change that.
-
+- **"the address is not allowed"**: the message names the address and the reason. Refer to the rules in [images.md](images.md#download-from-a-url).
+- **The download cannot connect**: make sure that the container can reach the internet.
+- **`x509: certificate signed by unknown authority`**: the server uses a private CA, or the image is older than the CA bundle. The image trusts the public CAs of the Alpine `ca-certificates` package of its build. Use a current image.
+- **A file stays after a failed or stopped transfer**: TrueNAS can keep the file that it got. Delete it in the TrueNAS UI or shell. The job message names the file.

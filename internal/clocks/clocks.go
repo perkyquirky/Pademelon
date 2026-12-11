@@ -1,6 +1,6 @@
 // Package clocks is the single source of truth for every timer Pademelon
-// runs on. The "Timers and refresh rates" table in README2.md is the human
-// view of everything here; add a new clock to both or neither.
+// runs on. The "Timers" tables in documentation/configuration.md are the
+// human view of everything here; add a new clock to both or neither.
 //
 // There are two families:
 //
@@ -112,6 +112,29 @@ const (
 	// timeout and stops its wait. The libvirt call finishes on its own, and
 	// the next poll shows the real state of the guest.
 	ActionTimeout = 10 * time.Second
+
+	// ForceOffTimeout is the time limit for a force off. libvirt kills
+	// QEMU with SIGTERM, then sends SIGKILL after 10s. It stops its wait
+	// after 40s, plus 2s for each host device, and then returns "Failed
+	// to terminate process". Thus the limit must be longer than 40s, or a
+	// normal slow kill shows as a timeout. 60s covers 10 host devices.
+	// (virProcessKillPainfullyDelay and qemuProcessKill in libvirt.)
+	ForceOffTimeout = 60 * time.Second
+
+	// AbandonedCallBound is the longest time that a libvirt call, which a
+	// job abandoned at its time limit, blocks new actions on its VM.
+	// After this time the store accepts new actions again, also if the
+	// call never returns.
+	AbandonedCallBound = 10 * time.Minute
+
+	// InspectBudget is how long one poll waits for the libvirt calls of
+	// one VM. A VM that does not answer in this time shows as "not
+	// responding", and the poll returns with the data of the other VMs.
+	// libvirt waits 30s for the lock of a busy domain, so a call on a
+	// stuck domain can take that long. The budget is shorter, so the
+	// dashboard does not stop. A slow guest agent does not count: its
+	// calls have their own limit, -agent-timeout.
+	InspectBudget = 20 * time.Second
 
 	// JobRetention is how long finished jobs stay in the registry before
 	// the lazy sweep drops them. Long enough to audit what happened over a

@@ -8,7 +8,7 @@ import (
 
 // tasksSchemaFile holds the 25.10 schemas of the snapshot-task,
 // replication, dataset and auth calls, saved with core.get_methods (the
-// command is in documentation/TROUBLESHOOTING.md). Save a new copy after
+// command is in documentation/troubleshooting.md). Save a new copy after
 // each TrueNAS upgrade.
 const tasksSchemaFile = "testdata/tasks-schema-25.10.json"
 

@@ -678,6 +678,7 @@
  "sshkeys.the_guest_agent_adds": "게스트 에이전트가 사용자의 authorized_keys 파일에 공개 키를 추가합니다. 기존 키는 그대로 남습니다.",
  "state.blocked": "차단됨",
  "state.crashed": "충돌함",
+ "state.not_responding": "응답 없음",
  "state.paused": "일시 중지됨",
  "state.running": "실행 중",
  "state.shutting_down": "종료 중",

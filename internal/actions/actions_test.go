@@ -12,6 +12,7 @@ import (
 
 	"github.com/digitalocean/go-libvirt"
 
+	"pademelon/internal/clocks"
 	"pademelon/internal/libvirtsrc"
 	"pademelon/internal/model"
 )
@@ -22,12 +23,13 @@ import (
 // states, and repeats the last entry. Thus a test can take the reboot
 // wait loop from "still running" to "shut off".
 type fakeDomains struct {
-	calls       []string
-	agentReply  string
-	agentErr    error
-	verbErr     error
-	blockCreate chan struct{} // when non-nil, DomainCreate waits on it
-	getInfo     []uint8       // staged states for DomainGetInfo
+	calls        []string
+	agentReply   string
+	agentErr     error
+	verbErr      error
+	blockCreate  chan struct{} // when non-nil, DomainCreate waits on it
+	blockDestroy chan struct{} // when non-nil, DomainDestroy waits on it
+	getInfo      []uint8       // staged states for DomainGetInfo
 }
 
 var runningState uint8 = 1 // libvirt.DomainRunning
@@ -46,6 +48,9 @@ func (f *fakeDomains) DomainShutdownFlags(d libvirt.Domain, flags libvirt.Domain
 }
 func (f *fakeDomains) DomainDestroy(d libvirt.Domain) error {
 	f.calls = append(f.calls, "destroy")
+	if f.blockDestroy != nil {
+		<-f.blockDestroy
+	}
 	return f.verbErr
 }
 func (f *fakeDomains) DomainReboot(d libvirt.Domain, flags libvirt.DomainRebootFlagValues) error {
@@ -369,6 +374,89 @@ func TestTimeoutMarksJobAndAbandons(t *testing.T) {
 		t.Errorf("timeout detail = %q", done.Detail)
 	}
 	close(fds.blockCreate)
+}
+
+// TestForceOffTimeoutBlocksUntilCallReturns is the bug of 2026-12-11. A
+// force off timed out while libvirt still killed QEMU, and a second force
+// off stacked on the first. Now the store refuses new actions on the VM
+// until the abandoned call returns, and then adds the result to the job.
+func TestForceOffTimeoutBlocksUntilCallReturns(t *testing.T) {
+	fds := &fakeDomains{blockDestroy: make(chan struct{})}
+	nudge := make(chan struct{}, 8)
+	s := New(Config{
+		Log:             slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Snapshot:        snapWith(runningVM(model.AgentOK)),
+		Conn:            &fakeConn{doms: fds},
+		Nudge:           nudge,
+		ForceOffTimeout: 30 * time.Millisecond,
+	})
+
+	job, err := s.Submit("14_alpine_test", ActionForceOff)
+	if err != nil {
+		t.Fatalf("first force off: %v", err)
+	}
+	done := waitForJob(t, s, job.ID, StateTimeout)
+	if !strings.Contains(done.Detail, "troubleshooting.md") {
+		t.Errorf("timeout detail = %q, want a pointer to troubleshooting.md", done.Detail)
+	}
+
+	// The first call still runs. A second force off and any other action
+	// on the VM must not reach libvirt.
+	for _, a := range []Action{ActionForceOff, ActionShutdown} {
+		got, err := s.Submit("14_alpine_test", a)
+		if !errors.Is(err, ErrInFlight) {
+			t.Fatalf("%s while the destroy runs: err = %v, want ErrInFlight", a, err)
+		}
+		if got == nil || got.ID != job.ID {
+			t.Errorf("%s: in-flight job = %+v, want the abandoned job %s", a, got, job.ID)
+		}
+	}
+
+	close(fds.blockDestroy)
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		var detail string
+		for _, j := range s.List() {
+			if j.ID == job.ID {
+				detail = j.Detail
+			}
+		}
+		if strings.Contains(detail, "The call returned after") {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("detail never got the late result: %q", detail)
+		}
+		time.Sleep(2 * time.Millisecond)
+	}
+
+	if _, err := s.Submit("14_alpine_test", ActionForceOff); err != nil {
+		t.Fatalf("force off after the call returned: %v", err)
+	}
+}
+
+// TestAbandonedCallBoundExpires makes sure that a call that never returns
+// does not lock the VM for all time.
+func TestAbandonedCallBoundExpires(t *testing.T) {
+	clock := time.Now()
+	s := New(Config{
+		Log:      slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Snapshot: snapWith(runningVM(model.AgentOK)),
+		Conn:     &fakeConn{doms: &fakeDomains{}},
+		Now:      func() time.Time { return clock },
+	})
+	s.mu.Lock()
+	s.jobs["old"] = &Job{ID: "old", Domain: "14_alpine_test", Action: ActionForceOff, State: StateTimeout, Requested: clock}
+	s.abandoned["14_alpine_test"] = abandonedCall{jobID: "old", since: clock}
+	s.mu.Unlock()
+
+	if _, err := s.Submit("14_alpine_test", ActionShutdown); !errors.Is(err, ErrInFlight) {
+		t.Fatalf("inside the bound: err = %v, want ErrInFlight", err)
+	}
+	clock = clock.Add(clocks.AbandonedCallBound + time.Second)
+	if _, err := s.Submit("14_alpine_test", ActionShutdown); err != nil {
+		t.Fatalf("after the bound: %v", err)
+	}
 }
 
 func TestSweepDropsOldJobs(t *testing.T) {

@@ -1,6 +1,6 @@
 package web
 
-// auth.go is the static-token layer from IDEAS-EXPLORED.md §5. There is
+// auth.go is the static-token layer (documentation/access.md). There is
 // one shared secret, and crypto/subtle compares it on every request. There
 // are no sessions, no accounts and no database. In the browser, the login
 // form sends the token one time as an Authorization: Bearer header. The
@@ -182,7 +182,7 @@ func (s *Server) requireToken(next http.Handler) http.Handler {
 }
 
 // handleCapabilities tells the page what this instance offers, so the UI
-// and the server can never disagree (IDEAS-EXPLORED.md §6.2). It is
+// and the server can never disagree. It is
 // public on purpose: the page needs it before it can know whether to
 // show the login button at all.
 func (s *Server) handleCapabilities(w http.ResponseWriter, r *http.Request) {

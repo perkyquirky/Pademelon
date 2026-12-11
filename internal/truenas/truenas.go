@@ -1,6 +1,6 @@
 // Package truenas uses the websocket API of the TrueNAS middleware:
 // JSON-RPC 2.0 over wss. TrueNAS removed the REST API, so this is the only
-// supported API (IDEAS-EXPLORED.md §8). This package gives typed methods
+// supported API (documentation/architecture.md). This package gives typed methods
 // for the calls. The jobs that change things are in internal/actions, as
 // for every other write.
 //
@@ -70,7 +70,8 @@ type Config struct {
 
 	// CAFile is an optional CA bundle that checks the middleware's
 	// certificate. Empty turns the check off. That is the documented
-	// choice for a NAS with a self-signed cert (IDEAS-EXPLORED.md §8.2).
+	// choice for a NAS with a self-signed cert
+	// (documentation/truenas-service-account.md, "The certificate").
 	CAFile string
 
 	// Timeout, Keepalive, Backoff and RetryFloor override the clocks
@@ -161,7 +162,7 @@ func New(cfg Config) (*Client, error) {
 
 	var tlsCfg *tls.Config
 	if cfg.CAFile == "" {
-		// The documented trade (README2, "TrueNAS middleware"): the NAS
+		// The documented trade (truenas-service-account.md): the NAS
 		// ships a self-signed certificate; credential verification still
 		// happens, certificate identity does not.
 		tlsCfg = &tls.Config{InsecureSkipVerify: true}
@@ -850,8 +851,7 @@ func (c *Client) CreateSnapshot(ctx context.Context, dataset, name string) (stri
 
 // RollbackSnapshot rolls one dataset back to one snapshot. When recursive
 // is true, the middleware also destroys all newer snapshots. The caller
-// sets that flag to accept this. It is never a silent default
-// (IDEAS-EXPLORED.md §8.6).
+// sets that flag to accept this. It is never a silent default.
 func (c *Client) RollbackSnapshot(ctx context.Context, dataset, name string, recursive bool) error {
 	opts := map[string]any{}
 	if recursive {

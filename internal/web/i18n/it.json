@@ -688,6 +688,7 @@
  "sshkeys.the_guest_agent_adds": "l'agente dell'ospite aggiunge chiavi pubbliche al file authorized_keys di un utente. Le chiavi che l'utente ha già restano.",
  "state.blocked": "bloccata",
  "state.crashed": "andata in crash",
+ "state.not_responding": "non risponde",
  "state.paused": "in pausa",
  "state.running": "in esecuzione",
  "state.shutting_down": "in arresto",

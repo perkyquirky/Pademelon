@@ -2196,14 +2196,18 @@ function meter(pct, label) {
 const STATE_KEYS = {
   "running": "state.running", "blocked": "state.blocked", "paused": "state.paused",
   "shutting down": "state.shutting_down", "stopped": "state.stopped",
-  "crashed": "state.crashed", "suspended": "state.suspended", "unknown": "state.unknown"
+  "crashed": "state.crashed", "suspended": "state.suspended", "unknown": "state.unknown",
+  "not responding": "state.not_responding"
 };
 function stateText(state) {
   return STATE_KEYS[state] ? tr(STATE_KEYS[state]) : state;
 }
 
 function stateBadge(vm) {
-  const cls = vm.running ? "running" : vm.state === "stopped" ? "stopped"
+  // "not responding" keeps running=true from the last poll, so it
+  // must come before the running check.
+  const cls = vm.state === "not responding" ? "err"
+            : vm.running ? "running" : vm.state === "stopped" ? "stopped"
             : vm.state === "crashed" ? "err" : "other";
   return `<span class="badge ${cls}">${esc(stateText(vm.state))}</span>`;
 }

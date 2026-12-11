@@ -9,6 +9,12 @@ import (
 
 // AgentState says whether Pademelon can communicate with the QEMU guest
 // agent inside a VM.
+// StateNotResponding is the state of a VM whose libvirt calls did not
+// return in one poll. The QEMU process can be stuck, for example while a
+// force off waits for the kernel. The row keeps the last data that the
+// poller read.
+const StateNotResponding = "not responding"
+
 type AgentState string
 
 const (

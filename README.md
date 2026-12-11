@@ -18,110 +18,95 @@ Marsupials carry their young in a pouch, which makes me think of a hypervisor wi
 
 Also they are adorable.
 
-## Currently supported:
+## Features
 
-Windows and Linux (tested Windows Server 2022 & Ubuntu Server 24.04.4 LTS)
+Tested with Windows Server 2022 and Ubuntu Server 24.04 guests on TrueNAS Scale 25.10.
 
-- QEMU guest agent detection
-- Hostname
-- CPU configuration & current usage
+### Monitoring
+- VM list with running and stopped VMs, refreshed live
+- Hostname, OS and kernel (Linux) or OS build (Windows)
+- CPU configuration and usage
 - Memory usage
-- IP address & NIC ID
-- Host OS - kernel (Linux) / OS build (Windows)
-- Drive partitions & usage
-- Disk & network throughput
-- Agent version & clock drift per VM, with a button that sets the guest clock (the clock is also set after a resume)
-- Logged-in guest users, with a warning in the shutdown, reboot, force off and restore dialogs
-- A "disk full" note when a guest filesystem is 90% full or more
-- Disk trim through the guest agent (`guest-fstrim`), from a button or on a schedule: set it in the tasks dialog (TrueNAS keeps it), or with `PADAMELON_TRIM_SCHEDULE`
-- Tasks dialog: the automatic trim and the snapshot tasks that cover VM disks, with a schedule editor that shows a calendar and the next runs
-- "Restart guest OS": an in-place restart through the guest agent, with an ACPI fallback
-- Guest password reset and SSH key add through the guest agent (tier 3)
-- VM raw XML viewer
+- IP addresses and NIC names
+- Drive partitions and usage, with a "disk full" note at 90%
+- Disk and network throughput
+- Guest agent detection and agent version
+- Clock drift, with a clock sync button
+- Logged-in guest users, with warnings before shutdown, reboot, force off and restore
+- Raw XML viewer
 - Manual refresh button
-- ZFS snapshot list per VM
-- Snapshotting improvements over standard Truenas where QEMU is utilised to freeze the filesystem, perform the snapshot and then unfreeze the filesystem
-- Automatted rolling back of VM's to previous snapshot - Stop VM, revert to snapshot, start VM
-- VM power actions - status, start, shutdown, reboot, force off, pause, resume, and a bulk "shut down all"
-- VM create, clone and delete (a clone lets you name each new disk; delete asks you to type the VM name, and can also destroy the disks)
-- VM edit - settings, and add, change or remove devices (CD-ROM, new zvol disk, NIC, VNC or SPICE console)
-- Scheduled snapshot tasks - see, make and change TrueNAS periodic snapshot tasks, and run them with a guest freeze ([details](documentation/SNAPSHOT-TASKS.md))
-- Zvol moves - move a VM disk to another dataset or pool, with its snapshots and tasks
-- In-browser VNC integration with noVNC, through Pademelon (no TrueNAS web access needed), with paste into the guest as key presses
-- Images dialog: upload ISOs and disk images (.iso, .img, .raw, .qcow2, .vmdk, .vhdx, .vdi) from your computer, or download them from a URL into the image location, with a progress bar and an optional SHA-256 check for both
-- Themeing
+
+### Power
+- Start, shut down, reboot, force off, pause and resume
+- Restart guest OS (in place)
+- Shut down all VMs
+
+### VM creation and editing
+- Create wizard with all TrueNAS VM options
+- Create a VM from an ISO or from a disk image
+- Clone, with a name for each new disk
+- Delete, optionally with its disks
+- Edit settings and devices: CD-ROM, disk, NIC, VNC or SPICE console
+- Add a disk from a disk image to a VM
+- Move a disk's zvol to another dataset or pool, with its snapshots and tasks
+
+### Images
+- Upload from your computer and download from a URL
+- Formats: `.iso`, `.img`, `.raw`, `.qcow2`, `.qed`, `.vmdk`, `.vhdx`, `.vdi`
+- Automatic decompression of `.xz` and `.gz` downloads
+- Optional SHA-256 check
+
+### Snapshots and tasks
+- ZFS snapshot list for each VM
+- Snapshots with a guest filesystem freeze
+- Restore and delete
+- Scheduled snapshot tasks, with or without a guest freeze
+- Replication task overview
+- Schedule editor with a calendar and the next runs
+
+### Guest tools
+- Guest password reset
+- SSH key add
+- Disk trim, on demand or on a schedule
+
+### Console
+- In-browser VNC console (noVNC), no TrueNAS web access needed
+- Paste text into the VM as key presses, with 23 keyboard layouts
+
+### Interface
+- 13 languages: English, Español, Français, Deutsch, Português (Brasil), Italiano, Русский, Polski, हिन्दी, 简体中文, 日本語, 한국어, العربية
+- Accessibility: keyboard use, screen reader labels, high contrast and reduced motion support
+- 15 colour themes, light and dark
+- Mobile layout
+- Optional login token
 
 ## Integration tiers
 
-| Tier | TrueNAS access | What you get |
+| Tier | TrueNAS access | Features |
 |---|---|---|
-| 1 — view | none | VM data from libvirt and the guest agent, power actions, trim and clock sync |
-| 2 — snapshots | scoped account with the `SNAPSHOT_*` roles | tier 1, plus manual snapshots with the guest freeze, rollback and delete |
-| 3 — full | `FULL_ADMIN` API key and a login token | tier 2, plus create, clone, edit, delete, devices, VNC console, image upload and download, scheduled snapshot tasks, zvol moves, guest password reset and SSH keys |
+| 1 — view | none | Monitoring, power, trim and clock sync |
+| 2 — snapshots | API key with the `SNAPSHOT_*` roles | Tier 1, plus snapshots |
+| 3 — full | `FULL_ADMIN` API key and a login token | Everything |
 
-Details and setup: [documentation/truenas-service-account.md](documentation/truenas-service-account.md).
+Details: [documentation/access.md](documentation/access.md).
 
-## How to use?
+## Get started
 
-For a step-by-step set-up guide — guest agent install, service account, container deploy — see [documentation/SETUP.md](documentation/SETUP.md).
+Pademelon needs the QEMU guest agent in your VMs. You do not need to change any TrueNAS settings.
 
-To set up the TrueNAS API key — what each privilege tier unlocks, and the compose settings that carry it — see [documentation/truenas-service-account.md](documentation/truenas-service-account.md).
+1. Install the guest agent in each VM.
+2. Copy the [compose file](docker-compose.yaml) and deploy it on the NAS. More examples: [docker-compose-examples.yaml](docker-compose-examples.yaml).
+3. Open `http://<your-nas>:8088`.
 
-Pademelon requires that you have the QEMU Guest Agent installed in your VM's. 
+Step-by-step guide: [documentation/setup.md](documentation/setup.md).
 
-You do not have to change any settings in Truenas to enable the guest agent functionality. Just install the agent in your VM's and you are good to go.
+Pademelon is for a home LAN. Do not expose it to the internet.
 
-The [Proxmox documentation](https://pve.proxmox.com/wiki/Qemu-guest-agent) has the easiest to understand guide on how to install the guest agent.
+## Documentation
 
+All pages: [documentation/README.md](documentation/README.md).
 
-## Docker Compose
-
-There is a compose file in the root directory of this repository for you to copy.
-
-[Compose File](https://github.com/perkyquirky/Pademelon/blob/main/docker-compose.yaml)
-
-More example configurations, including auth: [Compose Examples](https://github.com/perkyquirky/Pademelon/blob/main/docker-compose-examples.yaml)
-
-## Optional authentication
-
-By default the dashboard is open to anyone who can reach it on the local network.
-
-Users can view live stats without authenticating. 
-
-Controlling VM states (start, shutdown, reboot, force off, pause, resume, bulk
-"shut down all") needs **both** a token and the `-allow-actions` switch. Set
-`PADAMELON_ALLOW_ACTIONS=true` and the token together, or Pademelon refuses to
-start with action routes on and no token — buttons that stop VMs never exist
-unauthenticated. Without the flag, the dashboard stays fully read-only. The
-auth system is NOT intended AT ALL for internet facing.
-
-You can use a password of your choosing or generate a random string with:
-
-```bash
-openssl rand -hex 32
-```
-
-Then pass that value to the container as the `PADAMELON_TOKEN` environment variable, or via a Docker secret file with `PADAMELON_TOKEN_FILE`. A "log in" button appears in the page header; enter the token once per browser and you stay logged in for 30 days, with a "log out" button to clear the session.
-
-## Use via compose example: auth
-
-```yaml
-services:
-  pademelon:
-    image: ghcr.io/perkyquirky/pademelon:latest
-    container_name: pademelon
-    restart: unless-stopped
-    ports:
-      - "8088:8088"
-    environment:
-      # Generate with: openssl rand -hex 32 or use a password of your choice. 
-      - PADAMELON_TOKEN=change-me-to-your-generated-token
-      # Uncomment to unlock the VM power actions (requires the token above):
-      # - PADAMELON_ALLOW_ACTIONS=true
-    volumes:
-      - /run/truenas_libvirt:/run/truenas_libvirt
-    user: "0:0"
-```
-
-Prefer not to have the token in your compose file? Use the Docker-secrets convention instead: `PADAMELON_TOKEN_FILE=/run/secrets/pademelon_token` with the secret mounted at that path.
-
+- [Setup](documentation/setup.md) · [Configuration](documentation/configuration.md) · [Access and tiers](documentation/access.md) · [TrueNAS API key](documentation/truenas-service-account.md)
+- [QEMU guest agent](documentation/guest-agent.md) · [VM creation](documentation/vm-creation.md) · [VM management](documentation/vm-management.md) · [Images](documentation/images.md)
+- [Snapshots](documentation/snapshots.md) · [Tasks](documentation/tasks.md) · [Console](documentation/console.md) · [Interface](documentation/interface.md)
+- [Architecture](documentation/architecture.md) · [Development](documentation/development.md) · [Troubleshooting](documentation/troubleshooting.md) · [AI use](documentation/ai-use.md)

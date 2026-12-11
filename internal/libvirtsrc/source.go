@@ -126,6 +126,16 @@ type Source struct {
 	// replaces its entry and does not add more.
 	agentEvents map[int32]time.Time
 
+	// inspecting holds, by domain name, the phase of each inspect that
+	// has not returned. The next poll does not start a second inspect on
+	// a domain that is in this map. Thus calls do not stack on a stuck
+	// domain. lastRows holds the last full row of each domain, for a
+	// poll that must show a domain without new data.
+	inspecting map[string]string
+	lastRows   map[string]model.VM
+	// inspectBudget is clocks.InspectBudget. Tests make it short.
+	inspectBudget time.Duration
+
 	// subscribe opens the guest-agent event stream. A test hook; New
 	// points it at the real libvirt subscription.
 	subscribe eventSubscriber
@@ -192,6 +202,9 @@ func New(cfg Config) *Source {
 		statsPeriodSet: map[string]bool{},
 		agentEvents:    map[int32]time.Time{},
 		subscribe:      subscribeAgentLifecycle,
+		inspecting:     map[string]string{},
+		lastRows:       map[string]model.VM{},
+		inspectBudget:  clocks.InspectBudget,
 	}
 }
 
@@ -403,30 +416,7 @@ func (s *Source) Poll() (model.Snapshot, error) {
 		return model.Snapshot{}, fmt.Errorf("list domains: %w", err)
 	}
 
-	vms := make([]model.VM, len(domains))
-
-	// Auto concurrency: one worker per VM, so a poll interrogates every
-	// guest in a single wave. A positive -concurrency caps it instead.
-	workers := s.cfg.Concurrency
-	if workers <= 0 {
-		workers = len(domains)
-		if workers < 1 {
-			workers = 1
-		}
-	}
-	sem := make(chan struct{}, workers)
-	var wg sync.WaitGroup
-
-	for i, d := range domains {
-		wg.Add(1)
-		go func(i int, d libvirt.Domain) {
-			defer wg.Done()
-			sem <- struct{}{}
-			defer func() { <-sem }()
-			vms[i] = s.inspect(conn, d)
-		}(i, d)
-	}
-	wg.Wait()
+	vms := s.collect(domains, func(d libvirt.Domain) model.VM { return s.inspect(conn, d) })
 
 	withAgent := 0
 	for _, v := range vms {
@@ -450,6 +440,155 @@ func (s *Source) Poll() (model.Snapshot, error) {
 	}, nil
 }
 
+// The phases of an inspect. A poll that ends while a domain is in the
+// agent phase shows the last row of the domain without a change: the
+// guest agent is slow, and the agent calls have their own limit. A poll
+// that ends in the libvirt phase marks the domain "not responding".
+const (
+	phaseLibvirt = "libvirt"
+	phaseAgent   = "agent"
+)
+
+// collect runs inspect for each domain, and waits at most inspectBudget.
+// One stuck domain thus cannot stop the data of the other domains. A
+// domain whose inspect did not return gets its last row. The inspect
+// continues, and the next poll does not start a second one on it.
+func (s *Source) collect(domains []libvirt.Domain, inspect func(libvirt.Domain) model.VM) []model.VM {
+	vms := make([]model.VM, len(domains))
+	type result struct {
+		i  int
+		vm model.VM
+	}
+	results := make(chan result, len(domains))
+
+	// Auto concurrency: one worker per VM, so a poll interrogates every
+	// guest in a single wave. A positive -concurrency caps it instead.
+	workers := s.cfg.Concurrency
+	if workers <= 0 {
+		workers = len(domains)
+		if workers < 1 {
+			workers = 1
+		}
+	}
+	sem := make(chan struct{}, workers)
+
+	started := make([]bool, len(domains))
+	waiting := 0
+	s.mu.Lock()
+	for i, d := range domains {
+		if _, busy := s.inspecting[d.Name]; busy {
+			continue
+		}
+		s.inspecting[d.Name] = phaseLibvirt
+		started[i] = true
+		waiting++
+	}
+	s.mu.Unlock()
+
+	for i, d := range domains {
+		if !started[i] {
+			continue
+		}
+		go func(i int, d libvirt.Domain) {
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			vm := inspect(d)
+			s.mu.Lock()
+			delete(s.inspecting, d.Name)
+			s.lastRows[d.Name] = vm
+			s.mu.Unlock()
+			results <- result{i, vm}
+		}(i, d)
+	}
+
+	got := make([]bool, len(domains))
+	deadline := time.NewTimer(s.inspectBudget)
+	defer deadline.Stop()
+wait:
+	for waiting > 0 {
+		select {
+		case r := <-results:
+			vms[r.i] = r.vm
+			got[r.i] = true
+			waiting--
+		case <-deadline.C:
+			break wait
+		}
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	live := make(map[string]bool, len(domains))
+	for i, d := range domains {
+		live[d.Name] = true
+		if got[i] {
+			continue
+		}
+		vms[i] = s.overdueRowLocked(d, s.inspecting[d.Name])
+	}
+	// Forget the rows of domains that are gone.
+	for name := range s.lastRows {
+		if !live[name] {
+			delete(s.lastRows, name)
+		}
+	}
+	return vms
+}
+
+// overdueRowLocked is the row of a domain whose inspect did not return in
+// the budget. The caller holds s.mu.
+func (s *Source) overdueRowLocked(d libvirt.Domain, phase string) model.VM {
+	vm, ok := s.lastRows[d.Name]
+	if !ok {
+		vm = baseRow(d)
+		vm.State = "unknown"
+	}
+	if phase == phaseAgent && ok {
+		// The guest agent is slow. The libvirt data is good, so the row
+		// stays as it was in the last poll.
+		return vm
+	}
+	if phase == "" {
+		phase = phaseLibvirt
+	}
+	s.log.Warn("domain not responding", "domain", d.Name, "phase", phase,
+		"budget", s.inspectBudget)
+	vm.State = model.StateNotResponding
+	vm.Agent = model.AgentError
+	vm.AgentError = fmt.Sprintf("libvirt did not answer for this VM in %s", s.inspectBudget)
+	return vm
+}
+
+// setPhase records the phase of a running inspect.
+func (s *Source) setPhase(domain, phase string) {
+	s.mu.Lock()
+	if _, ok := s.inspecting[domain]; ok {
+		s.inspecting[domain] = phase
+	}
+	s.mu.Unlock()
+}
+
+// baseRow is the row of a domain before the poller reads anything.
+func baseRow(d libvirt.Domain) model.VM {
+	vm := model.VM{
+		Domain:      d.Name,
+		Name:        d.Name,
+		Interfaces:  []model.Iface{},
+		Filesystems: []model.Filesystem{},
+		Updated:     time.Now(),
+	}
+	// TrueNAS names domains "<vm_id>_<vm_name>". Split it so the UI can show
+	// "test" rather than "12_test". Note this id is TrueNAS's, and is not the
+	// same number as libvirt's runtime d.ID.
+	if m := domainNameRE.FindStringSubmatch(d.Name); m != nil {
+		if id, err := strconv.Atoi(m[1]); err == nil {
+			vm.ID = id
+			vm.Name = m[2]
+		}
+	}
+	return vm
+}
+
 // inspect collects all data about one domain. It never returns an error.
 // A VM that the poller cannot read fully still gets a row with the data
 // that the poller read. "This VM exists and runs, but the agent does not
@@ -460,23 +599,7 @@ func (s *Source) inspect(conn *libvirt.Libvirt, d libvirt.Domain) model.VM {
 	// poll logs the confirmation at the end, when it knows the real state.
 	eventAt, hadAgentEvent := s.consumeAgentEvent(d.ID)
 
-	vm := model.VM{
-		Domain:      d.Name,
-		Name:        d.Name,
-		Interfaces:  []model.Iface{},
-		Filesystems: []model.Filesystem{},
-		Updated:     time.Now(),
-	}
-
-	// TrueNAS names domains "<vm_id>_<vm_name>". Split it so the UI can show
-	// "test" rather than "12_test". Note this id is TrueNAS's, and is not the
-	// same number as libvirt's runtime d.ID.
-	if m := domainNameRE.FindStringSubmatch(d.Name); m != nil {
-		if id, err := strconv.Atoi(m[1]); err == nil {
-			vm.ID = id
-			vm.Name = m[2]
-		}
-	}
+	vm := baseRow(d)
 
 	state, maxMem, _, vcpus, cpuTime, err := conn.DomainGetInfo(d)
 	if err != nil {
@@ -559,6 +682,7 @@ func (s *Source) inspect(conn *libvirt.Libvirt, d libvirt.Domain) model.VM {
 	case "":
 		vm.Agent = model.AgentAbsent
 	case "connected":
+		s.setPhase(d.Name, phaseAgent)
 		s.fillFromAgent(conn, d, &vm)
 		joinNicGuestNames(&vm)
 	default:
@@ -875,7 +999,8 @@ func (s *Source) forgetCPU(domain string) {
 // poll timer inside QEMU, so that the guest's balloon driver answers
 // stats requests. It needs privilege, but it does no harm, like the
 // guest agent queries of this tool. The CI grep allows this call name
-// and nothing else. README2.md "About the permissions" gives the details.
+// and nothing else. documentation/access.md, "The libvirt socket",
+// gives the details.
 func (s *Source) enableStatsPeriod(conn *libvirt.Libvirt, d libvirt.Domain) {
 	if s.cfg.StatsPeriod <= 0 {
 		return

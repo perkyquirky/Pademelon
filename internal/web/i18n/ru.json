@@ -708,6 +708,7 @@
  "sshkeys.the_guest_agent_adds": "гостевой агент добавляет открытые ключи в файл authorized_keys пользователя. Имеющиеся ключи пользователя сохраняются.",
  "state.blocked": "заблокирована",
  "state.crashed": "сбой",
+ "state.not_responding": "не отвечает",
  "state.paused": "приостановлена",
  "state.running": "работает",
  "state.shutting_down": "выключается",

@@ -46,5 +46,5 @@ services:
     #   - "-stats-period=10s"
     #   - "-log-level=info"
     #   - "-log-format=text"
-    #   - "-concurrency=8"
+    #   - "-concurrency=0"
     #   - "-socket=/run/truenas_libvirt/libvirt-sock"

@@ -40,7 +40,7 @@ jobs:
           # 1. Outside internal/actions, every write verb fails. The one
           #    exception is the balloon stats switch
           #    (DomainSetMemoryStatsPeriod). It sets no memory and enters no
-          #    guest; see README2 "About the permissions".
+          #    guest; see documentation/access.md "The libvirt socket".
           if grep -rnE '\.Domain(Create|Destroy|Undefine|Shutdown|Reboot|Suspend|Resume|SetMemory|AttachDevice|DetachDevice)[A-Za-z]*\(' \
                --include='*.go' . | grep -v './internal/actions/' | grep -vF 'DomainSetMemoryStatsPeriod' ; then
             echo "::error::found a libvirt write call outside internal/actions"
@@ -57,7 +57,7 @@ jobs:
             exit 1
           fi
           # 3. guest-exec: remote code execution into the guests. Stays
-          #    banned everywhere, permanently (IDEAS-EXPLORED.md §4).
+          #    banned everywhere, permanently (documentation/guest-agent.md).
           #    The pattern finds the command name in any string, so a
           #    JSON builder cannot hide it.
           if grep -rnE '"guest-exec' --include='*.go' . ; then

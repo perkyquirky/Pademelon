@@ -1,7 +1,7 @@
 // Package actions is the write side of Pademelon. Every libvirt call that
 // changes a VM is in this package and nowhere else, behind -allow-actions
-// and a token. The design follows IDEAS-EXPLORED.md §6: an action is a
-// job, not work inside the request.
+// and a token. An action is a job, not work inside the request
+// (documentation/architecture.md, "Jobs").
 //
 // Why jobs: an action is asynchronous. A shutdown "succeeds" when the
 // guest goes away later. An action can also be slow: libvirt's own
@@ -313,6 +313,9 @@ type Config struct {
 	// SnapshotTimeout bounds one snapshot job (freeze + creates + thaw);
 	// defaults to clocks.SnapshotActionTimeout.
 	SnapshotTimeout time.Duration
+	// ForceOffTimeout is the bound for a force off. It defaults to
+	// clocks.ForceOffTimeout.
+	ForceOffTimeout time.Duration
 
 	Truenas MiddlewareClient // TrueNAS middleware writes; nil keeps snapshot jobs refused
 
@@ -357,6 +360,18 @@ type Store struct {
 	// guest holds the fields of the queued password and SSH key jobs,
 	// by job id. See guestRequest.
 	guest map[string]guestRequest
+	// abandoned records, by domain, a job whose time limit ended while
+	// its libvirt call still ran. libvirt finishes the call on its own.
+	// While it runs, the store refuses new actions on that domain. If
+	// not, a second force off stacks on a first one that libvirt still
+	// works on.
+	abandoned map[string]abandonedCall
+}
+
+// abandonedCall is a libvirt call that continues after its job timed out.
+type abandonedCall struct {
+	jobID string
+	since time.Time
 }
 
 // New returns a Store ready to take submissions.
@@ -382,6 +397,9 @@ func New(cfg Config) *Store {
 	if cfg.SnapshotTimeout <= 0 {
 		cfg.SnapshotTimeout = clocks.SnapshotActionTimeout
 	}
+	if cfg.ForceOffTimeout <= 0 {
+		cfg.ForceOffTimeout = clocks.ForceOffTimeout
+	}
 	if cfg.WaitPoll <= 0 {
 		cfg.WaitPoll = 2 * time.Second
 	}
@@ -396,7 +414,12 @@ func New(cfg Config) *Store {
 	if v := reflect.ValueOf(cfg.Guard); v.Kind() == reflect.Ptr && v.IsNil() {
 		cfg.Guard = nil
 	}
-	return &Store{cfg: cfg, jobs: map[string]*Job{}, frozen: map[string]time.Time{}}
+	return &Store{
+		cfg:       cfg,
+		jobs:      map[string]*Job{},
+		frozen:    map[string]time.Time{},
+		abandoned: map[string]abandonedCall{},
+	}
 }
 
 // newID is eight random bytes in hex. It is unique enough for the audit of
@@ -429,8 +452,8 @@ func allowedStates(a Action) map[string]bool {
 		return map[string]bool{"running": true}
 	case ActionForceOff:
 		// Destroy also works on a paused guest. Sometimes that is the
-		// only way to stop a stuck guest.
-		return map[string]bool{"running": true, "paused": true}
+		// only way to stop a stuck guest. A VM that does not respond can also need a force off.
+		return map[string]bool{"running": true, "paused": true, model.StateNotResponding: true}
 	case ActionSnapshot:
 		// Running guests get frozen (or paused); a paused or stopped
 		// guest needs no hold.
@@ -456,6 +479,11 @@ func (s *Store) register(domain string, action Action, build func() *Job) (*Job,
 			s.mu.Unlock()
 			return inflight, ErrInFlight
 		}
+	}
+	if j := s.abandonedJobLocked(domain); j != nil {
+		inflight := clone(j)
+		s.mu.Unlock()
+		return inflight, ErrInFlight
 	}
 	job := build()
 	stepsFor(job)
@@ -671,8 +699,7 @@ func (s *Store) List() []Job {
 // storage does not get the load of all VMs at the same time. The plan
 // returns at once, because the HTTP handler must not wait for a loop
 // over all VMs. A goroutine submits the shutdowns. The plan is simple on
-// purpose: the person at the keyboard is in control (IDEAS-EXPLORED.md
-// §3.3).
+// purpose: the person at the keyboard is in control.
 func (s *Store) ShutdownAll() (planned []string, skipped []string) {
 	snap := s.cfg.Snapshot()
 	for _, vm := range snap.VMs {
@@ -719,6 +746,7 @@ func (s *Store) run(job *Job) {
 	job.State = StateRunning
 	s.mu.Unlock()
 
+	started := time.Now()
 	done := make(chan error, 1)
 	detail := ""
 	go func() {
@@ -761,6 +789,8 @@ func (s *Store) run(job *Job) {
 		if s.middlewareStart(job.Domain) != 0 {
 			bound = clocks.VMStartTimeout + 5*time.Second
 		}
+	case ActionForceOff:
+		bound = s.cfg.ForceOffTimeout
 	}
 	select {
 	case err = <-done:
@@ -768,6 +798,10 @@ func (s *Store) run(job *Job) {
 		s.mu.Lock()
 		job.State = StateTimeout
 		job.Detail = fmt.Sprintf("exceeded the %s action bound; the underlying call was abandoned and the next poll tells the truth", bound)
+		if job.Action == ActionForceOff {
+			job.Detail = fmt.Sprintf("libvirt did not stop the VM in %s. The QEMU process can be stuck in the host kernel. Refer to documentation/troubleshooting.md, \"A VM does not stop\".", bound)
+		}
+		s.abandoned[job.Domain] = abandonedCall{jobID: job.ID, since: s.cfg.Now()}
 		// The active phase at the time limit is the phase that did not
 		// finish. The pills must agree with the result.
 		for i := range job.Steps {
@@ -777,6 +811,7 @@ func (s *Store) run(job *Job) {
 		}
 		s.mu.Unlock()
 		s.finish(job)
+		go s.lateFinish(job, done, started)
 		return
 	}
 
@@ -796,6 +831,43 @@ func (s *Store) run(job *Job) {
 	}
 	s.mu.Unlock()
 	s.finish(job)
+}
+
+// lateFinish waits for the libvirt call of a job that timed out. It adds
+// the result to the detail of the job, and lets new actions on the VM
+// through again.
+func (s *Store) lateFinish(job *Job, done <-chan error, started time.Time) {
+	err := <-done
+	took := time.Since(started).Round(time.Second)
+	result := "ok"
+	if err != nil {
+		result = err.Error()
+	}
+	s.mu.Lock()
+	if a, ok := s.abandoned[job.Domain]; ok && a.jobID == job.ID {
+		delete(s.abandoned, job.Domain)
+	}
+	job.Detail += fmt.Sprintf(" The call returned after %s: %s.", took, result)
+	s.mu.Unlock()
+	s.cfg.Log.Info("action late finish", "domain", job.Domain, "action", job.Action,
+		"job", job.ID, "took", took, "result", result)
+	s.nudgePoller()
+}
+
+// abandonedJobLocked returns the job whose abandoned call still runs on
+// the domain, or nil. An entry older than clocks.AbandonedCallBound does
+// not count: a call that never returns must not lock the VM for all time.
+// The caller holds s.mu.
+func (s *Store) abandonedJobLocked(domain string) *Job {
+	a, ok := s.abandoned[domain]
+	if !ok {
+		return nil
+	}
+	if s.cfg.Now().Sub(a.since) > clocks.AbandonedCallBound {
+		delete(s.abandoned, domain)
+		return nil
+	}
+	return s.jobs[a.jobID]
 }
 
 // finish pokes the poller so the UI updates in a couple of seconds.
@@ -1026,7 +1098,7 @@ func (s *Store) executeDelete(job *Job) (string, error) {
 	return fmt.Sprintf("snapshot %q was already gone", job.Snapshot), nil
 }
 
-// snapshot is the consistent-snapshot sequence from IDEAS-EXPLORED.md §8.4:
+// snapshot is the consistent-snapshot sequence (documentation/snapshots.md):
 // hold the guest still, snapshot every disk dataset on the middleware, then
 // let it run again. The release runs on every path, because a guest held
 // still is a guest that cannot work.

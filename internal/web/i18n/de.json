@@ -688,6 +688,7 @@
  "sshkeys.the_guest_agent_adds": "der Gast-Agent fügt der authorized_keys-Datei eines Benutzers öffentliche Schlüssel hinzu. Die vorhandenen Schlüssel des Benutzers bleiben.",
  "state.blocked": "blockiert",
  "state.crashed": "abgestürzt",
+ "state.not_responding": "reagiert nicht",
  "state.paused": "pausiert",
  "state.running": "läuft",
  "state.shutting_down": "fährt herunter",

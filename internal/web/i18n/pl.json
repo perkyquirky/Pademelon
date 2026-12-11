@@ -708,6 +708,7 @@
  "sshkeys.the_guest_agent_adds": "agent gościa dodaje klucze publiczne do pliku authorized_keys użytkownika. Klucze, które użytkownik już ma, zostają.",
  "state.blocked": "zablokowana",
  "state.crashed": "awaria",
+ "state.not_responding": "nie odpowiada",
  "state.paused": "wstrzymana",
  "state.running": "działa",
  "state.shutting_down": "zamyka się",

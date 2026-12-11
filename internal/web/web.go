@@ -101,7 +101,7 @@ type TruenasStatusProvider interface {
 // Nil means that the middleware integration is off. This is the
 // one exception to "handlers never start work", on purpose. A snapshot
 // request starts a middleware fetch, because the list costs too much to
-// collect on a timer (README2, "TrueNAS middleware").
+// collect on a timer (documentation/snapshots.md, "The snapshot list").
 type SnapshotProvider interface {
 	Request(domain string, force bool) snapshots.State
 	RefreshAll() int
@@ -293,7 +293,7 @@ func (s *Server) Handler() http.Handler {
 	}
 	// The display route carries the VNC password, so it is in the token
 	// tier when you set a token. Without a token, the deployment is open
-	// by design, for a LAN (see the README). The raw XML route carries
+	// by design, for a LAN (see documentation/access.md). The raw XML route carries
 	// the same password to the same people. The console proxy reaches
 	// the VNC port that the display route shows, so it is in the same
 	// tier.
@@ -362,7 +362,7 @@ func securityHeaders(next http.Handler) http.Handler {
 	})
 }
 
-// tier tells the integration tier (see the README): 1 without the
+// tier tells the integration tier (see documentation/access.md): 1 without the
 // middleware, 3 with a FULL_ADMIN key and a login token, 2 otherwise.
 // The note tells why a FULL_ADMIN key does not give tier 3.
 func (s *Server) tier() (int, string) {
@@ -455,7 +455,7 @@ func (s *Server) handleVMXML(w http.ResponseWriter, r *http.Request) {
 // the protocol, the port, the listen address and the VNC password. No
 // other read route carries the password; /api/vms leaves it out. Thus
 // this route is behind the token when you set one. Without a token, the
-// deployment is open by design, for a LAN (see the README). The raw XML
+// deployment is open by design, for a LAN (see documentation/access.md). The raw XML
 // route carries the same password to the same people. The body names
 // each field and does not marshal the struct. Thus you can see here why
 // /api/vms has no password: the code shows it, not a struct tag.

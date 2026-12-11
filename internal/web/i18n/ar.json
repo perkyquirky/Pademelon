@@ -728,6 +728,7 @@
  "sshkeys.the_guest_agent_adds": "يضيف وكيل الضيف مفاتيح عامة إلى ملف authorized_keys لمستخدم. تبقى مفاتيح المستخدم الحالية.",
  "state.blocked": "محجوبة",
  "state.crashed": "منهارة",
+ "state.not_responding": "لا يستجيب",
  "state.paused": "متوقفة مؤقتًا",
  "state.running": "تعمل",
  "state.shutting_down": "يجري إيقافها",

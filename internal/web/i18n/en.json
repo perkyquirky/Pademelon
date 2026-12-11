@@ -693,6 +693,7 @@
  "sshkeys.the_guest_agent_adds": "the guest agent adds public keys to the authorized_keys file of a user. The keys that the user has stay.",
  "state.blocked": "blocked",
  "state.crashed": "crashed",
+ "state.not_responding": "not responding",
  "state.paused": "paused",
  "state.running": "running",
  "state.shutting_down": "shutting down",

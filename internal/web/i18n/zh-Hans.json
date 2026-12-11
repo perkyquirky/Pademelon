@@ -678,6 +678,7 @@
  "sshkeys.the_guest_agent_adds": "客户机代理会把公钥添加到用户的 authorized_keys 文件中。用户已有的密钥会保留。",
  "state.blocked": "已阻塞",
  "state.crashed": "已崩溃",
+ "state.not_responding": "无响应",
  "state.paused": "已暂停",
  "state.running": "运行中",
  "state.shutting_down": "正在关机",

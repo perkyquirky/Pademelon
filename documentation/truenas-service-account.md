@@ -1,88 +1,119 @@
-# The TrueNAS service account and API key
+# The TrueNAS API key
 
-Pademelon talks to TrueNAS through the middleware websocket with an API
-key. This page explains what the key needs, how to make one, and which
-compose settings carry it.
+Pademelon talks to the TrueNAS middleware over its websocket API (JSON-RPC 2.0 over `wss`) with an API key. This page tells how to make the key for tier 2 or tier 3, and how to give it to the container. [access.md](access.md#tiers) tells what each tier gives.
 
-## Integration tiers
+Without a key, Pademelon stays at tier 1. Leave `TRUENAS_HOST` empty for that. It is a valid setup.
 
-Pademelon has three tiers. Each tier adds features and needs more access
-on TrueNAS. Pick the lowest tier that gives you the features you want.
+## Tier 3 — an administrator key
 
-| Tier | TrueNAS API key | Features |
-|---|---|---|
-| 1 — view | none | VM list, guest-agent data (hostname, CPU, memory, IP addresses, disks, OS), power state, raw XML viewer, theming. With `-allow-actions`: power actions (start, shutdown, reboot, restart guest OS, force off, pause, resume, shut down all), disk trim and clock sync. |
-| 2 — snapshots | a scoped service account with `SNAPSHOT_READ`, `SNAPSHOT_WRITE` and `SNAPSHOT_DELETE` | Everything in tier 1, plus the ZFS snapshot list per VM, manual snapshots with the guest freeze, rollback and delete. |
-| 3 — full | an API key of an account with `FULL_ADMIN`, and a Pademelon login token | Everything in tier 2, plus VM create, clone, edit and delete, device add, change and remove, the VNC dialog and browser console, image upload and download from a URL, the settings pickers, scheduled snapshot tasks, zvol moves, and the guest password reset and SSH key add. |
+Tier 3 uses `FULL_ADMIN`, because its features touch many parts of TrueNAS: VMs, datasets, files, snapshot tasks, cron jobs and replication. A list of roles for each part would be long, and it changes between TrueNAS releases.
 
-Tier 1 needs no key: leave `TRUENAS_HOST` empty. Tier 2 setup is in
-[truenas-scoped-account-setup.md](truenas-scoped-account-setup.md). The
-list of the methods that account can call is in
-[truenas-scoped-commands.md](truenas-scoped-commands.md). For tier 3,
-make the key as described below, from an account with `FULL_ADMIN`.
-
-Tier 3 uses `FULL_ADMIN` because its features touch many areas of
-TrueNAS: VMs, datasets, files, snapshot tasks and replication. A role
-list for each area is long and changes between TrueNAS releases.
-
-CAUTION: A tier 3 key can change everything on your NAS through the API.
-Keep it as secret as the TrueNAS admin password.
-
-CAUTION: At tier 3, the login token can set the password of any user in
-any guest that has the agent, and can add SSH keys. Thus the token gives
-root access to these guests. Keep it as secret as a root password.
-Pademelon sends the password over the same connection as the token. Use
-HTTPS (for example a reverse proxy) if you do not trust the network.
-
-Tier 3 needs a Pademelon login token (`PADAMELON_TOKEN`). Without one,
-Pademelon stays at tier 2 and the footer tells you why: every device on
-your network could otherwise use the tier 3 features. The token must be
-at least 16 characters, and Pademelon refuses the example value from the
-compose files. Generate one with `openssl rand -hex 32`.
-
-The API key travels in the login to TrueNAS. Set `-truenas-ca-file` to
-the TrueNAS certificate, so that Pademelon checks it and the key cannot
-be read on the network. Without it, Pademelon logs a warning at start.
-
-Browser login: when a token is set, every route that changes something
-or shows a secret (a console password) needs the login. Actions also
-need `-allow-actions`.
-
-## Create the API key
+CAUTION: A tier 3 key can change all of your NAS through the API. Keep it as secret as the TrueNAS admin password. Do not commit it, and do not paste it into a chat.
 
 1. Open the TrueNAS web UI.
 2. Go to **Credentials → API Keys**.
 3. Click **Add**.
-4. Name the key `pademelon`.
-5. Save. The UI shows the key value exactly once.
-6. Copy the key into your compose file or your Docker secret now.
+4. Give the key the name `pademelon`. Choose an administrator account as the user, for example `truenas_admin`.
+5. Click **Save**. The UI shows the key one time only.
+6. Copy the key into a Docker secret file now.
+7. Set `TRUENAS_USER` to the account that owns the key.
 
-For the full feature set, create the key while signed in as an
-administrator, or create it under an administrator's account. Note which
-account owns the key — the `TRUENAS_USER` setting below must name that
-same account.
+Tier 3 also needs a login token. Refer to [access.md](access.md#the-login-token).
 
-CAUTION: An administrator's API key grants full control of the NAS. Do
-not commit it, do not paste it into chat, and do not expose Pademelon to
-the internet. The auth layer is for a home LAN, not for the open web.
+## Tier 2 — a scoped snapshot account
 
-## Docker compose settings
+A tier 2 account can only read, make, roll back and delete snapshots. It has the roles `SNAPSHOT_READ`, `SNAPSHOT_WRITE` and `SNAPSHOT_DELETE`, and no other roles.
+
+Do not add `POOL_WRITE`. Rollback works with `SNAPSHOT_WRITE` only, and `POOL_WRITE` also allows `pool.export`, `pool.detach`, `pool.remove` and `pool.replace`.
+
+Run these commands as an administrator in the NAS shell. Keep each command on one line. Each step prints a number that the next step needs.
+
+1. Make the group. The command prints the group **id**, for example `112`:
+
+   ```
+   midclt call group.create '{"name": "pademelon", "smb": false}'
+   ```
+
+2. Read the **gid** of the group. The privilege needs the gid, and the user needs the id:
+
+   ```
+   midclt call group.query '[["name", "=", "pademelon"]]' '{"get": true}'
+   ```
+
+3. Attach the three roles to the group. Replace `3003` with your gid:
+
+   ```
+   midclt call privilege.create '{"name": "Pademelon snapshots", "local_groups": [3003], "roles": ["SNAPSHOT_READ", "SNAPSHOT_WRITE", "SNAPSHOT_DELETE"], "web_shell": false}'
+   ```
+
+4. Make the user. Replace `112` with your group id. The account uses only the API key, so it does not need the password that the command prints:
+
+   ```
+   midclt call user.create '{"username": "pademelon", "full_name": "Pademelon service account", "random_password": true, "smb": false, "group": 112}'
+   ```
+
+5. Make the API key. The key shows one time only. Save it now:
+
+   ```
+   midclt call api_key.create '{"name": "pademelon", "username": "pademelon"}'
+   ```
+
+6. Make sure that the privilege lists the group with the three roles, and that the group lists the user:
+
+   ```
+   midclt call privilege.query
+   midclt call group.query '[["name", "=", "pademelon"]]' '{"get": true}'
+   ```
+
+The default of `TRUENAS_USER` is `pademelon`, so you do not have to set it for this account.
+
+### If a step fails
+
+- **"Object with this name already exists"** (privilege): the privilege exists from an earlier try. Attach it to the group. Replace `4` with the privilege id and `3003` with the gid:
+
+  ```
+  midclt call privilege.update 4 '{"local_groups": [3003]}'
+  ```
+
+- **"User lacks privilege role membership"** (`api_key.create`): the privilege is not attached to the group of the user. Do the `privilege.update` above, then try again.
+- **"Input should be a valid dictionary"**: the quotes are broken. Keep each command on one line.
+- **"Input should be a valid list"**: give the filters and the options as two quoted arguments, not as one.
+
+### Remove the account
+
+Find the ids, then delete in this order: the key, the user, the privilege, the group.
+
+```
+midclt call api_key.query
+midclt call api_key.delete <key id>
+midclt call user.delete <user id>
+midclt call privilege.delete <privilege id>
+midclt call group.delete <group id>
+```
+
+### What the scoped key can call
+
+The middleware filters `core.get_methods` by the roles of the key. On TrueNAS 25.10.5, the scoped key sees 49 methods. An administrator key sees 769. The 49 methods are the snapshot methods below, and session and metadata methods that each logged-in session can call.
+
+| Method | Role (one of) |
+|---|---|
+| `pool.snapshot.query`, `pool.snapshot.get_instance` | `SNAPSHOT_READ` |
+| `pool.snapshot.create`, `.rollback`, `.clone`, `.update`, `.rename`, `.hold`, `.release` | `SNAPSHOT_WRITE` |
+| `pool.dataset.destroy_snapshots` | `SNAPSHOT_WRITE` |
+| `pool.snapshot.delete` | `SNAPSHOT_DELETE` |
+
+Pademelon uses `query`, `create`, `rollback` and `delete`.
+
+## Give the key to the container
 
 | Variable | Meaning |
 |---|---|
-| `TRUENAS_HOST` | The NAS address, e.g. `192.168.1.100`. Empty turns the middleware integration off. |
-| `TRUENAS_USER` | The account that owns the API key. Default `pademelon`; use `root` for an administrator's key. |
-| `TRUENAS_API_KEY` | The key itself. |
-| `TRUENAS_API_KEY_FILE` | Path to a Docker secret that holds the key. Use this instead of `TRUENAS_API_KEY` when you can. |
-| `PADAMELON_TOKEN` | The browser login token. Required together with the next line for every write feature. |
-| `PADAMELON_ALLOW_ACTIONS` | Set to `true` to unlock the write routes: power actions, snapshot changes, VM create and edit. |
+| `TRUENAS_HOST` | The NAS address, for example `192.168.1.100`. Empty turns the TrueNAS connection off. |
+| `TRUENAS_USER` | The account that owns the key. The default is `pademelon`. |
+| `TRUENAS_API_KEY_FILE` | The path to a Docker secret with the key. Use this when you can. |
+| `TRUENAS_API_KEY` | The key itself. The value shows in `docker inspect`. |
 
-The certificate check is a flag, not a variable: `-truenas-ca-file`
-points at a CA bundle. Leave it out and the connection skips
-verification, which is the default because TrueNAS ships a
-self-signed certificate.
-
-## Compose example — full feature set
+Compose example for tier 3:
 
 ```yaml
 services:
@@ -93,9 +124,11 @@ services:
     ports:
       - "8088:8088"
     environment:
+      - TZ=Europe/London
       - TRUENAS_HOST=192.168.1.100
-      - TRUENAS_USER=root
-      # Generate with: openssl rand -hex 32
+      - TRUENAS_USER=truenas_admin
+      - TRUENAS_API_KEY_FILE=/run/secrets/truenas_key
+      # Make a token with: openssl rand -hex 32
       - PADAMELON_TOKEN=change-me-to-your-generated-token
       - PADAMELON_ALLOW_ACTIONS=true
     secrets:
@@ -110,36 +143,18 @@ secrets:
     file: ./pademelon-truenas-key.txt
 ```
 
-For the secret variant, also set the file path variable:
+Pademelon refuses to start with `TRUENAS_HOST` and no key.
 
-```yaml
-    environment:
-      - TRUENAS_API_KEY_FILE=/run/secrets/truenas_key
-```
+### The certificate
 
-If you prefer the key inline, replace the secrets block with:
+TrueNAS revokes an API key that it gets over plain HTTP, so Pademelon always uses `wss`. TrueNAS ships a self-signed certificate, so by default Pademelon does not check the certificate, and it logs a warning at start. To check it, give the CA bundle of the TrueNAS certificate with the `-truenas-ca-file` flag. Then a device on the network cannot read the key.
 
-```yaml
-    environment:
-      - TRUENAS_API_KEY=paste-your-api-key-here
-```
-
-## Verify the setup
+## Check the setup
 
 1. Start the container.
-2. Check the log for `TrueNAS middleware integration enabled`.
-3. Open the dashboard's settings dialog. The image location and zvol
-   location pickers list your datasets.
-4. Open the create wizard. The clone list and the bridge list load.
-5. Try the feature you care about.
+2. Make sure that the log shows `TrueNAS middleware integration enabled`.
+3. Make sure that the footer of the page shows "TrueNAS connected".
+4. For tier 2: open a VM panel. The snapshot list loads.
+5. For tier 3: open the **settings** dialog. The dataset pickers list your datasets.
 
-When a call is refused, Pademelon shows the middleware's own message
-verbatim — including privilege errors. The fix is on the TrueNAS
-account, not in Pademelon: give the key's account the privilege the
-message names, or move to an administrator's key.
-
-## Without a key at all
-
-Leave `TRUENAS_HOST` unset and Pademelon stays a read-only dashboard:
-VM list, guest-agent stats, power state, raw XML. No snapshot list, no
-settings pickers, no create or edit. That is a valid deployment.
+When TrueNAS refuses a call, Pademelon shows the message of TrueNAS as it is, also for a missing privilege. Fix the account in TrueNAS: give it the role that the message names, or use an administrator key.

@@ -688,6 +688,7 @@
  "sshkeys.the_guest_agent_adds": "गेस्ट एजेंट किसी उपयोगकर्ता की authorized_keys फ़ाइल में सार्वजनिक कुंजियाँ जोड़ता है। उपयोगकर्ता की मौजूदा कुंजियाँ बनी रहती हैं।",
  "state.blocked": "अवरुद्ध",
  "state.crashed": "क्रैश हुई",
+ "state.not_responding": "प्रतिक्रिया नहीं दे रहा",
  "state.paused": "रुकी हुई",
  "state.running": "चल रही",
  "state.shutting_down": "बंद हो रही",
