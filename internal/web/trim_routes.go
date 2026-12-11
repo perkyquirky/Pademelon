@@ -27,6 +27,20 @@ func (s *Server) trimText() string {
 	return s.trim.Current().Text
 }
 
+// trimSchedule gives the fields of the global trim schedule, or nil when
+// the schedule is off. The page writes them in words in the chosen
+// language; trimText is the English text.
+func (s *Server) trimSchedule() any {
+	if s.trim == nil {
+		return nil
+	}
+	cur := s.trim.Current()
+	if cur.Text == "" {
+		return nil
+	}
+	return cur.Schedule
+}
+
 // containerZone gives the time zone of the container. The trim loop and
 // the freeze snapshot tasks run on this clock.
 func containerZone() string {

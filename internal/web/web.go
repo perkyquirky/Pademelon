@@ -276,6 +276,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /api/wizard", s.fullAdmin(http.HandlerFunc(s.handleWizard)))
 	mux.Handle("GET /api/tasks", s.fullAdmin(http.HandlerFunc(s.handleTasks)))
 	mux.HandleFunc("GET /console", s.handleConsole)
+	mux.HandleFunc("GET /i18n.js", handleI18nJS)
 	mux.Handle("GET /novnc/", http.StripPrefix("/novnc/", http.FileServer(http.FS(novncSub))))
 	if s.isos != nil {
 		if s.auth.token != "" {
@@ -403,9 +404,12 @@ func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
-	_, _ = w.Write(bytes.ReplaceAll(indexHTML,
+	// The page varies with the language cookie and Accept-Language.
+	w.Header().Set("Vary", "Cookie, Accept-Language")
+	page := bytes.ReplaceAll(indexHTML,
 		[]byte(themePlaceholder),
-		[]byte(`data-theme="`+s.theme+`"`)))
+		[]byte(`data-theme="`+s.theme+`"`))
+	_, _ = w.Write(localize(page, requestLanguage(r)))
 }
 
 func (s *Server) handleVMs(w http.ResponseWriter, r *http.Request) {

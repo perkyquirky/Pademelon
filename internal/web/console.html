@@ -4,51 +4,55 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>pademelon console</title>
+<script id="pd-i18n" type="application/json">{}</script>
+<script src="/i18n.js"></script>
 <style>
   html, body { margin: 0; height: 100%; background: #111; color: #eee;
-    font: 13px system-ui, sans-serif; color-scheme: dark; }
+    font: 0.8125rem system-ui, sans-serif; color-scheme: dark; }
   #bar { display: flex; gap: 10px; align-items: baseline; padding: 8px 12px;
     background: #1c1c1c; border-bottom: 1px solid #333; }
-  #bar b { font-size: 14px; }
+  #bar b { font-size: 0.875rem; }
   #status { color: #9a9; }
   #status.err { color: #e77; }
   #pane { position: absolute; top: 41px; bottom: 0; left: 0; right: 0; }
-  #paste-open { margin-left: auto; }
+  #paste-open { margin-inline-start: auto; }
   button, select, textarea { font: inherit; color: inherit; background: #262626;
     border: 1px solid #444; border-radius: 4px; }
   button { padding: 3px 10px; cursor: pointer; }
   button:disabled { opacity: .5; cursor: default; }
-  #paste { position: absolute; top: 41px; right: 0; z-index: 10; width: min(460px, 100%);
+  #paste { position: absolute; top: 41px; inset-inline-end: 0; z-index: 10; width: min(460px, 100%);
     box-sizing: border-box; padding: 12px; background: #1c1c1c;
     border: 1px solid #333; border-top: 0; display: flex; flex-direction: column; gap: 8px; }
   #paste[hidden] { display: none; }
   #paste textarea { width: 100%; box-sizing: border-box; min-height: 120px; padding: 6px;
     font-family: ui-monospace, monospace; resize: vertical; }
   #paste .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-  #paste .note { color: #999; font-size: 12px; }
+  #paste .note { color: #999; font-size: 0.75rem; }
   #paste-result.err { color: #e77; }
 </style>
 </head>
 <body>
-<div id="bar"><b>console — <span id="name"></span></b><span id="status">loading</span>
-  <button type="button" id="paste-open" disabled title="types text into the VM, one key at a time">paste</button></div>
-<div id="pane"></div>
+<div id="bar"><b><span data-i18n="common.console">console —</span> <span id="name"></span></b><span id="status" data-i18n="common.loading">loading</span>
+  <button type="button" id="paste-open" disabled title="types text into the VM, one key at a time" data-i18n-title="console.types_text_into_the" data-i18n="common.paste">paste</button></div>
+<div id="pane" role="region" aria-label="VM screen. A screen reader cannot read it: it is a picture of the display of the VM." data-i18n-aria="a11y.vm_screen"></div>
 <div id="paste" hidden>
-  <textarea id="paste-text" spellcheck="false" placeholder="paste or write the text here"></textarea>
+  <textarea id="paste-text" spellcheck="false" placeholder="paste or write the text here" data-i18n-placeholder="console.paste_or_write_the"></textarea>
   <div class="row">
-    <label for="paste-layout">guest keyboard layout</label>
+    <label for="paste-layout" data-i18n="console.guest_keyboard_layout">guest keyboard layout</label>
     <select id="paste-layout"></select>
   </div>
-  <div class="note">The console types the text as key presses. If symbols come out wrong, choose the layout that the guest uses. Nothing copies back out of the VM.</div>
+  <div class="note" data-i18n="console.the_console_types_the">The console types the text as key presses. If symbols come out wrong, choose the layout that the guest uses. Nothing copies back out of the VM.</div>
   <div class="row">
-    <button type="button" id="paste-type">type into the VM</button>
-    <button type="button" id="paste-close">close</button>
+    <button type="button" id="paste-type" data-i18n="console.type_into_the_vm">type into the VM</button>
+    <button type="button" id="paste-close" data-i18n="common.close">close</button>
     <span id="paste-result"></span>
   </div>
 </div>
 <script type="module">
 import RFB from "/novnc/core/rfb.js";
 import keysyms from "/novnc/core/input/keysymdef.js";
+
+applyI18n(document);
 
 // Paste as typing. QEMU gives no clipboard path to a TrueNAS guest, so
 // the page sends each character as the key presses that make it. noVNC
@@ -473,23 +477,24 @@ function wirePaste(rfb, openBtn) {
     }
     const value = text.value;
     if (!value) {
-      show("there is no text to type.", true);
+      show(tr("console.no_text"), true);
       return;
     }
     if (Array.from(value).length > PASTE_LIMIT) {
-      show(`the limit is ${PASTE_LIMIT} characters. Use SSH for more text.`, true);
+      show(tr("console.limit", { count: PASTE_LIMIT }), true);
       return;
     }
     typing = true;
     stop = false;
-    typeBtn.textContent = "stop";
+    typeBtn.textContent = tr("console.stop");
     const { typed, skipped } = await typeText(rfb, value, LAYOUTS[select.value],
-      (done, total) => show(`typing ${done} of ${total}`), () => stop);
+      (done, total) => show(tr("console.typing", { done: num(done), total: num(total) })), () => stop);
     typing = false;
-    typeBtn.textContent = "type into the VM";
-    let msg = (stop ? "stopped after " : "typed ") + typed + " characters.";
+    typeBtn.textContent = tr("console.type_into_the_vm");
+    let msg = tr(stop ? "console.stopped_after" : "console.typed", { count: typed });
     if (skipped.length) {
-      msg += ` The ${LAYOUTS[select.value].label} layout cannot type: ${skipped.slice(0, 20).map((c) => JSON.stringify(c)).join(" ")}`;
+      msg += " " + tr("console.cannot_type", { layout: LAYOUTS[select.value].label,
+        chars: skipped.slice(0, 20).map((c) => JSON.stringify(c)).join(" ") });
     }
     show(msg, skipped.length > 0);
     if (!stop) rfb.focus();
@@ -524,20 +529,20 @@ document.getElementById("name").textContent = name;
 
 async function displayInfo() {
   const res = await fetch(`/api/vm/${encodeURIComponent(name)}/display`, { cache: "no-store" });
-  if (res.status === 401) throw new Error("log in first — the console password sits behind the token");
+  if (res.status === 401) throw new Error(tr("vnc.log_in_first"));
   if (!res.ok) throw new Error("HTTP " + res.status);
   return res.json();
 }
 
 try {
   const disp = await displayInfo();
-  if (!disp.display) throw new Error("this VM has no display device.");
-  if (!disp.browser) throw new Error("no browser console: " + (disp.browserWhy || "this VM has no usable VNC display") + ".");
+  if (!disp.display) throw new Error(tr("vnc.no_display"));
+  if (!disp.browser) throw new Error(tr("vnc.no_browser", { why: disp.browserWhy ? serverText(disp.browserWhy) : tr("vnc.no_usable") }));
   // Pademelon proxies the websocket to the VM's VNC port. TrueNAS 25.10
   // has no web access for VNC devices, so the page never dials TrueNAS.
   const scheme = location.protocol === "https:" ? "wss://" : "ws://";
   const url = scheme + location.host + "/api/vm/" + encodeURIComponent(name) + "/vnc";
-  status.textContent = "connecting";
+  status.textContent = tr("common.connecting");
   // An empty string is a real password to noVNC, and the server then
   // refuses it. With no known password, send no credentials, so noVNC
   // raises credentialsrequired and the page asks for one.
@@ -549,15 +554,15 @@ try {
   wirePaste(rfb, pasteOpen);
   rfb.addEventListener("connect", () => {
     status.className = "";
-    status.textContent = "connected — click the screen to send input.";
+    status.textContent = tr("console.connected");
     pasteOpen.disabled = false;
     rfb.focus();
   });
   rfb.addEventListener("credentialsrequired", () => {
-    const typed = window.prompt("VNC password for " + name + ":");
+    const typed = window.prompt(tr("console.password_prompt", { name }));
     if (typed === null) {
       status.className = "err";
-      status.textContent = "no password given.";
+      status.textContent = tr("console.no_password");
       rfb.disconnect();
       return;
     }
@@ -565,7 +570,7 @@ try {
   });
   rfb.addEventListener("securityfailure", (e) => {
     status.className = "err";
-    status.textContent = "VNC login failed: " + ((e.detail && e.detail.reason) || "wrong password") + ".";
+    status.textContent = tr("console.login_failed", { why: (e.detail && e.detail.reason) || tr("console.wrong_password") });
   });
   rfb.addEventListener("disconnect", (e) => {
     pasteOpen.disabled = true;
@@ -573,8 +578,8 @@ try {
     if (status.className === "err") return; // keep the more exact reason
     status.className = "err";
     status.textContent = e.detail && e.detail.clean
-      ? "disconnected (the console closed)."
-      : "disconnected — Pademelon could not reach the VM's VNC port. check that the VM is running; the Pademelon log has the reason.";
+      ? tr("console.closed")
+      : tr("console.unreachable");
   });
 } catch (err) {
   status.className = "err";

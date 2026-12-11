@@ -30,31 +30,36 @@ type fakeMiddleware struct {
 	logins          []map[string]any // captured login params
 	paramViolations []string         // requests whose params was not an array
 
-	snapshots   map[string][]Snapshot       // dataset -> canned list for pool.snapshot.query
-	created     map[string]string           // ids this fake accepted via pool.snapshot.create
-	datasetRows []map[string]any            // canned rows for pool.dataset.query
-	meReply     json.RawMessage             // canned auth.me reply; nil refuses the call
-	vmRows      []map[string]any            // canned rows for vm.query
-	vmCreates   []map[string]any            // captured vm.create payloads
-	nextVMID    int                         // id vm.create hands back; 0 means derive
-	vmDeletes   []int                       // ids captured via vm.delete
-	vmStarts    [][]any                     // params captured via vm.start
-	deleteZvols []bool                      // the zvols flag each delete carried
-	vmUpdates   []map[string]any            // captured vm.update payload maps
-	cloneNames  []string                    // [id, name] flattened from vm.clone
-	devices     []map[string]any            // captured vm.device.create attribute maps
-	failDevice  string                      // a dtype whose attach the fake refuses
-	nicChoices  json.RawMessage             // canned vm.device.nic_attach_choices reply
-	listdir     map[string][]map[string]any // path -> canned rows for filesystem.listdir
-	vmInstances map[int]map[string]any      // canned rows for vm.get_instance
-	vmDevices   map[int][]map[string]any    // vm id -> canned rows for vm.device.query
-	vmUpdateIDs []int                       // ids captured via vm.update, parallel to vmUpdates
-	devUpdates  []map[string]any            // {id, fields} captured via vm.device.update
-	devDeletes  []map[string]any            // {id, zvols, raw_file, force} via vm.device.delete
-	uploadData  string                      // the data field the /_upload POST carried
-	uploadAuth  string                      // its Authorization header
-	uploadFiles []namedFile                 // the files the /_upload POST streamed
-	jobRows     []map[string]any            // canned rows for core.get_jobs
+	snapshots   map[string][]Snapshot // dataset -> canned list for pool.snapshot.query
+	created     map[string]string     // ids this fake accepted via pool.snapshot.create
+	datasetRows []map[string]any      // canned rows for pool.dataset.query
+	// datasetMode acts out a middleware that does not know the options
+	// of the short dataset query: "refuse" answers it with an error,
+	// "untyped" drops the type of each row. The plain query always works.
+	datasetMode   string
+	datasetParams []string                    // the params of each pool.dataset.query
+	meReply       json.RawMessage             // canned auth.me reply; nil refuses the call
+	vmRows        []map[string]any            // canned rows for vm.query
+	vmCreates     []map[string]any            // captured vm.create payloads
+	nextVMID      int                         // id vm.create hands back; 0 means derive
+	vmDeletes     []int                       // ids captured via vm.delete
+	vmStarts      [][]any                     // params captured via vm.start
+	deleteZvols   []bool                      // the zvols flag each delete carried
+	vmUpdates     []map[string]any            // captured vm.update payload maps
+	cloneNames    []string                    // [id, name] flattened from vm.clone
+	devices       []map[string]any            // captured vm.device.create attribute maps
+	failDevice    string                      // a dtype whose attach the fake refuses
+	nicChoices    json.RawMessage             // canned vm.device.nic_attach_choices reply
+	listdir       map[string][]map[string]any // path -> canned rows for filesystem.listdir
+	vmInstances   map[int]map[string]any      // canned rows for vm.get_instance
+	vmDevices     map[int][]map[string]any    // vm id -> canned rows for vm.device.query
+	vmUpdateIDs   []int                       // ids captured via vm.update, parallel to vmUpdates
+	devUpdates    []map[string]any            // {id, fields} captured via vm.device.update
+	devDeletes    []map[string]any            // {id, zvols, raw_file, force} via vm.device.delete
+	uploadData    string                      // the data field the /_upload POST carried
+	uploadAuth    string                      // its Authorization header
+	uploadFiles   []namedFile                 // the files the /_upload POST streamed
+	jobRows       []map[string]any            // canned rows for core.get_jobs
 
 	conns []*websocket.Conn // every accepted connection, for test-side kills
 
@@ -241,7 +246,21 @@ func newFake(t *testing.T, tls bool) *fakeMiddleware {
 			case "pool.dataset.query":
 				f.mu.Lock()
 				rows := f.datasetRows
+				mode := f.datasetMode
+				f.datasetParams = append(f.datasetParams, p)
 				f.mu.Unlock()
+				short := strings.Contains(p, `"select"`)
+				if short && mode == "refuse" {
+					f.replyError(conn, req.ID)
+					continue
+				}
+				if short && mode == "untyped" {
+					var bare []map[string]any
+					for _, r := range rows {
+						bare = append(bare, map[string]any{"name": r["name"]})
+					}
+					rows = bare
+				}
 				result = rows
 			case "vm.query":
 				f.mu.Lock()
@@ -788,6 +807,53 @@ func TestDatasetsQueryAndFilter(t *testing.T) {
 		if list[i] != want[i] {
 			t.Errorf("dataset %d = %q, want %q", i, list[i], want[i])
 		}
+	}
+}
+
+// TestDatasetsFallBack checks the plain query that follows a short query
+// that the middleware does not accept: a refusal, or rows with no type.
+// In each case the list is the same as with a middleware that accepts the
+// short query, and the short query goes first.
+func TestDatasetsFallBack(t *testing.T) {
+	for _, mode := range []string{"", "refuse", "untyped"} {
+		t.Run("mode="+mode, func(t *testing.T) {
+			f := newFake(t, false)
+			f.datasetMode = mode
+			f.datasetRows = []map[string]any{
+				{"name": "nvme", "type": "FILESYSTEM"},
+				{"name": "nvme/vms", "type": "FILESYSTEM"},
+				{"name": "nvme/vms/alpine-disk1", "type": "VOLUME"},
+			}
+			c, _ := New(testConfig(f))
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			go c.Run(ctx)
+			waitFor(t, c, func(s Status) bool { return s.Connected })
+
+			list, err := c.Datasets(ctx)
+			if err != nil {
+				t.Fatalf("Datasets: %v", err)
+			}
+			if strings.Join(list, ",") != "nvme,nvme/vms" {
+				t.Errorf("got %v, want [nvme nvme/vms]", list)
+			}
+			f.mu.Lock()
+			params := f.datasetParams
+			f.mu.Unlock()
+			wantCalls := 2
+			if mode == "" {
+				wantCalls = 1
+			}
+			if len(params) != wantCalls {
+				t.Fatalf("got %d dataset queries %v, want %d", len(params), params, wantCalls)
+			}
+			if !strings.Contains(params[0], `"select"`) {
+				t.Errorf("first query %s is not the short query", params[0])
+			}
+			if mode != "" && params[1] != "[]" {
+				t.Errorf("fallback query has params %s, want []", params[1])
+			}
+		})
 	}
 }
 

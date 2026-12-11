@@ -147,8 +147,12 @@ func (s *Server) handleTasks(w http.ResponseWriter, r *http.Request) {
 			"recursive":    rt.Recursive,
 			"enabled":      rt.Enabled,
 			"scheduleText": sched,
-			"vms":          coveredVMs(zvols, rt.Covers),
-			"state":        stateView(rt.State),
+			// The page writes the schedule in words in the chosen
+			// language. It needs the fields, not only the English text.
+			"schedule": rt.Schedule,
+			"auto":     rt.Auto,
+			"vms":      coveredVMs(zvols, rt.Covers),
+			"state":    stateView(rt.State),
 		})
 	}
 

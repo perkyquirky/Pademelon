@@ -731,27 +731,30 @@ func (c *Client) Snapshots(ctx context.Context, dataset string) ([]Snapshot, err
 	return out, nil
 }
 
-// Datasets lists the pool datasets that the images and settings dialogs
-// offer for ISO storage and new zvols. It makes one call with no filter
-// and drops the rows that TrueNAS manages, so they never reach the page.
+// Datasets lists the pool datasets that the settings dialog offers for
+// ISO storage and new zvols. It queries all datasets with no filter, and
+// drops the rows that TrueNAS manages, so they never reach the page.
 // A saved setting with ".system" or ".ix-virt" would cause a middleware
 // refusal later, in the wizard. It drops zvols for the same reason: a
 // zvol is a disk, not a place for files.
 //
-// The query asks only for the name and the type. Without these options,
-// the middleware reads every ZFS property of every dataset. On a large
-// pool, that read takes many seconds and can hit the middleware timeout.
+// The first query asks only for the name and the type. Without these
+// options, the middleware reads every ZFS property of every dataset. On a
+// large pool, that read takes many seconds and can hit the middleware
+// timeout. If the middleware does not accept the short query, a second
+// query without options follows (see TestDatasetsFallBack).
 func (c *Client) Datasets(ctx context.Context) ([]string, error) {
-	res, err := c.Call(ctx, "pool.dataset.query", [][]any{}, datasetListOptions)
+	items, err := c.datasetRows(ctx, [][]any{}, datasetListOptions)
+	// The short query is a speed-up. If the middleware refuses its
+	// options, or gives rows without a type, the plain query gives the
+	// full rows. A connection error or a timeout is not a refusal: it goes
+	// to the caller, and a second slow query does not follow it.
+	var refused *rpcError
+	if errors.As(err, &refused) || (err == nil && untypedRows(items)) {
+		items, err = c.datasetRows(ctx)
+	}
 	if err != nil {
 		return nil, err
-	}
-	var items []struct {
-		Name string `json:"name"`
-		Type string `json:"type"`
-	}
-	if err := json.Unmarshal(res, &items); err != nil {
-		return nil, fmt.Errorf("decode dataset query: %w", err)
 	}
 	out := make([]string, 0, len(items))
 	for _, it := range items {
@@ -761,6 +764,40 @@ func (c *Client) Datasets(ctx context.Context) ([]string, error) {
 		out = append(out, it.Name)
 	}
 	return out, nil
+}
+
+// datasetRow is the part of a pool.dataset.query row that Datasets uses.
+type datasetRow struct {
+	Name string `json:"name"`
+	Type string `json:"type"`
+}
+
+// datasetRows runs pool.dataset.query with params and decodes the rows.
+func (c *Client) datasetRows(ctx context.Context, params ...any) ([]datasetRow, error) {
+	res, err := c.Call(ctx, "pool.dataset.query", params...)
+	if err != nil {
+		return nil, err
+	}
+	var items []datasetRow
+	if err := json.Unmarshal(res, &items); err != nil {
+		return nil, fmt.Errorf("decode dataset query: %w", err)
+	}
+	return items, nil
+}
+
+// untypedRows tells if the rows have no type at all. Then the middleware
+// did not apply the select option as expected, and the filter on the
+// type would drop every row.
+func untypedRows(items []datasetRow) bool {
+	if len(items) == 0 {
+		return false
+	}
+	for _, it := range items {
+		if it.Type != "" {
+			return false
+		}
+	}
+	return true
 }
 
 // datasetListOptions are the query options for Datasets. "select" keeps

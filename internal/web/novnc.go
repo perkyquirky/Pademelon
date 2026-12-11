@@ -38,5 +38,6 @@ var consoleHTML []byte
 func (s *Server) handleConsole(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
-	_, _ = w.Write(consoleHTML)
+	w.Header().Set("Vary", "Cookie, Accept-Language")
+	_, _ = w.Write(localize(consoleHTML, requestLanguage(r)))
 }
