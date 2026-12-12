@@ -128,21 +128,25 @@ services:
       - TZ=Europe/London
       - TRUENAS_HOST=192.168.1.100
       - TRUENAS_USER=truenas_admin
-      - TRUENAS_API_KEY_FILE=/run/secrets/truenas_key
-      # Make a token with: openssl rand -hex 32
-      - PADAMELON_TOKEN=change-me-to-your-generated-token
+      - TRUENAS_API_KEY_FILE=/run/secrets/truenas_api_key
+      # The login token, in pademelon_token.txt. Make one with: openssl rand -hex 32
+      - PADAMELON_TOKEN_FILE=/run/secrets/pademelon_token
       - PADAMELON_ALLOW_ACTIONS=true
     secrets:
-      - source: pademelon_truenas_key
-        target: truenas_key
+      - pademelon_token
+      - truenas_api_key
     volumes:
       - /run/truenas_libvirt:/run/truenas_libvirt
     user: "0:0"
 
 secrets:
-  pademelon_truenas_key:
-    file: ./pademelon-truenas-key.txt
+  pademelon_token:
+    file: ./pademelon_token.txt
+  truenas_api_key:
+    file: ./truenas_api_key.txt
 ```
+
+This is [docker-compose.yaml](../docker-compose.yaml) with the `TRUENAS_USER` line added. For tier 2, remove the `TRUENAS_USER` line.
 
 Pademelon refuses to start with `TRUENAS_HOST` and no key.
 

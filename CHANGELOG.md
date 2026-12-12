@@ -6,10 +6,19 @@ To make a release, refer to [documentation/releases.md](documentation/releases.m
 
 ## [Unreleased]
 
+## [1.1.1]
+
+This release changes only the documentation and the compose files. The image has the same code as 1.1.0.
+
 ### Changed
 
 - `docker-compose.yaml` runs tier 2 with actions on. It reads the token and the TrueNAS API key from Docker secret files.
 - `docker-compose-examples.yaml` shows each option with its default, and lists the current themes.
+- The setup guide shows the two ways to give the token: a secret file or the value in the compose file.
+
+### Fixed
+
+- The API key examples in the setup guide and the service account guide use the same secret name as the compose files, `truenas_api_key`. The setup guide example did not define its secret.
 
 ## [1.1.0]
 

@@ -99,25 +99,53 @@ The repository has two more compose files. [docker-compose.yaml](../docker-compo
 
 ## Step 3 — Optional: token and actions
 
-Without this step, the dashboard is read-only. To get the power buttons, trim and clock sync, add these lines to the compose file and deploy it again:
+Without this step, the dashboard is read-only. To get the power buttons, trim and clock sync, give the container a login token and turn on the actions.
+
+Make a token with `openssl rand -hex 32`. The token must have 16 characters or more. Give it to the container in one of two ways. Both work.
+
+**A secret file.** `docker inspect` does not show the value. [docker-compose.yaml](../docker-compose.yaml) uses this way. Put the token in `pademelon_token.txt`, next to the compose file. The file holds one line. Then add these lines to the compose file:
 
 ```yaml
     environment:
-      # Make a token with: openssl rand -hex 32
+      - PADAMELON_TOKEN_FILE=/run/secrets/pademelon_token
+      - PADAMELON_ALLOW_ACTIONS=true
+    secrets:
+      - pademelon_token
+
+secrets:
+  pademelon_token:
+    file: ./pademelon_token.txt
+```
+
+In the TrueNAS custom app screen, give the full path of the file, for example `/mnt/tank/apps/pademelon/pademelon_token.txt`.
+
+**The value in the compose file.** This way is simpler, but `docker inspect` shows the value. Add these lines to the compose file. Replace the example value with your token. Pademelon does not start with the example value:
+
+```yaml
+    environment:
       - PADAMELON_TOKEN=change-me-to-your-generated-token
       - PADAMELON_ALLOW_ACTIONS=true
 ```
 
-Then click **log in** in the page header and give the token. [access.md](access.md) tells how the token and the actions work.
+Deploy the compose file again. Then click **log in** in the page header and give the token. [access.md](access.md) tells how the token and the actions work.
 
 ## Step 4 — Optional: TrueNAS API key
 
 A TrueNAS API key gives the snapshot features (tier 2), or all features (tier 3). Follow [truenas-service-account.md](truenas-service-account.md). Then add the host and the key to the compose file:
 
 ```yaml
+    environment:
       - TRUENAS_HOST=<nas-address>
-      - TRUENAS_API_KEY_FILE=/run/secrets/truenas_key
+      - TRUENAS_API_KEY_FILE=/run/secrets/truenas_api_key
+    secrets:
+      - truenas_api_key
+
+secrets:
+  truenas_api_key:
+    file: ./truenas_api_key.txt
 ```
+
+Put the API key in `truenas_api_key.txt`, next to the compose file. The file holds one line. Add the two lines in `environment` to the lines from step 3. If step 3 also uses a secret file, put both secrets in each `secrets` block. In the TrueNAS custom app screen, give the full path of the file, for example `/mnt/tank/apps/pademelon/truenas_api_key.txt`.
 
 For tier 3, choose the image location and the zvol location in the **settings** dialog. The create wizard and the images dialog use them.
 
