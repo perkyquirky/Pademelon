@@ -20,7 +20,7 @@ The wizard has the same options as the TrueNAS wizard, in groups that you can op
 | Name | Name, description, autostart. |
 | CPU and memory | vCPUs, cores per vCPU, threads, CPU mode and model, CPU pinning, NUMA nodes, memory, minimum memory (balloon). |
 | Boot and firmware | Bootloader, OVMF firmware file, Secure Boot, TPM. |
-| Storage | Installer ISO, zvol location and name, the start of the disk (empty or a disk image), disk size, disk bus. |
+| Storage | Installer ISO, guest OS, zvol location and name, the start of the disk (empty or a disk image), disk size, disk bus. |
 | Disk tuning | I/O backend, logical and physical sector size. |
 | Network | Bridge, NIC type, MAC address, trust guest receive filters. |
 | Console | VNC or SPICE, listen address, port, password, web access, screen size, wait for a client. |
@@ -31,6 +31,19 @@ The wizard checks the values before it sends them. The server checks them again.
 ### Install from an ISO
 
 Choose an ISO from the image location. The job attaches it as a CD-ROM, first in the boot order, so the VM boots the installer before the disk. After the install, remove the CD-ROM in the edit dialog. Refer to [vm-management.md](vm-management.md#edit-a-vm).
+
+### The guest OS, the guest clock and Hyper-V
+
+Set **guest os** to the operating system on the ISO. The wizard uses it to set the guest clock and the Hyper-V enlightenments in the advanced group. Each choice sets both values, so a change from Windows to Linux also clears the Windows values. The page does not send the guest OS to TrueNAS.
+
+| Guest OS | Guest clock | Hyper-V enlightenments |
+|---|---|---|
+| Linux (the default) | UTC | Off |
+| BSD | UTC | Off |
+| Windows | LOCAL (the host time zone) | On |
+| other | No change | No change |
+
+The guest clock sets the time of the virtual hardware clock when the VM starts. Linux and BSD read the hardware clock as UTC. Windows reads it as local time. With the wrong setting, the guest starts with a clock that is wrong by the offset of the host time zone. NTP corrects the clock later, but the logs of the boot show the wrong time. To change the setting of a VM that exists, refer to [troubleshooting.md](troubleshooting.md#the-guest-clock-is-wrong-after-a-start).
 
 ### From a disk image
 

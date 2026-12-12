@@ -6,6 +6,14 @@ To make a release, refer to [documentation/releases.md](documentation/releases.m
 
 ## [Unreleased]
 
+### Added
+
+- The create wizard has a guest OS picker. It sets the guest clock and the Hyper-V enlightenments. Linux and BSD get UTC and no Hyper-V enlightenments. Windows gets LOCAL and the Hyper-V enlightenments.
+
+### Changed
+
+- The default guest clock in the create wizard is UTC, not LOCAL.
+
 ## [1.0.0]
 
 The first release with version numbers. Before 1.0.0, each push to `main` updated the `latest` image.

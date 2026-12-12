@@ -105,6 +105,22 @@ CAUTION: A reboot of the NAS stops all VMs and services on it. Use it only if th
 
 The buttons show only at the tier that they need, and with actions on. The footer tells you if the TrueNAS connection is down, or why the tier is lower than the key allows. Refer to [access.md](access.md#tiers).
 
+### The guest clock is wrong after a start
+
+The clock of a Linux or BSD guest is wrong by the offset of the host time zone after each start from TrueNAS. A restart inside the guest does not show the problem. The cause is the guest clock setting LOCAL. Linux and BSD read the hardware clock as UTC. Refer to [vm-creation.md](vm-creation.md#the-guest-os-the-guest-clock-and-hyper-v).
+
+In the guest, run `journalctl --list-boots`. A boot with a first entry that is later than its last entry shows the problem. To see the setting, run this command in the TrueNAS shell:
+
+```sh
+midclt call vm.query | jq '.[] | {id, name, time}'
+```
+
+To fix the setting:
+
+1. Set **guest clock** to UTC in the edit dialog of the VM.
+2. Stop the VM.
+3. Start the VM. The setting applies only when the VM starts.
+
 ### Windows RAM not reporting
 
 If the memory column shows the allocated RAM of a Windows VM, the balloon driver from the virtio-win package is not installed. The default install does not always install it fully, and without it the guest sends no memory values.

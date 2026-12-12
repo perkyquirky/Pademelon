@@ -1781,6 +1781,14 @@ dialog#images-dialog { max-width: 570px; }
         <select id="create-iso" aria-label="Installer ISO" data-i18n-aria="common.installer_iso_2"></select>
       </label>
       <p class="auth-hint"><span id="create-iso-note"></span> <button type="button" class="linkish" id="create-iso-pick" hidden title="open settings to choose the image location" data-i18n-title="create.open_settings_to_choose" data-i18n="create.choose_image_location">choose image location</button></p>
+      <label class="ctl" title="the operating system of the guest; it sets the guest clock and the Hyper-V enlightenments in guest behaviour" data-i18n-title="create.guest_os_title"><span data-i18n="create.guest_os">guest os</span>
+        <select id="create-os" aria-label="Guest operating system" data-i18n-aria="create.guest_os_aria">
+          <option value="linux" selected>Linux</option>
+          <option value="bsd">BSD</option>
+          <option value="windows">Windows</option>
+          <option value="other" data-i18n="create.guest_os_other">other (set guest behaviour yourself)</option>
+        </select>
+      </label>
       <label class="ctl" title="the dataset that holds the new zvol; the full path is this dataset plus the zvol name" data-i18n-title="create.the_dataset_that_holds"><span data-i18n="create.disk_zvol_location">disk — zvol location</span>
         <select id="create-zvol-location" aria-label="zvol parent dataset" data-i18n-aria="create.zvol_parent_dataset"></select>
       </label>
@@ -1902,7 +1910,7 @@ dialog#images-dialog { max-width: 570px; }
       <label class="ctl" title="LOCAL gives the guest the host time zone; UTC gives it UTC (Linux guests usually want UTC, Windows wants LOCAL)" data-i18n-title="create.local_gives_the_guest"><span data-i18n="common.guest_clock">guest clock</span>
         <select id="create-time" aria-label="Guest clock reference" data-i18n-aria="create.guest_clock_reference">
           <option value="LOCAL" data-i18n="create.the_host_s_timezone">the host's timezone</option>
-          <option value="UTC">UTC</option>
+          <option value="UTC" selected>UTC</option>
         </select>
       </label>
       <label class="ctl" title="seconds the host waits for a clean shutdown before it powers the VM off (5 to 300)" data-i18n-title="create.seconds_the_host_waits"><span data-i18n="create.shutdown_timeout_s">shutdown timeout (s)</span>
@@ -4450,6 +4458,25 @@ function refreshCreateDependents() {
   webBox.disabled = !spice;
   document.getElementById("create-display-web-port").disabled = !spice || !webBox.checked;
 }
+// The guest OS picker sets the guest clock and the Hyper-V
+// enlightenments. The page does not send the guest OS. Linux and BSD read
+// the hardware clock as UTC, and Windows reads it as local time. With the
+// wrong value, the guest starts with a clock that is off by the offset of
+// the host time zone, until NTP corrects it. Only Windows uses the Hyper-V
+// enlightenments. Each choice sets both controls, so a change from
+// Windows back to Linux also clears the Windows values. "other" keeps the
+// values that the user sets in guest behaviour.
+const GUEST_OS_DEFAULTS = {
+  linux: { time: "UTC", hyperv: false },
+  bsd: { time: "UTC", hyperv: false },
+  windows: { time: "LOCAL", hyperv: true },
+};
+document.getElementById("create-os").addEventListener("change", (ev) => {
+  const set = GUEST_OS_DEFAULTS[ev.target.value];
+  if (!set) return;
+  document.getElementById("create-time").value = set.time;
+  document.getElementById("create-hyperv").checked = set.hyperv;
+});
 createDialog.addEventListener("input", refreshCreateDependents);
 createDialog.addEventListener("change", refreshCreateDependents);
 
