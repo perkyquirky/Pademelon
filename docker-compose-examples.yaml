@@ -3,6 +3,12 @@
 
 services:
   pademelon:
+    # The image tag selects the release channel:
+    #   latest or stable: the newest stable release.
+    #   1.0: the newest 1.0.x release. It gets fixes, but no new features.
+    #   1.0.0: exactly one release. It never changes.
+    #   nightly: the newest commit on main. It is not tested.
+    # Refer to documentation/releases.md.
     image: ghcr.io/perkyquirky/pademelon:latest
     container_name: pademelon
     restart: unless-stopped

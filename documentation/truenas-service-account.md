@@ -118,6 +118,7 @@ Compose example for tier 3:
 ```yaml
 services:
   pademelon:
+    # latest is the newest stable release. Use :nightly for the newest build. Refer to documentation/releases.md.
     image: ghcr.io/perkyquirky/pademelon:latest
     container_name: pademelon
     restart: unless-stopped

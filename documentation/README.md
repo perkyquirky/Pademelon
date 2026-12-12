@@ -25,4 +25,5 @@ Each page covers one subject. The [project README](../README.md) lists the featu
 - [architecture.md](architecture.md): how Pademelon works inside, and how it compares with other hypervisors.
 - [development.md](development.md): build, test, the CI rules and ideas for later.
 - [troubleshooting.md](troubleshooting.md): common problems, and shell commands for the NAS.
+- [releases.md](releases.md): the nightly and stable channels, the image tags, and how to make a release.
 - [ai-use.md](ai-use.md): how this project uses AI.

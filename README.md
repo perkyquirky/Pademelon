@@ -110,4 +110,4 @@ All pages: [documentation/README.md](documentation/README.md).
 - [Setup](documentation/setup.md) · [Configuration](documentation/configuration.md) · [Access and tiers](documentation/access.md) · [TrueNAS API key](documentation/truenas-service-account.md)
 - [QEMU guest agent](documentation/guest-agent.md) · [VM creation](documentation/vm-creation.md) · [VM management](documentation/vm-management.md) · [Images](documentation/images.md)
 - [Snapshots](documentation/snapshots.md) · [Tasks](documentation/tasks.md) · [Console](documentation/console.md) · [Interface](documentation/interface.md)
-- [Architecture](documentation/architecture.md) · [Development](documentation/development.md) · [Troubleshooting](documentation/troubleshooting.md) · [AI use](documentation/ai-use.md)
+- [Architecture](documentation/architecture.md) · [Development](documentation/development.md) · [Troubleshooting](documentation/troubleshooting.md) · [Releases](documentation/releases.md) · [AI use](documentation/ai-use.md)

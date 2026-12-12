@@ -1,0 +1,28 @@
+# Changelog
+
+This file lists the changes in each release of Pademelon. The layout follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The version numbers follow [Semantic Versioning](https://semver.org/).
+
+To make a release, refer to [documentation/releases.md](documentation/releases.md). The CI uses the section of a version as the notes of its GitHub release. If a version has no section, the notes are the list of commits since the last release.
+
+## [Unreleased]
+
+## [1.0.0]
+
+The first release with version numbers. Before 1.0.0, each push to `main` updated the `latest` image.
+
+### Added
+
+- Monitoring: a live VM list, guest agent data, CPU, memory, disks, network, clock drift and logged-in users.
+- Power actions: start, shut down, reboot, restart guest OS, force off, pause and resume.
+- VM creation, clone, edit and delete, with a device editor and zvol moves.
+- ISO and disk image upload and download, with the SHA-256 check and automatic decompression.
+- Snapshots with a guest freeze, restore, delete and scheduled snapshot tasks.
+- Guest tools: trim, clock sync, guest passwords and SSH keys.
+- The browser console (noVNC), with the paste feature, keyboard layouts and a compression setting.
+- 13 languages, accessibility coverage, themes and a mobile layout.
+- Release channels: the `nightly` image from `main`, and version images from tags on `stable`.
+
+### Fixed
+
+- A VM in the "suspended" state (guest sleep, ACPI S3) can now resume. Resume sends a PM wakeup.
+- Force off now works in each state except "stopped": "suspended", "shutting down", "crashed", "blocked", "unknown" and "not responding".

@@ -1,12 +1,19 @@
 # CI for Pademelon: tests, format check, the write-zone greps, and a
-# container build published to ghcr.io from the main branch and tags.
+# container build published to ghcr.io.
+#
+# Release channels (refer to documentation/releases.md):
+#   - A push to main publishes the nightly image.
+#   - A push to stable only runs the tests. stable images come from tags.
+#   - A vX.Y.Z tag on stable publishes X.Y.Z, X.Y, stable and latest, and
+#     makes a GitHub release.
+#   - A vX.Y.Z-rc.N tag publishes only X.Y.Z-rc.N, as a pre-release.
 # The image and this workflow were hand-tested against a live TrueNAS host.
 
 name: build
 
 on:
   push:
-    branches: [main]
+    branches: [main, stable]
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
@@ -74,8 +81,10 @@ jobs:
           fi
 
   publish:
-    # Only push images from the real branch and tags, not from pull requests.
-    if: github.event_name != 'pull_request'
+    # Push images from main and from tags. Pull requests publish nothing.
+    # A push to stable publishes nothing: the stable image comes only from
+    # a version tag, so it always matches a version.
+    if: github.event_name != 'pull_request' && github.ref != 'refs/heads/stable'
     needs: test
     runs-on: ubuntu-latest
     permissions:
@@ -83,6 +92,29 @@ jobs:
       packages: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the tag check reads the stable branch
+
+      - name: Check that a release tag is on stable
+        # A release must be a commit that stable contains. A release
+        # candidate (a tag with "-") can be on any branch.
+        if: github.ref_type == 'tag' && !contains(github.ref_name, '-')
+        run: |
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/stable; then
+            echo "::error::tag ${GITHUB_REF_NAME} is not on the stable branch. Move stable first (documentation/releases.md)."
+            exit 1
+          fi
+
+      - name: Work out the version
+        id: version
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            echo "value=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          elif [ "$GITHUB_REF" = refs/heads/main ]; then
+            echo "value=nightly-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+          else
+            echo "value=sha-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+          fi
 
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
@@ -99,12 +131,19 @@ jobs:
         uses: docker/metadata-action@v5
         with:
           images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          # latest=false: without it, the action adds latest to each
+          # semver tag, release candidates included. The rules below set
+          # latest only for a release.
+          flavor: |
+            latest=false
+          # The semver rules do not make X.Y for a release candidate.
           tags: |
-            type=ref,event=branch
+            type=raw,value=nightly,enable=${{ github.ref == 'refs/heads/main' }}
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
+            type=raw,value=stable,enable=${{ github.ref_type == 'tag' && !contains(github.ref_name, '-') }}
+            type=raw,value=latest,enable=${{ github.ref_type == 'tag' && !contains(github.ref_name, '-') }}
             type=sha,format=short
-            type=raw,value=latest,enable={{is_default_branch}}
 
       - name: Build and push
         uses: docker/build-push-action@v6
@@ -115,6 +154,43 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
-            VERSION=${{ github.ref_type == 'tag' && github.ref_name || format('sha-{0}', github.sha) }}
+            VERSION=${{ steps.version.outputs.value }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  release:
+    # Make a GitHub release for each version tag, after the image is out.
+    if: github.ref_type == 'tag'
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the notes read the commits since the last tag
+
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="${TAG#v}"
+          # The notes are the CHANGELOG.md section of this version. If there
+          # is no section, the notes are the commit list since the last
+          # release.
+          awk -v v="$version" '
+            /^## \[/ { if (found) exit; if (index($0, "## [" v "]") == 1) { found = 1; next } }
+            found { print }
+          ' CHANGELOG.md 2>/dev/null > notes.md || true
+          if [ ! -s notes.md ]; then
+            prev="$(git describe --tags --abbrev=0 --match 'v*' --exclude '*-*' "${TAG}^" 2>/dev/null || true)"
+            range="${prev:+${prev}..}${TAG}"
+            { echo "## Changes"; echo; git log --no-merges --pretty='- %s' "$range"; } > notes.md
+          fi
+          flags=(--title "$TAG" --notes-file notes.md --verify-tag)
+          case "$TAG" in
+            *-*) flags+=(--prerelease) ;;
+            *) flags+=(--latest) ;;
+          esac
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" "${flags[@]}"
