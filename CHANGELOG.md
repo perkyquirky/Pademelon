@@ -6,6 +6,11 @@ To make a release, refer to [documentation/releases.md](documentation/releases.m
 
 ## [Unreleased]
 
+### Changed
+
+- `docker-compose.yaml` runs tier 2 with actions on. It reads the token and the TrueNAS API key from Docker secret files.
+- `docker-compose-examples.yaml` shows each option with its default, and lists the current themes.
+
 ## [1.1.0]
 
 ### Added

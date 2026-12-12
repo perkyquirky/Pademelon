@@ -96,7 +96,7 @@ Details: [documentation/access.md](documentation/access.md).
 Pademelon needs the QEMU guest agent in your VMs. You do not need to change any TrueNAS settings.
 
 1. Install the guest agent in each VM.
-2. Copy the [compose file](docker-compose.yaml) and deploy it on the NAS. More examples: [docker-compose-examples.yaml](docker-compose-examples.yaml).
+2. Copy the [compose file](docker-compose.yaml) and deploy it on the NAS. It runs tier 2, and needs a login token and a TrueNAS API key. All options: [docker-compose-examples.yaml](docker-compose-examples.yaml).
 3. Open `http://<your-nas>:8088`.
 
 Step-by-step guide: [documentation/setup.md](documentation/setup.md).

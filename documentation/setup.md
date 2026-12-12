@@ -93,7 +93,7 @@ Three lines are more important than they look:
 - **`user: "0:0"`** lets the container open the socket. Without this line, the header stays red. [access.md](access.md#the-libvirt-socket) tells why Pademelon needs this access.
 - **`ports`** publishes the dashboard on port 8088.
 
-The repository has two compose files to copy: [docker-compose.yaml](../docker-compose.yaml) and [docker-compose-examples.yaml](../docker-compose-examples.yaml). [configuration.md](configuration.md) lists all settings.
+The repository has two more compose files. [docker-compose.yaml](../docker-compose.yaml) runs tier 2 with actions on: the result of steps 2 to 4. [docker-compose-examples.yaml](../docker-compose-examples.yaml) shows each option. [configuration.md](configuration.md) lists all settings.
 
 **Check:** open `http://<nas-address>:8088`. A list of all your VMs, running and stopped, shows within about 30 seconds.
 
