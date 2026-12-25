@@ -6,6 +6,34 @@ To make a release, refer to [documentation/releases.md](documentation/releases.m
 
 ## [Unreleased]
 
+### Added
+
+- The snapshot dialog has an optional field for the name of a manual snapshot.
+
+### Changed
+
+- The header buttons wrap to a second line when they do not fit.
+- A stopped VM box shows a different background, not faded text.
+- Muted text in the bento and dracula themes has more contrast. Accent text and the focus outline in 5 themes also have more contrast.
+- The settings dialog shows the two dataset locations only at tier 3.
+- The guest OS picker has a text in all languages. These translations are machine drafts.
+
+### Fixed
+
+- The name of a field with a ⓘ hint belongs to the field again. A click on the name does not open the hint, and a screen reader reads the name.
+- A slow reply cannot fill the edit dialog or the console dialog with the data of another VM.
+- The restore dialog starts on the staged mode each time. It shows an error inside the dialog, and one click sends one request.
+- The "not responding" badge and the status dots stay correct after a poll.
+- A text selection in the VM panel stays during a poll. The scheduled snapshots stay after a panel update.
+- The create, clone and delete buttons go when the API key loses its role.
+- Old finished jobs do not show again in the status line.
+- The copy buttons also work over plain HTTP.
+- The create button waits for the wizard lists.
+- The login token does not stay in the login dialog.
+- On a phone, the task rows, a long file name and the power menu have room.
+- Arabic pages show names, sizes and addresses in the correct order.
+- The console toolbar does not cover the VM screen on a narrow window.
+
 ## [1.1.1]
 
 This release changes only the documentation and the compose files. The image has the same code as 1.1.0.

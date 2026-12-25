@@ -13,6 +13,8 @@ The **settings** button in the header opens these settings. The browser keeps ea
 | Image dataset location | The dataset for ISOs and disk images. Refer to [images.md](images.md#the-image-location). Tier 3. |
 | Zvol parent dataset | The dataset for the disks of new VMs. Refer to [vm-creation.md](vm-creation.md#before-you-start). Tier 3. |
 
+Below tier 3, the dialog does not show the two dataset settings.
+
 ## Languages
 
 The page is in 13 languages:
@@ -76,6 +78,8 @@ The page has 15 colour themes:
 The `-theme` flag sets the default for all browsers. A theme that you choose in settings wins in that browser. The page applies the theme before it shows, so it does not flash.
 
 Each theme is a block of CSS colour values. A test checks that each pair of text and background colours has a contrast of at least 4.5:1 (WCAG AA). To add a theme, add its name to `internal/web/theme.go`, to the theme picker, and a CSS block in `index.html`. The tests then tell you if a name is missing or a colour is too faint.
+
+Some themes have an accent that is too faint for text on their cards. Such a theme also sets `--accent-ink`. The page uses it for accent text and for the focus outline.
 
 ## Mobile layout
 

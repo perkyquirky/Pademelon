@@ -25,6 +25,8 @@
 }
 
 /* ---- palettes -------------------------------------------------------------
+   --accent-ink is optional. It is the accent for text, borders and the
+   focus outline. A theme sets it when --accent is too faint for that.
    Every block defines the same variable set. The theme tests check the set
    and the AA contrast of the text pairs, so a palette that ships unreadable
    text fails the build.
@@ -38,7 +40,7 @@
   --border-soft: #ededeb;
   --shadow: #62625c;
   --text: #26262b;
-  --muted: #6f6f76;
+  --muted: #6b6b72;
   --accent: #4f46e5;
   --accent-soft: #eef0fd;
   --accent-tx: #ffffff;
@@ -146,6 +148,7 @@
   --text: #4c4f69;
   --muted: #5c5f77;
   --accent: #8839ef;
+  --accent-ink: #7f30e6;
   --accent-soft: #ece4fa;
   --accent-tx: #ffffff;
   --ok-bg: #dbf1d3;
@@ -196,7 +199,7 @@
   --border-soft: #3a3c4a;
   --shadow: #0f1015;
   --text: #f8f8f2;
-  --muted: #9ba5c9;
+  --muted: #a9b2d4;
   --accent: #bd93f9;
   --accent-soft: #483f5f;
   --accent-tx: #21222c;
@@ -308,6 +311,7 @@
   --text: #1a1a1a;
   --muted: #676767;
   --accent: #ff4d4d;
+  --accent-ink: #c62828;
   --accent-soft: #fde7e7;
   --accent-tx: #3d0b0b;
   --ok-bg: #dffbec;
@@ -363,6 +367,7 @@
   --text: #f6d2e2;
   --muted: #c2a0b2;
   --accent: #a33b6a;
+  --accent-ink: #e27aa9;
   --accent-soft: #3d2233;
   --accent-tx: #ffffff;
   --ok-bg: #21372a;
@@ -390,6 +395,7 @@
   --text: #d6f2dc;
   --muted: #a3c4ab;
   --accent: #2f6b44;
+  --accent-ink: #6cbf87;
   --accent-soft: #1c3324;
   --accent-tx: #ffffff;
   --ok-bg: #1d4028;
@@ -419,6 +425,7 @@
   --text: #f2e0d4;
   --muted: #c0ac9b;
   --accent: #9c6144;
+  --accent-ink: #d59677;
   --accent-soft: #33241d;
   --accent-tx: #ffffff;
   --ok-bg: #1d3a28;
@@ -456,7 +463,7 @@ body {
 ::selection {
   background: color-mix(in srgb, var(--accent) 32%, transparent);
 }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+:focus-visible { outline: 2px solid var(--accent-ink, var(--accent)); outline-offset: 2px; }
 
 /* ---- accessibility helpers ------------------------------------------------- */
 
@@ -469,7 +476,7 @@ body {
    has the focus. */
 .skip-link {
   position: absolute; inset-inline-start: 8px; top: -100px; z-index: 100;
-  padding: 8px 12px; background: var(--card); color: var(--accent); border: 2px solid var(--accent);
+  padding: 8px 12px; background: var(--card); color: var(--accent-ink, var(--accent)); border: 2px solid var(--accent-ink, var(--accent));
   font-weight: 650; text-decoration: none;
 }
 .skip-link:focus { top: 8px; }
@@ -485,10 +492,10 @@ body {
   border: 1px solid transparent; background: transparent; color: var(--muted);
   font-size: 0.8125rem; font-weight: 650; line-height: 1; cursor: pointer;
 }
-.hint-btn:hover, .hint-btn[aria-expanded="true"] { color: var(--accent); border-color: var(--border); }
+.hint-btn:hover, .hint-btn[aria-expanded="true"] { color: var(--accent-ink, var(--accent)); border-color: var(--border); }
 .hint {
   margin: 2px 0 8px; padding: 6px 8px; color: var(--muted); background: var(--card2);
-  border-inline-start: 2px solid var(--accent); font-size: 0.75rem; font-weight: 400; line-height: 1.45;
+  border-inline-start: 2px solid var(--accent-ink, var(--accent)); font-size: 0.75rem; font-weight: 400; line-height: 1.45;
   text-transform: none; letter-spacing: 0;
 }
 .hint[hidden] { display: none; }
@@ -531,10 +538,11 @@ input[type="checkbox"], input[type="radio"] { min-width: 16px; min-height: 16px;
 .topbar {
   flex: none;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
-  height: 54px;
-  padding: 0 16px;
+  gap: 8px 12px;
+  min-height: 54px;
+  padding: 8px 16px;
   border-bottom: 1px solid var(--border);
   background: var(--bg);
 }
@@ -543,7 +551,9 @@ input[type="checkbox"], input[type="radio"] { min-width: 16px; min-height: 16px;
 .logo-pdm { flex: none; }
 .pdm { image-rendering: pixelated; vertical-align: middle; }
 .status {
-  min-width: 0;
+  /* A basis of 0: a long message does not move the buttons down. */
+  flex: 1 1 0;
+  min-width: 14ch;
   max-width: 40vw;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -558,7 +568,7 @@ input[type="checkbox"], input[type="radio"] { min-width: 16px; min-height: 16px;
   border-radius: 6px;
   padding: 2px 8px;
 }
-.controls { margin-inline-start: auto; display: flex; align-items: center; gap: 8px; flex: none; }
+.controls { margin-inline-start: auto; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; }
 .ctl {
   display: inline-flex;
   align-items: center;
@@ -581,7 +591,7 @@ button {
   cursor: pointer;
   transition: background-color 0.15s ease, border-color 0.15s ease;
 }
-button:hover {
+button:hover:where(:not(:disabled)) {
   background: var(--accent-soft);
   border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
 }
@@ -655,7 +665,10 @@ select:disabled { opacity: 0.55; cursor: not-allowed; }
    colour behind the boxes. The boxes are flat and touch the panel edges.
    There is no outer frame, and the corners are square. */
 .vmgrid {
-  flex: 1;
+  /* The list is only as tall as its boxes. A taller list shows the
+     separator colour as a block under the last box. */
+  flex: 0 1 auto;
+  border-bottom: 1px solid var(--border);
   /* Flex items refuse to shrink below their content by default; without
      this the list grows past its panel instead of scrolling. */
   min-height: 0;
@@ -686,9 +699,12 @@ select:disabled { opacity: 0.55; cursor: not-allowed; }
 .vmcell:hover { background: var(--accent-soft); }
 .vmcell.selected {
   background: var(--accent-soft);
-  box-shadow: inset 0 0 0 2px var(--accent);
+  box-shadow: inset 0 0 0 2px var(--accent-ink, var(--accent));
 }
-.vmcell.stopped { opacity: 0.62; }
+/* A VM that does not run has a quieter box. Do not use opacity: it
+   makes the text too faint to read. */
+.vmcell.stopped:not(.selected, :hover) { background: var(--card2); }
+.vmcell.stopped .vm-name { color: var(--muted); }
 .vm-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .vm-name {
   font-weight: 650;
@@ -847,16 +863,15 @@ select:disabled { opacity: 0.55; cursor: not-allowed; }
   color: var(--muted);
   white-space: nowrap;
 }
-.step.pending { opacity: 0.65; }
 .step.active {
-  border-color: var(--accent);
+  border-color: var(--accent-ink, var(--accent));
   color: var(--text);
   background: var(--accent-soft);
   animation: step-pulse 1.6s ease-in-out infinite;
 }
 .step.done { background: var(--ok-bg); color: var(--ok-tx); border-color: transparent; }
 .step.failed { background: var(--bad-bg); color: var(--bad-tx); border-color: transparent; }
-.step.skipped { opacity: 0.5; }
+.step.skipped { border-style: dashed; text-decoration: line-through; }
 @keyframes step-pulse { 50% { background: color-mix(in srgb, var(--accent-soft) 60%, var(--card)); } }
 
 /* ---- snapshots -------------------------------------------------------------------- */
@@ -887,9 +902,21 @@ select:disabled { opacity: 0.55; cursor: not-allowed; }
 }
 .task-row .task-sum { overflow-wrap: anywhere; min-width: 0; }
 .task-row .sub { display: block; }
+.task-row.trim-row { grid-template-columns: 1fr auto; }
+.task-row.rep-row { grid-template-columns: 1fr; }
+/* On a phone, three buttons leave no room for the summary. The summary
+   takes the first line, and the buttons go below it. */
+@media (max-width: 560px) {
+  .task-row:not(.trim-row, .rep-row) { grid-template-columns: 1fr auto auto; }
+  .task-row:not(.trim-row, .rep-row) .task-sum { grid-column: 1 / -1; }
+  .task-row [data-task-edit] { justify-self: end; }
+}
 .task-runner { font-size: 0.6562rem; font-weight: 700; padding: 0 5px; border: 1px solid var(--border); margin-inline-start: 4px; }
-.task-runner.pademelon { color: var(--accent, inherit); }
+.task-runner.pademelon { color: var(--accent-ink, var(--accent)); }
 .task-runner.off { color: var(--muted); }
+/* The runner name is Latin text. It stays apart from a dataset name in a
+   right-to-left line. */
+.task-runner { display: inline-block; unicode-bidi: isolate; }
 dialog#tasks-dialog { max-width: 720px; max-height: calc(100vh - 60px); overflow-y: auto; }
 dialog#move-dialog { max-width: 570px; }
 /* The delete and clone dialogs: one row per field, the label on the
@@ -966,8 +993,8 @@ dialog.sched-dialog { max-width: 900px; max-height: calc(100vh - 60px); overflow
 .sp-day { border-radius: 50%; padding: 0; border: 1px solid transparent; }
 .sp-day.past { color: var(--muted); opacity: 0.55; }
 .sp-day.run { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); font-weight: 650; cursor: pointer; color: var(--text); }
-.sp-day.today { border-color: var(--accent); }
-.sp-day.picked { background: var(--accent); color: var(--card); }
+.sp-day.today { border-color: var(--accent-ink, var(--accent)); }
+.sp-day.picked { background: var(--accent); color: var(--accent-tx); }
 .sp-zone { margin: 10px 0 4px; color: var(--muted); }
 .sp-runs-head { font-weight: 650; margin-bottom: 4px; }
 .sp-runs { list-style: none; margin: 0; padding: 0; max-height: 220px; overflow-y: auto; font-family: var(--mono, monospace); }
@@ -1045,6 +1072,16 @@ dialog {
   width: calc(100vw - 48px);
 }
 dialog::backdrop { background: rgba(0, 0, 0, 0.5); }
+/* One look for the text fields of all dialogs. Without this, some
+   dialogs show the default field of the browser. */
+dialog :is(input[type="text"], input[type="number"], input[type="password"], input[type="url"], textarea) {
+  font: inherit;
+  color: var(--text);
+  background: var(--card2);
+  border: 1px solid var(--border);
+  border-radius: 0;
+  padding: 5px 8px;
+}
 /* The create dialog keeps one height, 4/5 of the window, so it does not
    change size when a section opens or closes. The title and the name
    stay at the top, the buttons stay at the bottom, and the sections
@@ -1157,7 +1194,7 @@ dialog#images-dialog { max-width: 570px; }
 #images-dialog .ctl > #iso-browse { width: 100%; }
 /* The file name of a download is text, not a field: the name comes from
    the URL. A long name wraps, and the pane has room for two lines. */
-.img-name { height: 2.6em; display: flex; align-items: center; overflow: hidden; overflow-wrap: anywhere; }
+.img-name { min-height: 2.6em; display: flex; align-items: center; overflow-wrap: anywhere; }
 .img-name.unset { color: var(--muted); }
 .img-name.bad { color: var(--bad-tx); }
 /* The address note shows only for a URL that Pademelon refuses. Its
@@ -1188,14 +1225,21 @@ dialog#images-dialog { max-width: 570px; }
 .iso-upload-row progress { flex: 1; min-width: 0; }
 .iso-upload-row .auth-hint { margin: 0; min-width: 9em; text-align: end; white-space: nowrap; }
 .iso-upload-row:not(.busy) :is(progress, .auth-hint) { visibility: hidden; }
-.auth-msg { color: var(--bad-tx); font-size: 0.75rem; font-weight: 650; margin-inline-end: auto; }
+.auth-msg { color: var(--bad-tx); font-size: 0.75rem; font-weight: 650; margin-inline-end: auto; min-width: 0; overflow-wrap: anywhere; }
+/* A long message wraps. The buttons keep their size. */
+.auth-row > button { flex: none; }
+#confirm-dialog .auth-row { justify-content: flex-end; }
+#cf-name-row label { display: block; font-size: 0.75rem; font-weight: 650; margin-bottom: 4px; }
+#cf-name { width: 100%; box-sizing: border-box; }
+#cf-name-hint { margin-top: 8px; }
+#cf-msg:empty { display: none; }
 .auth-msg.ok { color: var(--ok-tx); }
 #restore-dialog .ctl, #vnc-dialog .ctl {
   display: flex;
   gap: 8px;
   margin: 6px 0;
   text-align: start;
-  align-items: baseline;
+  align-items: center;
   font-weight: 400;
   font-size: 0.7812rem;
   color: var(--text);
@@ -1203,7 +1247,7 @@ dialog#images-dialog { max-width: 570px; }
 /* The connect link of the VNC dialog is the only link on the page. Give
    it the colours of the palette, not the browser default. */
 #vnc-dialog a {
-  color: var(--accent);
+  color: var(--accent-ink, var(--accent));
   font-weight: 650;
   text-decoration: none;
 }
@@ -1279,7 +1323,9 @@ dialog#images-dialog { max-width: 570px; }
   }
   .vmgrid {
     max-height: 34vh; /* fallback; sizeVMList sets 3.2 boxes */
+    border-bottom: 0;
   }
+  .status { max-width: none; }
   .detail-inner { padding: 16px; }
   .minis { grid-template-columns: 1fr; }
   /* A snapshot name gets its own full line, and wraps if it is long. The
@@ -1288,6 +1334,12 @@ dialog#images-dialog { max-width: 570px; }
   .snap { flex-wrap: wrap; row-gap: 2px; }
   .snap .snap-name { flex-basis: 100%; white-space: normal; overflow-wrap: anywhere; }
   .snap .sub { margin-inline-start: 0; margin-inline-end: auto; }
+}
+
+/* The calendar of the schedule preview: with a finger, each cell is as
+   tall as a run day button, so the rows line up. */
+@media (pointer: coarse) {
+  .sp-cal > * { height: 44px; }
 }
 
 /* ---- languages --------------------------------------------------------------------------- */
@@ -1455,6 +1507,7 @@ dialog#images-dialog { max-width: 570px; }
       </optgroup>
     </select>
   </label>
+  <div id="settings-locations">
   <label class="ctl"><span data-i18n="common.image_location">image location</span>
     <select id="image-location-select" aria-label="image dataset location" data-i18n-aria="settings.image_dataset_location">
       <option value="" data-i18n="common.loading">loading</option>
@@ -1467,6 +1520,7 @@ dialog#images-dialog { max-width: 570px; }
     </select>
   </label>
   <p class="auth-hint" data-i18n="settings.new_vm_disks_are">new VM disks are created under this dataset.</p>
+  </div>
   <div class="auth-row">
     <span class="auth-msg" id="settings-msg" role="alert"></span>
     <button type="button" id="settings-close" data-i18n="common.close">close</button>
@@ -1994,7 +2048,8 @@ dialog#images-dialog { max-width: 570px; }
   <label class="ctl" id="rs-start-label"><input type="checkbox" id="rs-start" checked>
     <span data-i18n="restore.start_the_vm_again">start the VM again afterwards</span></label>
   <p class="auth-hint" id="rs-warn"></p>
-  <div class="auth-actions">
+  <div class="auth-row">
+    <span class="auth-msg" id="rs-msg" role="alert"></span>
     <button type="button" id="rs-cancel" data-i18n="common.cancel">cancel</button>
     <button type="button" id="rs-go" class="btn-primary" data-i18n="common.restore_2">restore</button>
   </div>
@@ -2005,6 +2060,12 @@ dialog#images-dialog { max-width: 570px; }
   <p class="users-warn" id="cf-warn" hidden></p>
   <p class="auth-hint" id="cf-desc"></p>
   <label id="cf-check-row" hidden><input type="checkbox" id="cf-check"> <span id="cf-check-text"></span></label>
+  <div id="cf-name-row" hidden>
+    <label for="cf-name" data-i18n="confirm.snapshot_name">snapshot name</label>
+    <input type="text" id="cf-name" dir="ltr" maxlength="100" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="cf-name-hint">
+    <p class="auth-hint" id="cf-name-hint"></p>
+    <p class="auth-msg" id="cf-msg" role="alert"></p>
+  </div>
   <div class="auth-row">
     <button type="button" id="cf-cancel" data-i18n="common.cancel">cancel</button>
     <button type="button" id="cf-ok"></button>
@@ -2067,13 +2128,28 @@ function addHints(root) {
     const holder = control && hintTextHolder(row);
     if (!text || !holder) continue;
     const id = "hint-" + (++hintSeq);
+    // The name text gets its own span. The (i) button comes after it.
+    const name = document.createElement("span");
+    name.id = id + "-name";
+    name.append(...holder.childNodes);
+    holder.append(name);
+    // A <label> without "for" labels its first button or field. The (i)
+    // button comes before the field, so it would take the label: a click
+    // on the name opens the hint, and the field has no name. "for" keeps
+    // the label on the field. A field with no aria-label of its own gets
+    // aria-labelledby, to leave the button text out of its name.
+    if (row.tagName === "LABEL") {
+      if (!control.id) control.id = id + "-field";
+      row.htmlFor = control.id;
+      if (!control.hasAttribute("aria-label")) control.setAttribute("aria-labelledby", name.id);
+    }
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "hint-btn";
     btn.textContent = "ⓘ";
     btn.setAttribute("aria-expanded", "false");
     btn.setAttribute("aria-controls", id);
-    btn.setAttribute("aria-label", tr("a11y.hint_for", { name: holder.textContent.trim() }));
+    btn.setAttribute("aria-label", tr("a11y.hint_for", { name: name.textContent.trim() }));
     const hint = document.createElement("p");
     hint.className = "hint";
     hint.id = id;
@@ -2194,7 +2270,7 @@ function barW(p) {
 function meter(pct, label) {
   const p = Math.max(0, Math.min(100, pct));
   return `<div class="meter">
-    <div class="val">${esc(label)}</div>
+    <div class="val" title="${esc(label)}"><bdi>${esc(label)}</bdi></div>
     <div class="bar"><span class="${level(p)}" style="width:${barW(p)}%"></span></div>
   </div>`;
 }
@@ -2211,13 +2287,17 @@ function stateText(state) {
   return STATE_KEYS[state] ? tr(STATE_KEYS[state]) : state;
 }
 
+// badgeClass gives the colour class of the state badge.
+// "not responding" keeps running=true from the last poll, so it must
+// come before the running check.
+function badgeClass(vm) {
+  return vm.state === "not responding" ? "err"
+       : vm.running ? "running" : vm.state === "stopped" ? "stopped"
+       : vm.state === "crashed" ? "err" : "other";
+}
+
 function stateBadge(vm) {
-  // "not responding" keeps running=true from the last poll, so it
-  // must come before the running check.
-  const cls = vm.state === "not responding" ? "err"
-            : vm.running ? "running" : vm.state === "stopped" ? "stopped"
-            : vm.state === "crashed" ? "err" : "other";
-  return `<span class="badge ${cls}">${esc(stateText(vm.state))}</span>`;
+  return `<span class="badge ${badgeClass(vm)}">${esc(stateText(vm.state))}</span>`;
 }
 
 // DISK_FULL_PERCENT is the fill level at which a guest filesystem counts
@@ -2418,7 +2498,7 @@ function snapshotsInner(domain, data) {
       lastDay = day;
     }
     const age = fmtDuration(Math.max(0, (Date.now() - when.getTime()) / 1000));
-    const size = s.used ? " · " + fmtBytes(s.used) : "";
+    const size = s.used ? ` · <bdi>${fmtBytes(s.used)}</bdi>` : "";
     const rowActions = capsActions
       ? `<span class="snap-act">` +
         `<button class="snap-btn" data-snaprestore="${esc(s.id)}" data-domain="${esc(domain)}" title="${trh("snap.restore_title")}">${trh("snap.restore")}</button>` +
@@ -2427,7 +2507,7 @@ function snapshotsInner(domain, data) {
       : "";
     bits.push(`<div class="snap" title="${esc(s.id)}">` +
       `<span class="snap-name">${esc(s.name || s.id)}</span>` +
-      `<span class="sub">${trh("snap.age_ago", { age })}${size}</span>${rowActions}</div>`);
+      `<span class="sub"><bdi>${trh("snap.age_ago", { age })}</bdi>${size}</span>${rowActions}</div>`);
   }
   if (list.length > MAX) bits.push(`<div class="note">${trh("snap.and_more", { count: list.length - MAX })}</div>`);
   if (data.fetching) bits.push(`<div class="note">${trh("snap.refreshing")}</div>`);
@@ -2498,8 +2578,8 @@ let selectedDomain = null; // the domain whose details fill the right panel
 let panelRefs = null;      // live refs into the right panel's dom
 
 function dotCls(vm) {
-  return vm.running ? "on" : vm.state === "crashed" ? "bad"
-       : vm.state === "stopped" ? "" : "warn";
+  if (vm.state === "not responding" || vm.state === "crashed") return "bad";
+  return vm.running ? "on" : vm.state === "stopped" ? "" : "warn";
 }
 
 function firstAddress(vm) {
@@ -2522,14 +2602,14 @@ function boxHtml(vm) {
   return `<button type="button" class="vmcell" data-domain="${esc(vm.domain)}" title="${trh("vm.open_pouch")}">
     <span class="vm-top">
       <span class="vm-dot ${dotCls(vm)}" aria-hidden="true"></span>
-      <span class="vm-name">${esc(vm.hostname || vm.name)}</span>
+      <span class="vm-name" dir="auto">${esc(vm.hostname || vm.name)}</span>
       ${stateBadge(vm)}
     </span>
     <span class="vm-meters">
       <span class="vm-cell">${cpu}</span>
       <span class="vm-cell">${mem}</span>
     </span>
-    <span class="vm-sub">${trh("vm.vcpus", { count: vm.vcpus })} · ${addr || `<span class="dash">${trh("vm.no_address")}</span>`}</span>
+    <span class="vm-sub"><bdi>${trh("vm.vcpus", { count: vm.vcpus })}</bdi> · <bdi>${addr || `<span class="dash">${trh("vm.no_address")}</span>`}</bdi></span>
     ${agentNote(vm)}
     ${diskFullNote(vm)}
   </button>`;
@@ -2609,10 +2689,23 @@ function fromHTML(html) {
   return tpl.content.firstElementChild;
 }
 
+// setText writes only a new text. A write of the same text removes the
+// text selection of the user.
+function setText(el, text) {
+  if (el.textContent !== text) el.textContent = text;
+}
+
+// setLive writes new markup into a live part of the panel. It does not
+// write the same markup again, or write while the user selects text there.
+function setLive(el, html) {
+  if (el.liveHTML === html || selectionTouches(el)) return;
+  el.liveHTML = html;
+  el.innerHTML = html;
+}
+
 function setBadge(el, vm) {
-  el.className = "badge " + (vm.running ? "running" : vm.state === "stopped" ? "stopped"
-    : vm.state === "crashed" ? "err" : "other");
-  el.textContent = stateText(vm.state);
+  el.className = "badge " + badgeClass(vm);
+  setText(el, stateText(vm.state));
 }
 
 // setMeter puts a rate into an existing meter. A missing meter means that
@@ -2621,7 +2714,9 @@ function setBadge(el, vm) {
 function setMeter(meterEl, pct, label) {
   if (!meterEl) return;
   const p = Math.max(0, Math.min(100, pct));
-  meterEl.querySelector(".val").textContent = label;
+  const val = meterEl.querySelector(".val");
+  val.title = label;
+  setText(val.firstElementChild, label);
   const span = meterEl.querySelector(".bar > span");
   span.className = level(p);
   span.style.width = barW(p) + "%";
@@ -2637,6 +2732,7 @@ function buildBox(vm) {
     sig: sig(vm),
     refs: {
       badge: el.querySelector(".badge"),
+      dot: el.querySelector(".vm-dot"),
       cpuMeter: cells[0].querySelector(".meter"),
       memMeter: cells[1].querySelector(".meter"),
       memVal: cells[1].querySelector(".val.sub"),
@@ -2646,12 +2742,13 @@ function buildBox(vm) {
 
 function updateBox(refs, vm) {
   setBadge(refs.badge, vm);
+  refs.dot.className = "vm-dot " + dotCls(vm);
   if (vm.running && vm.cpuKnown)
     setMeter(refs.cpuMeter, vm.cpuPercent, cpuLabel(vm));
   if (vm.running && vm.memKnown)
     setMeter(refs.memMeter, vm.memUsedKiB / vm.memTotalKiB * 100, memLabel(vm));
   else if (refs.memVal)
-    refs.memVal.textContent = tr("vm.mem_allocated", { size: fmtKiB(vm.memTotalKiB) });
+    setText(refs.memVal, tr("vm.mem_allocated", { size: fmtKiB(vm.memTotalKiB) }));
 }
 
 // --- the detail panel (the right column) ------------------------------------
@@ -2694,7 +2791,7 @@ function panelHtml(vm) {
   return `<div class="detail-inner">
     <div class="panel-head">
       <div class="panel-title"><h2 id="panel-title" tabindex="-1">${esc(vm.hostname || vm.name)}</h2>${stateBadge(vm)}</div>
-      <div class="panel-sub">${esc(vm.domain)} · ${trh("vm.vcpus", { count: vm.vcpus })}</div>
+      <div class="panel-sub"><bdi>${esc(vm.domain)}</bdi> · <bdi>${trh("vm.vcpus", { count: vm.vcpus })}</bdi></div>
       <div class="guestline"></div>
     </div>
     <div class="panel-actions">
@@ -2736,8 +2833,15 @@ function buildPanelNow(vm) {
     netEl: host.querySelector(".mini.network .devs"),
     guestEl: host.querySelector(".guestline"),
     jobEl: host.querySelector(".jobstrip"),
-    snapshotsEl: host.querySelector(".snaplist")
+    snapshotsEl: host.querySelector(".snaplist"),
+    sig: sig(vm)
   };
+  // Fill the parts that have data now. Without this, a new panel shows
+  // "loading" until the next fetch.
+  setLive(panelRefs.guestEl, guestInner(vm));
+  paintSnapshotsNow(vm.domain);
+  if (capsFull) paintPanelTasksNow();
+  paintJobStrips();
 }
 
 function paintPlaceholder() {
@@ -2757,9 +2861,9 @@ function updatePanelValues(vm) {
   });
   // The numbers of the panel also change at every poll. Write them in
   // place, so that an open pouch stays open and you can select its text.
-  panelRefs.drivesEl.innerHTML = drivesInner(vm);
-  panelRefs.netEl.innerHTML = networkInner(vm);
-  panelRefs.guestEl.innerHTML = guestInner(vm);
+  setLive(panelRefs.drivesEl, drivesInner(vm));
+  setLive(panelRefs.netEl, networkInner(vm));
+  setLive(panelRefs.guestEl, guestInner(vm));
 }
 
 // --- selection ---------------------------------------------------------------
@@ -2770,7 +2874,6 @@ function selectVM(domain) {
   selectedDomain = domain;
   for (const [d, entry] of store) markSelected(entry.el, d === domain);
   buildPanel(vm);
-  paintSnapshots(domain);
   refreshSnapshots(domain, true);
   if (capsFull) refreshTasks();
   // On a small screen the panel is under the list. The focus goes to the
@@ -2849,18 +2952,16 @@ function renderVMsNow(vms) {
       entry.el.replaceWith(fresh.el);
       store.set(vm.domain, fresh);
       entry = fresh;
-      // If the structure of the selected VM changed, make its panel
-      // again, and paint the snapshot list in memory again. Thus the
-      // pouch keeps its snapshots without a new fetch. Do not make the
-      // panel again while the user selects text: the text must not move.
-      if (vm.domain === selectedDomain && !selectionTouches(document.getElementById("detail"))) {
-        buildPanel(vm);
-        paintSnapshots(vm.domain);
-      }
     } else {
       updateBox(entry.refs, vm);
       entry.el.classList.toggle("stopped", !vm.running);
-      if (vm.domain === selectedDomain) updatePanelValues(vm);
+    }
+    // If the structure of the selected VM changed, make its panel again.
+    // Do not do that while the user selects text: the text must not move.
+    // The panel keeps its own sig, so a later poll makes it again.
+    if (vm.domain === selectedDomain && panelRefs) {
+      if (panelRefs.sig !== next && !selectionTouches(document.getElementById("detail"))) buildPanel(vm);
+      else updatePanelValues(vm);
     }
     ordered.push(entry);
   }
@@ -2868,7 +2969,10 @@ function renderVMsNow(vms) {
     if (!seen.has(key) && !frozen.has(entry.el)) {
       entry.el.remove();
       store.delete(key);
-      if (key === selectedDomain) paintPlaceholder();
+      if (key === selectedDomain) {
+        selectedDomain = null;
+        paintPlaceholder();
+      }
     }
   }
   // Keep the DOM order in step with the running-first poll order, while
@@ -2881,10 +2985,6 @@ function renderVMsNow(vms) {
     prev = entry.el;
   }
   document.getElementById("empty").hidden = store.size > 0;
-  if (!store.size && selectedDomain) {
-    selectedDomain = null;
-    paintPlaceholder();
-  }
   sizeVMList();
 }
 
@@ -2961,6 +3061,7 @@ async function tick() {
         statusEl.className = "status bad";
         statusEl.textContent = tr("status.libvirt_down", { err: snap.error || "" });
       }
+      statusEl.title = statusEl.textContent;
     }
     // The middleware status is a value on the server; the background loop
     // of the client owns the connection. A read costs nothing, so the
@@ -2986,11 +3087,12 @@ async function tick() {
         const tn = tr(truenasStatus.connected ? "foot.truenas_on" : "foot.truenas_off");
         foot = tn + (truenasStatus.version ? " (" + truenasStatus.version + ")" : "") + " · " + foot;
       }
-      footEl.textContent = foot + (capsTierNote ? " · " + serverText(capsTierNote) : "") + " · " + tr("foot.made_with");
+      footEl.textContent = footEl.title = foot + (capsTierNote ? " · " + serverText(capsTierNote) : "") + " · " + tr("foot.made_with");
     }
   } catch (e) {
     statusEl.className = "status bad";
     statusEl.textContent = tr("status.unreachable", { err: e.message });
+    statusEl.title = statusEl.textContent;
   }
 }
 
@@ -3075,14 +3177,11 @@ async function checkCapabilities() {
     capsGuest = !!caps.guest;
     capsImageDownload = !!caps.imageDownload;
     capsTrimSchedule = schedText(caps.trimScheduleFields, caps.trimSchedule);
-    if (capsActions) btnShutdownAll.hidden = false;
+    btnShutdownAll.hidden = !capsActions;
     // The wizard writes through the middleware, so it needs both
-    // switches: actions for the route, truenas for the calls.
-    if (capsActions && capsFull) {
-      btnCreate.hidden = false;
-      btnClone.hidden = false;
-      btnDelete.hidden = false;
-    }
+    // switches: actions for the route, truenas for the calls. A key can
+    // lose its role, so the buttons can also go again.
+    btnCreate.hidden = btnClone.hidden = btnDelete.hidden = !(capsActions && capsFull);
     btnTasks.hidden = !capsFull;
     btnImages.hidden = !(capsFull && capsTruenas);
     paintImageSource();
@@ -3091,10 +3190,7 @@ async function checkCapabilities() {
     // panel so the power menu and the snapshot button follow the flags.
     if (selectedDomain) {
       const vm = latestVMs.find(v => v.domain === selectedDomain);
-      if (vm) {
-        buildPanel(vm);
-        paintSnapshots(selectedDomain);
-      }
+      if (vm) buildPanel(vm);
     }
     // The session cookie of an earlier login can still be valid.
     if (!caps.authRequired) return;
@@ -3124,6 +3220,8 @@ btnAuth.addEventListener("click", async () => {
   authDialog.showModal();
 });
 document.getElementById("auth-cancel").addEventListener("click", () => authDialog.close());
+// The token does not stay in the page after the dialog closes.
+authDialog.addEventListener("close", () => authForm.reset());
 
 authForm.addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -3138,6 +3236,9 @@ authForm.addEventListener("submit", async (e) => {
       authOK = true;
       paintAuth();
       authDialog.close();
+      // Get the data that needs the login.
+      if (capsActions) seedJobs();
+      if (capsFull && selectedDomain) refreshTasks();
     } else {
       authMsg.textContent = tr("auth.wrong_token");
     }
@@ -3196,13 +3297,19 @@ function restoreLocation(sel, key) {
 // picker, so a slow NAS shows work in progress and not an empty picker.
 function showDatasetsLoading() {
   for (const sel of [imageLocationSelect, zvolLocationSelect]) {
-    sel.textContent = "";
-    const opt = document.createElement("option");
-    opt.value = "";
-    opt.textContent = tr("settings.loading_datasets");
-    sel.appendChild(opt);
-    sel.disabled = true;
+    fillPlaceholder(sel, tr("settings.loading_datasets"));
   }
+}
+
+// fillPlaceholder puts one row in a picker that has no list, and
+// disables the picker.
+function fillPlaceholder(sel, text) {
+  sel.textContent = "";
+  const opt = document.createElement("option");
+  opt.value = "";
+  opt.textContent = text;
+  sel.appendChild(opt);
+  sel.disabled = true;
 }
 
 // loadDatasets fetches the dataset list and fills both location pickers.
@@ -3228,6 +3335,10 @@ async function fetchDatasets() {
     // datasetList stays null, so the next open retries rather than
     // caching a failure.
     const msg = tr("settings.datasets_failed", { err: err.message });
+    for (const sel of [imageLocationSelect, zvolLocationSelect]) {
+      fillPlaceholder(sel, tr("common.pick_a_dataset"));
+    }
+    settingsMsg.classList.remove("ok");
     settingsMsg.textContent = msg;
     return msg;
   }
@@ -3247,20 +3358,25 @@ async function fetchDatasets() {
 // the choice is not saved, instead of a false "saved.".
 function rememberLocation(sel, key, msg) {
   sel.addEventListener("change", () => {
+    msg.classList.remove("ok");
     try {
       localStorage.setItem(key, sel.value);
     } catch (e) {
       msg.textContent = tr("settings.storage_blocked");
       return;
     }
+    msg.classList.add("ok");
     msg.textContent = sel.value ? tr("settings.saved") : "";
   });
 }
 
 document.getElementById("btn-settings").addEventListener("click", () => {
   settingsMsg.textContent = "";
+  // The two locations need tier 3. Without it, the list request fails.
+  const locations = capsFull && capsTruenas;
+  document.getElementById("settings-locations").hidden = !locations;
   settingsDialog.showModal();
-  if (datasetList === null) loadDatasets();
+  if (locations && datasetList === null) loadDatasets();
 });
 rememberLocation(imageLocationSelect, IMAGE_LOCATION_KEY, settingsMsg);
 rememberLocation(zvolLocationSelect, ZVOL_LOCATION_KEY, settingsMsg);
@@ -3691,18 +3807,44 @@ const vncDialog = document.getElementById("vnc-dialog");
 const vncBody = document.getElementById("vnc-body");
 const vncMsg = document.getElementById("vnc-msg");
 
-// vncPasswordText holds the fetched password for the copy button, so the
-// click never needs a second fetch or a DOM read-back.
-
 let vncDomain = ""; // the dialog's VM, so the console tab knows where to point
+
+// copyText copies the text of an element. The clipboard API exists only
+// on HTTPS and on localhost, and Pademelon often runs on plain HTTP. There,
+// the function selects the text and uses the older copy command. If that
+// command also fails, the text stays selected, so the user can copy it.
+async function copyText(el) {
+  try {
+    await navigator.clipboard.writeText(el.textContent);
+    return true;
+  } catch (e) { /* use the older command */ }
+  const range = document.createRange();
+  range.selectNodeContents(el);
+  const sel = document.getSelection();
+  sel.removeAllRanges();
+  sel.addRange(range);
+  let done = false;
+  try { done = document.execCommand("copy"); } catch (e) { /* the text stays selected */ }
+  if (done) sel.removeAllRanges();
+  return done;
+}
+
+// copyButton copies the text of el, and shows "copied" on the button.
+async function copyButton(btn, el) {
+  if (!(await copyText(el))) return;
+  btn.textContent = tr("common.copied");
+  setTimeout(() => { btn.textContent = tr("common.copy"); }, 1500);
+}
 
 // vncLink composes the address the host's client understands. A spice
 // console needs the spice scheme; a port of "-1" is QEMU's "picked at
 // start" marker and not a dialable number.
 function vncLink(display) {
   const scheme = display.protocol === "spice" ? "spice" : "vnc";
-  const host = (truenasStatus && truenasStatus.host) || "";
+  let host = (truenasStatus && truenasStatus.host) || "";
   if (!host || !display.port || display.port === "-1") return "";
+  // An IPv6 address needs brackets before the port.
+  if (host.includes(":") && !host.startsWith("[")) host = "[" + host + "]";
   return scheme + "://" + host + ":" + display.port;
 }
 
@@ -3750,15 +3892,8 @@ function renderVNC(display, browser, browserWhy, displays, pending) {
   }
   html += `<div class="auth-actions"><button type="button" id="vnc-novnc"${browser ? "" : " disabled"} title="${trh(browser ? "vnc.novnc_title" : "vnc.novnc_needs")}">${trh("vnc.open_tab")}</button></div>`;
   vncBody.innerHTML = html;
-  vncPasswordText = display.password || "";
   const copyBtn = document.getElementById("vnc-copy");
-  if (copyBtn) copyBtn.addEventListener("click", () => {
-    if (!(navigator.clipboard && navigator.clipboard.writeText)) return;
-    navigator.clipboard.writeText(vncPasswordText).then(() => {
-      copyBtn.textContent = tr("common.copied");
-      setTimeout(() => { copyBtn.textContent = tr("common.copy"); }, 1500);
-    }, () => {});
-  });
+  if (copyBtn) copyBtn.addEventListener("click", () => copyButton(copyBtn, document.getElementById("vnc-password")));
   const novncBtn = document.getElementById("vnc-novnc");
   if (novncBtn && !novncBtn.disabled) novncBtn.addEventListener("click", () => {
     window.open("/console?name=" + encodeURIComponent(vncDomain), "_blank");
@@ -3770,7 +3905,6 @@ async function openVNC(domain) {
   document.getElementById("vnc-vm").textContent = vm ? (vm.hostname || vm.name) : domain;
   vncBody.innerHTML = `<p class="auth-hint">${trh("common.loading")}</p>`;
   vncMsg.textContent = "";
-  vncPasswordText = "";
   vncDomain = domain;
   vncDialog.showModal();
   try {
@@ -3778,8 +3912,11 @@ async function openVNC(domain) {
     if (res.status === 401) throw new Error(tr("vnc.log_in_first"));
     if (!res.ok) throw new Error("HTTP " + res.status);
     const body = await res.json();
+    // A late reply must not show the password of another VM.
+    if (domain !== vncDomain) return;
     renderVNC(body.display, !!body.browser, body.browserWhy || "", body.displays || [], !!body.pending);
   } catch (err) {
+    if (domain !== vncDomain) return;
     vncBody.innerHTML = `<p class="auth-hint">${trh("vnc.load_failed", { err: err.message })}</p>`;
   }
 }
@@ -4105,15 +4242,21 @@ function addDeviceBody(type) {
 }
 
 async function refreshEdit() {
+  // A late reply must not fill the form of another VM: a save would then
+  // write the settings of one VM to the other.
+  const domain = editDomain;
   const image = savedSetting("pademelon.imageLocation");
   const qs = image ? "?image=" + encodeURIComponent(image) : "";
   try {
     const res = await fetch(`/api/vm/${encodeURIComponent(editDomain)}/config` + qs, { cache: "no-store" });
     if (res.status === 401) throw new Error(tr("edit.log_in_first"));
     if (!res.ok) throw new Error(serverText((await res.text()).trim()) || ("HTTP " + res.status));
-    editCfg = await res.json();
+    const cfg = await res.json();
+    if (domain !== editDomain) return;
+    editCfg = cfg;
     paintEdit();
   } catch (err) {
+    if (domain !== editDomain) return;
     editBody.innerHTML = `<p class="auth-hint">${trh("edit.load_failed", { err: err.message })}</p>`;
   }
 }
@@ -4159,27 +4302,39 @@ async function waitForJob(job, limitMs = 60000) {
 }
 
 // editSubmit sends one edit, waits for its job and shows the result in
-// the dialog. Returns true when the job finished ok.
+// the dialog. If the dialog closed or shows another VM, the result goes
+// to the status line. A VM has one edit at a time, so a second click does
+// not send a second job. Returns true when the job finished ok.
+const editBusy = new Set();
 async function editSubmit(path, body, what) {
+  const domain = editDomain;
+  if (editBusy.has(domain)) return false;
+  editBusy.add(domain);
+  const here = () => editDialog.open && domain === editDomain;
+  const show = (text, color) => {
+    if (!here()) { toast(domain + " — " + text); return; }
+    editMsg.style.color = color || "";
+    editMsg.textContent = text;
+  };
   editMsg.textContent = tr("job.what_running", { what });
   editMsg.style.color = "var(--muted)";
   try {
     const job = await apiSubmit(`/api/vm/${encodeURIComponent(editDomain)}/` + path, { body: JSON.stringify(body) });
     const done = await waitForJob(job);
     if (done.state === "ok") {
-      editMsg.textContent = tr("job.what_done", { what });
-      await refreshEdit();
+      show(tr("job.what_done", { what }), "var(--muted)");
+      if (here()) await refreshEdit();
       return true;
     }
     const failed = (done.steps || []).find(st => st.state === "failed");
     const why = serverText((failed && failed.detail) || done.detail || done.state);
-    editMsg.style.color = "";
-    editMsg.textContent = TERMINAL_STATES.has(done.state)
+    show(TERMINAL_STATES.has(done.state)
       ? tr("job.what_failed", { what, why })
-      : tr("job.what_still_running", { what });
+      : tr("job.what_still_running", { what }));
   } catch (err) {
-    editMsg.style.color = "";
-    editMsg.textContent = err.message;
+    show(err.message);
+  } finally {
+    editBusy.delete(domain);
   }
   return false;
 }
@@ -4527,6 +4682,10 @@ function paintWizard() {
   } else {
     createNicNote.hidden = false;
   }
+  // The disk image list is new, so its note and the minimum size of an
+  // earlier image go.
+  document.getElementById("create-disk-image-note").hidden = true;
+  document.getElementById("create-disk-size").min = "1";
   createSubmit.disabled = false;
   refreshCreateDependents();
 }
@@ -4552,6 +4711,9 @@ async function loadWizardList() {
 
 async function openWizard() {
   createMsg.textContent = "";
+  // No create before the lists load: the request would have no installer,
+  // no disk and no NIC.
+  createSubmit.disabled = true;
   createDialog.showModal();
   const failure = await loadWizardList();
   if (failure) {
@@ -4612,7 +4774,10 @@ function fillDiskImageSelect(sel, images) {
 async function diskImagePicked(sel, sizeInput, note, dataset) {
   const name = sel.value;
   note.hidden = !name;
-  if (!name) return;
+  if (!name) {
+    sizeInput.min = "1";
+    return;
+  }
   note.textContent = tr("create.image_checking");
   let bytes = 0;
   try {
@@ -4733,6 +4898,10 @@ async function openClone() {
   }
   // Option values are "id:name"; the submit splits the id off.
   fillSelect(cloneSource, (wizardList.vms || []).map(v => v.id + ":" + v.name), tr("clone.pick_a_vm"));
+  // The list shows the name alone.
+  for (const o of cloneSource.options) {
+    if (o.value) o.textContent = o.value.slice(o.value.indexOf(":") + 1);
+  }
   paintCloneDisks();
   cloneSubmit.disabled = false;
 }
@@ -4909,6 +5078,7 @@ function openSSHKeys(domain) {
   skNew.value = "";
   skMsg.textContent = "";
   skFile.value = "";
+  clearTimeout(skUserTimer);
   skDialog.showModal();
   skUser.focus();
   loadSSHKeys();
@@ -4926,12 +5096,13 @@ async function loadSSHKeys() {
   const user = skUser.value.trim();
   document.getElementById("sk-for").textContent = user || tr("sk.no_user");
   skCurrent = [];
+  // Also without a user: a late reply for an earlier user is then old.
+  const seq = ++skLoadSeq;
   if (!user) {
     skList.innerHTML = `<div class="note">${trh("sk.need_user")}</div>`;
     checkNewKeys();
     return;
   }
-  const seq = ++skLoadSeq;
   skList.innerHTML = `<div class="note">${trh("common.loading")}</div>`;
   try {
     const res = await fetch(`/api/vm/${encodeURIComponent(skDomain)}/ssh-keys?user=${encodeURIComponent(user)}`,
@@ -5008,6 +5179,7 @@ document.getElementById("sk-cancel").addEventListener("click", () => skDialog.cl
 skGo.addEventListener("click", async () => {
   const keys = skNew.value.split("\n").map(l => l.trim()).filter(l => l && !l.startsWith("#"));
   if (!keys.length) { skMsg.textContent = tr("sk.paste_first"); return; }
+  skGo.disabled = true; // one click, one job
   try {
     const job = await apiSubmit(`/api/vm/${encodeURIComponent(skDomain)}/ssh-keys`,
       { body: JSON.stringify({ username: skUser.value.trim(), keys }) });
@@ -5016,6 +5188,7 @@ skGo.addEventListener("click", async () => {
   } catch (err) {
     skMsg.textContent = err.message;
   }
+  checkNewKeys();
 });
 
 document.getElementById("detail").addEventListener("click", (e) => {
@@ -5034,6 +5207,9 @@ const mvName = document.getElementById("mv-name");
 const mvGo = document.getElementById("mv-go");
 const mvDestroy = document.getElementById("mv-destroy");
 let mvDevice = 0, mvFrom = "", mvOld = "";
+// mvSeq counts the opens of the dialog. A job that an earlier open
+// started must not write into a later one.
+let mvSeq = 0;
 
 function mvPlan() {
   const to = mvTarget.value ? mvTarget.value + "/" + mvName.value.trim() : "";
@@ -5046,6 +5222,10 @@ mvTarget.addEventListener("change", mvPlan);
 mvName.addEventListener("input", mvPlan);
 
 async function openMove(device, path) {
+  const seq = ++mvSeq;
+  mvDestroy.disabled = false;
+  mvTarget.textContent = "";
+  document.getElementById("mv-plan").textContent = "";
   mvDevice = device;
   mvFrom = path.replace(/^\/dev\/zvol\//, "");
   mvOld = "";
@@ -5058,26 +5238,28 @@ async function openMove(device, path) {
   const running = vm && vm.state !== "stopped";
   mvGo.disabled = running;
   if (running) mvMsg.textContent = tr("move.stop_first");
+  mvName.value = mvFrom.slice(mvFrom.lastIndexOf("/") + 1);
+  moveDialog.showModal();
   if (datasetList === null) {
     try {
       const res = await fetch("/api/datasets", { cache: "no-store" });
       if (res.ok) datasetList = (await res.json()).datasets || [];
     } catch (e) { /* the picker stays empty */ }
   }
+  if (seq !== mvSeq) return;
   const parent = mvFrom.slice(0, mvFrom.lastIndexOf("/"));
   fillSelect(mvTarget, (datasetList || []).filter(d => d !== parent), tr("common.pick_a_dataset"));
-  mvName.value = mvFrom.slice(mvFrom.lastIndexOf("/") + 1);
   mvPlan();
-  moveDialog.showModal();
 }
 
 // followJob polls one job and shows its active step until it ends. A
 // copy can run for hours, so there is no time limit. When you close the
 // dialog, the display stops, not the job.
 async function followJob(job, msgEl) {
+  const seq = mvSeq;
   for (;;) {
     await new Promise(r => setTimeout(r, 2000));
-    if (!moveDialog.open) return null;
+    if (!moveDialog.open || seq !== mvSeq) return null;
     try {
       const res = await fetch("/api/actions", { cache: "no-store", headers: { "X-Requested-With": "pademelon" } });
       if (!res.ok) continue;
@@ -5103,6 +5285,8 @@ mvGo.addEventListener("click", async () => {
   try {
     const job = await apiSubmit(`/api/vm/${encodeURIComponent(editDomain)}/zvol-move`,
       { body: JSON.stringify({ device: mvDevice, target: mvTarget.value, name }) });
+    // The panel and the status line report the job if the dialog closes.
+    trackJob(job);
     const done = await followJob(job, mvMsg);
     if (!done) return;
     if (done.state === "ok") {
@@ -5130,9 +5314,11 @@ mvDestroy.addEventListener("click", async () => {
   const ok = await confirmBox(tr("move.destroy_q", { zvol: mvOld }), tr("move.destroy_body"), tr("move.destroy"), true);
   if (!ok) return;
   mvDestroy.disabled = true;
+  const seq = mvSeq;
   try {
     const job = await apiSubmit(`/api/vm/${encodeURIComponent(editDomain)}/zvol-destroy`, { body: JSON.stringify({ dataset: mvOld }) });
     const done = await waitForJob(job);
+    if (seq !== mvSeq) return;
     mvMsg.textContent = done.state === "ok" ? (serverText(done.detail) || tr("move.destroyed"))
       : tr("move.destroy_failed", { why: serverText(done.detail || done.state) });
     if (done.state === "ok") mvDestroy.hidden = true;
@@ -5611,7 +5797,7 @@ function vmsText(vms) {
 function taskRowHtml(t, showVMs) {
   const vms = showVMs ? vmsText(t.vms) : "";
   return `<div class="task-row">
-    <span class="task-sum">${esc(t.dataset)}${t.recursive ? " " + trh("task.and_children") : ""}${runnerBadge(t.runner)}
+    <span class="task-sum"><bdi>${esc(t.dataset)}</bdi>${t.recursive ? " " + trh("task.and_children") : ""}${runnerBadge(t.runner)}
       <span class="sub">${esc(schedText(t.schedule, t.scheduleText))} · ${trh("task.keep", { what: keepText(t) })}${esc(vms)}</span>
       <span class="sub">${trh("task.last_run", { what: lastRunText(t.state) })}</span></span>
     <button type="button" class="snap-btn" data-task-edit="${t.id}" title="${trh("task.edit_title")}">${trh("panel.edit")}</button>
@@ -5627,7 +5813,7 @@ function trimRowHtml(ts) {
   const src = tr(ts.source === "truenas" ? "trim.src_truenas" : ts.source === "env" ? "trim.src_env" : "trim.src_none");
   const edit = ts.canSave && capsFull
     ? `<button type="button" class="snap-btn" data-trim-edit title="${trh("trim.edit_title")}">${trh("panel.edit")}</button>` : "";
-  return `<div class="task-row trim-row" style="grid-template-columns: 1fr auto">
+  return `<div class="task-row trim-row">
     <span class="task-sum"><b>${ts.on ? esc(schedText(ts.schedule, ts.text)) : trh("task.runner_off")}</b>
       <span class="sub">${trh("trim.what", { zone: ts.timezone })}</span>
       <span class="sub">${esc(src)}</span></span>
@@ -5638,7 +5824,7 @@ function trimRowHtml(ts) {
 function repRowHtml(r) {
   const vms = vmsText(r.vms);
   const sched = r.schedule ? cronDescribe(r.schedule, true) : r.auto ? tr("task.rep_auto") : tr("task.rep_on_demand");
-  return `<div class="task-row" style="grid-template-columns: 1fr">
+  return `<div class="task-row rep-row">
     <span class="task-sum">${esc(r.name || tr("task.replication", { id: r.id }))}${r.enabled ? "" : " " + trh("task.disabled")}
       <span class="sub">${esc((r.sources || []).join(", "))} → ${esc(r.target)} · ${esc(r.transport)} · ${esc(sched)}${esc(vms)}</span>
       <span class="sub">${trh("task.last_run", { what: lastRunText(r.state) })}</span></span>
@@ -5862,7 +6048,9 @@ async function onTaskClick(e) {
   const run = e.target.closest("[data-task-run]");
   if (run) {
     const id = Number(run.dataset.taskRun);
+    run.disabled = true; // one click, one run
     await taskSubmit(`/api/tasks/${id}/run`, {}, tr("task.what_run", { id }), msgEl);
+    run.disabled = false;
     return;
   }
   const del = e.target.closest("[data-task-del]");
@@ -5885,11 +6073,12 @@ document.getElementById("detail").addEventListener("click", (e) => {
 const xmlDialog = document.getElementById("xml-dialog");
 const xmlPre = document.getElementById("xml-pre");
 const btnXmlCopy = document.getElementById("xml-copy");
+let xmlDomain = "";
 
 document.getElementById("detail").addEventListener("click", async (e) => {
   const btn = e.target.closest("[data-xml]");
   if (!btn) return;
-  const domain = btn.dataset.xml;
+  const domain = xmlDomain = btn.dataset.xml;
   const vm = latestVMs.find(v => v.domain === domain);
   document.getElementById("xml-vm").textContent = vm ? (vm.hostname || vm.name) : domain;
   xmlPre.textContent = tr("common.loading");
@@ -5898,19 +6087,15 @@ document.getElementById("detail").addEventListener("click", async (e) => {
   try {
     const res = await fetch(`/api/vm/${encodeURIComponent(domain)}/xml`, { cache: "no-store" });
     if (!res.ok) throw new Error("HTTP " + res.status);
-    xmlPre.textContent = await res.text();
+    const xml = await res.text();
+    if (domain === xmlDomain) xmlPre.textContent = xml;
   } catch (err) {
+    if (domain !== xmlDomain) return;
     xmlPre.textContent = tr("xml.load_failed", { err: err.message });
   }
 });
 
-btnXmlCopy.addEventListener("click", () => {
-  if (!(navigator.clipboard && navigator.clipboard.writeText)) return;
-  navigator.clipboard.writeText(xmlPre.textContent).then(() => {
-    btnXmlCopy.textContent = tr("common.copied");
-    setTimeout(() => { btnXmlCopy.textContent = tr("common.copy"); }, 1500);
-  }, () => {});
-});
+btnXmlCopy.addEventListener("click", () => copyButton(btnXmlCopy, xmlPre));
 document.getElementById("xml-close").addEventListener("click", () => xmlDialog.close());
 
 // --- refresh nudge ----------------------------------------------------------
@@ -5971,7 +6156,13 @@ function openRestore(domain, snap) {
   const usersEl = document.getElementById("rs-users");
   usersEl.textContent = running ? usersWarning(domain) : "";
   usersEl.hidden = !usersEl.textContent;
+  // Each open starts on the safe mode. The choice of an earlier restore
+  // must not stay.
+  restoreDialog.querySelector('input[value="staged"]').checked = true;
+  document.getElementById("rs-start").checked = true;
   document.getElementById("rs-start-label").style.display = "";
+  document.getElementById("rs-msg").textContent = "";
+  document.getElementById("rs-go").disabled = false;
   restoreDialog.showModal();
 }
 
@@ -5984,6 +6175,7 @@ restoreDialog.addEventListener("change", () => {
 document.getElementById("rs-cancel").addEventListener("click", () => restoreDialog.close());
 document.getElementById("rs-go").addEventListener("click", async () => {
   if (!rsCtx) return;
+  const go = document.getElementById("rs-go");
   const mode = restoreDialog.querySelector('input[name="rs-mode"]:checked').value;
   const ack = rsCtx.newer.length > 0 || (mode === "direct" && rsCtx.running);
   if (mode === "direct" && rsCtx.running) {
@@ -5996,6 +6188,7 @@ document.getElementById("rs-go").addEventListener("click", async () => {
     startAfter: mode === "staged" && document.getElementById("rs-start").checked,
     ack,
   });
+  go.disabled = true; // one click, one rollback
   try {
     const job = await apiSubmit(`/api/vm/${encodeURIComponent(rsCtx.domain)}/snapshot/${encodeURIComponent(rsCtx.snap.id)}/restore`, { body });
     // The dialog becomes the tracker: the steps come back from the poll
@@ -6003,7 +6196,9 @@ document.getElementById("rs-go").addEventListener("click", async () => {
     restoreDialog.close();
     openJobDialog(job);
   } catch (err) {
-    toast(tr("restore.failed", { err: err.message }));
+    // In the dialog: the status line is behind the dialog shade.
+    document.getElementById("rs-msg").textContent = tr("restore.failed", { err: err.message });
+    go.disabled = false;
   }
 });
 
@@ -6083,7 +6278,6 @@ const STRIP_LINGER_MS = 30000; // how long a finished job stays on the panel str
 
 const jobStore = new Map();    // id -> latest job seen
 const jobEndedAt = new Map();  // id -> when we first saw it terminal
-const jobToasted = new Set();  // ids whose terminal toast already fired
 const jobDialog = document.getElementById("job-dialog");
 let jbJobId = null;            // the job the dialog is bound to
 
@@ -6201,14 +6395,14 @@ async function pollJobs() {
     const seen = new Set();
     for (const j of body.jobs || []) {
       seen.add(j.id);
+      const before = jobStore.get(j.id);
       jobStore.set(j.id, j);
-      if (TERMINAL_STATES.has(j.state)) {
-        if (!jobEndedAt.has(j.id)) jobEndedAt.set(j.id, Date.now());
-        if (!jobToasted.has(j.id)) {
-          jobToasted.add(j.id);
-          const word = tr({ ok: "job.word_done", failed: "job.word_failed", timeout: "job.word_timeout" }[j.state] || "job.running");
-          toast(stepLabel(j.action) + ": " + word + (j.detail ? " — " + serverText(j.detail) : ""));
-        }
+      // Report only a job that this page saw in progress. The server
+      // also lists old jobs, and those are not news.
+      if (before && !TERMINAL_STATES.has(before.state) && TERMINAL_STATES.has(j.state)) {
+        jobEndedAt.set(j.id, Date.now());
+        const word = tr({ ok: "job.word_done", failed: "job.word_failed", timeout: "job.word_timeout" }[j.state]);
+        toast(stepLabel(j.action) + ": " + word + (j.detail ? " — " + serverText(j.detail) : ""));
       }
     }
     for (const id of [...jobStore.keys()]) {
@@ -6243,7 +6437,6 @@ async function seedJobs() {
 // The toast writes to the status pill and holds it for a few seconds, so
 // that the next tick does not write over it.
 let statusHoldUntil = 0;
-let toastTimer = null;
 
 // announce gives a screen reader a short message, through a polite live
 // region. The status line itself is not a live region: it changes at
@@ -6259,9 +6452,13 @@ function announce(msg) {
 function toast(msg) {
   const statusEl = document.getElementById("status");
   announce(msg);
-  if (!selectionTouches(statusEl)) statusEl.textContent = msg;
+  if (!selectionTouches(statusEl)) {
+    // Not the red style of an earlier error. The title gives the full
+    // text when the line cuts it.
+    statusEl.className = "status";
+    statusEl.textContent = statusEl.title = msg;
+  }
   statusHoldUntil = Date.now() + 4000;
-  clearTimeout(toastTimer);
 }
 
 // The CONFIRMS keys are the verbs that the buttons send to the server, not
@@ -6273,7 +6470,8 @@ const CONFIRMS = {
   trim: vm => ({ title: tr("confirm.trim_q", { vm }), desc: tr("confirm.trim_body"), label: tr("panel.trim"), danger: false }),
   shutdown: vm => ({ title: tr("confirm.shutdown_q", { vm }), desc: tr("confirm.shutdown_body"), label: tr("power.shutdown"), danger: false }),
   "force-off": vm => ({ title: tr("confirm.force_q", { vm }), desc: tr("confirm.force_body"), label: tr("power.force_off"), danger: true }),
-  snapshot: vm => ({ title: tr("confirm.snapshot_q", { vm }), desc: tr("confirm.snapshot_body"), label: tr("step.snapshot"), danger: false }),
+  snapshot: vm => ({ title: tr("confirm.snapshot_q", { vm }), desc: tr("confirm.snapshot_body"), label: tr("step.snapshot"), danger: false,
+    nameHint: tr("confirm.snapshot_name_hint", { name: defaultSnapshotName(vm) }) }),
 };
 
 const cfDialog = document.getElementById("confirm-dialog");
@@ -6284,7 +6482,10 @@ let cfOk = false;
 // reads #cf-check after the promise resolves.
 // warn is optional: a warning line that the dialog shows before the
 // description.
-function confirmBox(title, desc, label, danger, check, warn) {
+// nameHint is optional: the dialog then has a snapshot name field with
+// this text below it. The caller reads #cf-name after the promise
+// resolves.
+function confirmBox(title, desc, label, danger, check, warn, nameHint) {
   document.getElementById("cf-title").textContent = title;
   const warnEl = document.getElementById("cf-warn");
   warnEl.textContent = warn || "";
@@ -6296,12 +6497,45 @@ function confirmBox(title, desc, label, danger, check, warn) {
   const ok = document.getElementById("cf-ok");
   ok.textContent = label;
   ok.className = danger ? "btn-danger" : "";
+  ok.disabled = false;
+  document.getElementById("cf-name-row").hidden = !nameHint;
+  document.getElementById("cf-name-hint").textContent = nameHint || "";
+  document.getElementById("cf-msg").textContent = "";
+  cfName.value = "";
+  cfName.removeAttribute("aria-invalid");
   cfOk = false;
   cfDialog.showModal();
   return new Promise(res => { cfResolve = res; });
 }
 
 document.getElementById("cf-ok").addEventListener("click", () => { cfOk = true; cfDialog.close(); });
+
+// The server has the same rule: the characters that ZFS accepts, without
+// the space.
+const SNAPSHOT_NAME = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$/;
+const cfName = document.getElementById("cf-name");
+cfName.addEventListener("input", () => {
+  const name = cfName.value.trim();
+  const bad = name !== "" && !SNAPSHOT_NAME.test(name);
+  cfName.setAttribute("aria-invalid", String(bad));
+  document.getElementById("cf-ok").disabled = bad;
+  document.getElementById("cf-msg").textContent = bad ? tr("confirm.snapshot_name_bad") : "";
+});
+// Enter in the field does the same as the confirm button. A disabled
+// button ignores the click.
+cfName.addEventListener("keydown", e => {
+  if (e.key !== "Enter" || e.isComposing) return;
+  e.preventDefault();
+  document.getElementById("cf-ok").click();
+});
+
+// defaultSnapshotName shows the form of the name that the server makes
+// for an empty field. snapshotName in actions.go makes the real name.
+function defaultSnapshotName(domain) {
+  const vm = latestVMs.find(v => v.domain === domain);
+  const base = (vm && vm.name) || domain;
+  return "pademelon-" + base.replace(/[^A-Za-z0-9_.-]/g, "-") + "-<date>_<time>";
+}
 document.getElementById("cf-cancel").addEventListener("click", () => cfDialog.close());
 cfDialog.addEventListener("close", () => {
   if (cfResolve) { cfResolve(cfOk); cfResolve = null; }
@@ -6340,8 +6574,8 @@ async function apiSubmit(path, opts) {
   return res.json();
 }
 
-function submitAction(domain, act) {
-  apiSubmit(`/api/vm/${encodeURIComponent(domain)}/${act}`)
+function submitAction(domain, act, body) {
+  apiSubmit(`/api/vm/${encodeURIComponent(domain)}/${act}`, body && { body: JSON.stringify(body) })
     .then(job => {
       // A verb with more than one phase (snapshot, reboot) has a step
       // list. Open the tracker, not a toast. The poll below keeps the
@@ -6397,13 +6631,15 @@ async function handleAction(domain, act) {
   if (!c) return;
   const q = c(domain);
   const warn = USER_WARN.has(act) ? usersWarning(domain) : "";
-  if (!(await confirmBox(q.title, q.desc, q.label, q.danger, undefined, warn))) return;
+  if (!(await confirmBox(q.title, q.desc, q.label, q.danger, undefined, warn, q.nameHint))) return;
+  // Read the field now, before a second dialog can reset it.
+  const body = q.nameHint ? { name: cfName.value.trim() } : undefined;
   if (act === "force-off") {
     const again = await confirmBox(
       tr("confirm.force_really_q", { vm: domain }), tr("confirm.force_really_body"), tr("confirm.force_yes"), true);
     if (!again) return;
   }
-  submitAction(domain, act);
+  submitAction(domain, act, body);
 }
 
 let openMenuEl = null;
@@ -6456,8 +6692,10 @@ document.getElementById("detail").addEventListener("click", (e) => {
     mb.setAttribute("aria-expanded", String(!menu.hidden));
     // The focus goes to the first item, so a keyboard user can go on.
     if (!menu.hidden) {
+      // On a small screen the menu can open below the visible part.
+      menu.scrollIntoView({ block: "nearest" });
       const first = menu.querySelector(".menu-item:not([disabled])");
-      if (first) first.focus();
+      if (first) first.focus({ preventScroll: true });
     }
     return;
   }
@@ -6465,6 +6703,10 @@ document.getElementById("detail").addEventListener("click", (e) => {
 });
 
 document.addEventListener("click", e => {
+  if (!e.target.closest(".menu-wrap")) closeMenus();
+});
+// The menu also closes when the keyboard focus leaves it.
+document.addEventListener("focusin", e => {
   if (!e.target.closest(".menu-wrap")) closeMenus();
 });
 document.addEventListener("keydown", e => {

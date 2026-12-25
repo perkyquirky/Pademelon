@@ -713,6 +713,28 @@ func TestSnapshotHappyPathFrozen(t *testing.T) {
 	}
 }
 
+// TestSnapshotChosenName: the name that the user chose goes to the
+// middleware as it is. A name that ZFS can refuse makes no job.
+func TestSnapshotChosenName(t *testing.T) {
+	mw := &fakeMiddleware{}
+	s, _ := newSnapshotStore(&fakeDomains{agentReply: `{"return":1}`}, mw, true)
+
+	for _, bad := range []string{"two words", "a@b", "a/b", "-first", strings.Repeat("a", 101)} {
+		if _, err := s.SubmitSnapshot("14_alpine_test", bad); !errors.Is(err, ErrBadSnapshotName) {
+			t.Errorf("SubmitSnapshot(%q) = %v, want ErrBadSnapshotName", bad, err)
+		}
+	}
+
+	job, err := s.SubmitSnapshot("14_alpine_test", "before-upgrade_1.2:3")
+	if err != nil {
+		t.Fatalf("submit snapshot: %v", err)
+	}
+	waitForJob(t, s, job.ID, StateOK)
+	if len(mw.creates) != 1 || mw.creates[0][1] != "before-upgrade_1.2:3" {
+		t.Errorf("creates = %v, want one with the chosen name", mw.creates)
+	}
+}
+
 // TestSnapshotFallsBackToSuspend: with no agent, the job pauses the
 // guest before the creates and resumes it after them.
 func TestSnapshotFallsBackToSuspend(t *testing.T) {

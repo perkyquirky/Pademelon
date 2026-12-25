@@ -56,11 +56,28 @@ func (s *Server) handleSubmitAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	job, err := s.actions.Submit(name, action)
+	var job *actions.Job
+	if action == actions.ActionSnapshot {
+		// The body is optional. It carries the name that the user chose.
+		var body struct {
+			Name string `json:"name"`
+		}
+		dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<10))
+		if err := dec.Decode(&body); err != nil && !errors.Is(err, io.EOF) {
+			s.actionJSON(w, http.StatusBadRequest, map[string]string{"error": "bad request body"})
+			return
+		}
+		job, err = s.actions.SubmitSnapshot(name, body.Name)
+	} else {
+		job, err = s.actions.Submit(name, action)
+	}
 	switch {
 	case err == nil:
 	case errors.Is(err, actions.ErrUnknownDomain):
 		http.NotFound(w, r)
+		return
+	case errors.Is(err, actions.ErrBadSnapshotName):
+		s.actionJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	case errors.Is(err, actions.ErrInvalidState):
 		s.actionJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})

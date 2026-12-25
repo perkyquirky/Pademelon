@@ -6,7 +6,7 @@ The snapshot list needs tier 2. Snapshot, restore and delete also need actions o
 
 ## Take a snapshot
 
-Click **snapshot** in a VM panel. The job has three steps:
+Click **snapshot** in a VM panel. The dialog has an optional field for the name of the snapshot. Type a name, or leave the field empty. Then click **take snapshot**. The job has three steps:
 
 1. **prepare guest**: the guest agent flushes and freezes the guest filesystems (`guest-fsfreeze-freeze`). If the agent cannot freeze, for example an old agent or a VM without an agent, Pademelon pauses the VM. A VM that is paused or stopped skips this step.
 2. **take snapshot**: TrueNAS takes one snapshot of each disk zvol of the VM.
@@ -19,7 +19,11 @@ The resume step always runs, also if a snapshot fails. Two more protections stop
 - If a guest stays frozen for more than 60 seconds, a sweep thaws it.
 - At start, Pademelon thaws each guest that is still frozen, for example after a crash of the container.
 
-Snapshot names have the form `pademelon-<vm>-<date>_<time>`. A snapshot stays until something deletes it.
+With an empty name field, the snapshot name has the form `pademelon-<vm>-<date>_<time>`. A name that you choose is used as it is, without the `pademelon-` prefix. It can contain the letters A to Z, digits, and `. _ : -`. It starts with a letter or a digit and has a maximum of 100 characters.
+
+Each disk zvol of the VM gets a snapshot with the same name. If a disk already has a snapshot with that name, the job fails for that disk.
+
+A snapshot stays until something deletes it. CAUTION: If your name matches the naming schema of a [scheduled task](tasks.md), the task can delete the snapshot when it is older than the lifetime of the task.
 
 ## Restore a snapshot
 

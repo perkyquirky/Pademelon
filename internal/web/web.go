@@ -86,6 +86,7 @@ type Server struct {
 // bounds the restore/delete id check, never the job.
 type ActionSubmitter interface {
 	Submit(domain string, action actions.Action) (*actions.Job, error)
+	SubmitSnapshot(domain, name string) (*actions.Job, error)
 	List() []actions.Job
 	ShutdownAll() (planned []string, skipped []string)
 	SubmitRestore(ctx context.Context, domain string, opts actions.RestoreOpts) (*actions.Job, error)

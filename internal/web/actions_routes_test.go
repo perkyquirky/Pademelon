@@ -25,6 +25,13 @@ type fakeActions struct {
 	skipped    []string
 	lastDomain string
 	lastAction actions.Action
+	snapName   string
+}
+
+// SubmitSnapshot keeps the name, then does the same as Submit.
+func (f *fakeActions) SubmitSnapshot(domain, name string) (*actions.Job, error) {
+	f.snapName = name
+	return f.Submit(domain, actions.ActionSnapshot)
 }
 
 func (f *fakeActions) Submit(domain string, action actions.Action) (*actions.Job, error) {
@@ -391,6 +398,32 @@ func TestSubmitSnapshotWithoutMiddlewareIs503(t *testing.T) {
 	}
 	if !strings.Contains(rec.Body.String(), "middleware integration is off") {
 		t.Errorf("503 body should say why, got: %s", rec.Body.String())
+	}
+}
+
+// TestSubmitSnapshotName: the body is optional, and it carries the name
+// that the user chose. A body that is not JSON submits nothing.
+func TestSubmitSnapshotName(t *testing.T) {
+	cases := []struct {
+		body, name string
+		status     int
+	}{
+		{"", "", http.StatusAccepted},
+		{`{"name":"before-upgrade"}`, "before-upgrade", http.StatusAccepted},
+		{`{"name":`, "", http.StatusBadRequest},
+	}
+	for _, c := range cases {
+		fa := &fakeActions{}
+		s := newActionsTestServer("tok-123", fa)
+		req := httptest.NewRequest("POST", "/api/vm/14_alpine_test/snapshot", strings.NewReader(c.body))
+		req.RemoteAddr = "203.0.113.7:4444"
+		req.Header.Set(CSRFHeaderName, CSRFHeaderValue)
+		req.Header.Set("Cookie", loginCookie(t, s, "tok-123"))
+		rec := httptest.NewRecorder()
+		s.Handler().ServeHTTP(rec, req)
+		if rec.Code != c.status || fa.snapName != c.name {
+			t.Errorf("body %q: status %d, name %q; want %d, %q", c.body, rec.Code, fa.snapName, c.status, c.name)
+		}
 	}
 }
 

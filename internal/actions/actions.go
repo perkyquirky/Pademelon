@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"log/slog"
 	"reflect"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -150,7 +151,8 @@ type Job struct {
 	Steps []JobStep `json:"steps,omitempty"`
 
 	// Snapshot, Mode, StartAfter and Ack are fields of a restore job.
-	// A delete job also has Snapshot. The submit methods set these
+	// A delete job also has Snapshot. A snapshot job has it when the
+	// user or a task gave the name. The submit methods set these
 	// fields, and the UI's job view shows them. Ack is the operator's
 	// signature: the dialog calculated what it covers and showed that
 	// to the operator before the click.
@@ -163,8 +165,7 @@ type Job struct {
 	bound time.Duration
 
 	// datasets limits a scheduled snapshot job to these zvols. Empty
-	// means every zvol of the VM, as for a manual snapshot. With it, the
-	// job's Snapshot field carries the snapshot name to use.
+	// means every zvol of the VM, as for a manual snapshot.
 	datasets []string
 }
 
@@ -258,6 +259,10 @@ var (
 	// ErrBadRestore marks a restore request whose options do not parse,
 	// usually an unknown mode. The web layer maps it to a 400.
 	ErrBadRestore = errors.New("bad restore request")
+
+	// ErrBadSnapshotName marks a manual snapshot request with a name
+	// that snapshotNameOK refuses. The web layer maps it to a 400.
+	ErrBadSnapshotName = errors.New("bad snapshot name")
 )
 
 // RestoreOpts is what a restore request carries. Mode is "staged" or
@@ -514,6 +519,26 @@ func (s *Store) register(domain string, action Action, build func() *Job) (*Job,
 // and runs it. The errors are sentinel errors, which the web layer maps
 // to status codes.
 func (s *Store) Submit(domain string, action Action) (*Job, error) {
+	return s.submit(domain, action, "")
+}
+
+// snapshotNameOK is the shape of a name that the user chooses for a
+// snapshot: the characters that ZFS accepts, without the space. The page
+// has the same rule.
+var snapshotNameOK = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$`)
+
+// SubmitSnapshot queues a manual snapshot with the name that the user
+// chose. With an empty name, the job uses the name from snapshotName.
+func (s *Store) SubmitSnapshot(domain, name string) (*Job, error) {
+	if name != "" && !snapshotNameOK.MatchString(name) {
+		return nil, ErrBadSnapshotName
+	}
+	return s.submit(domain, ActionSnapshot, name)
+}
+
+// submit does the work of Submit and SubmitSnapshot. snapName is empty
+// for each action other than a snapshot.
+func (s *Store) submit(domain string, action Action, snapName string) (*Job, error) {
 	if _, err := ParseAction(string(action)); err != nil {
 		return nil, ErrUnknownAction
 	}
@@ -551,6 +576,7 @@ func (s *Store) Submit(domain string, action Action) (*Job, error) {
 			Action:    action,
 			State:     StatePending,
 			Requested: s.cfg.Now(),
+			Snapshot:  snapName,
 		}
 	})
 }
@@ -1129,10 +1155,14 @@ func (s *Store) snapshot(doms libvirtsrc.Domains, dom libvirt.Domain, job *Job) 
 		return "", fmt.Errorf("%w: %s not in the last snapshot", ErrUnknownDomain, job.Domain)
 	}
 	datasets := truenasDatasets(vm)
-	name := snapshotName(vm, s.cfg.Now())
+	// The user or the scheduled task can give the name.
+	name := job.Snapshot
+	if name == "" {
+		name = snapshotName(vm, s.cfg.Now())
+	}
 	if len(job.datasets) > 0 {
 		// A scheduled run: only the task's zvols, and only those that
-		// still belong to this VM, under the task's own name.
+		// still belong to this VM.
 		want := map[string]bool{}
 		for _, ds := range job.datasets {
 			want[ds] = true
@@ -1143,7 +1173,7 @@ func (s *Store) snapshot(doms libvirtsrc.Domains, dom libvirt.Domain, job *Job) 
 				keep = append(keep, ds)
 			}
 		}
-		datasets, name = keep, job.Snapshot
+		datasets = keep
 	}
 	if len(datasets) == 0 {
 		return "", fmt.Errorf("%s has no zvol-backed disks to snapshot", job.Domain)

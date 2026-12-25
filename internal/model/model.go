@@ -104,8 +104,9 @@ type GuestUser struct {
 
 // ZfsSnapshot is one zvol snapshot as TrueNAS sees it. The snapshots of
 // Pademelon and of periodic tasks are the same ZFS objects. Only the
-// name is different: pademelon-<vm>-<ts> or auto-<time>. Thus you can
-// also see and manage them in the TrueNAS UI.
+// name is different: pademelon-<vm>-<ts>, auto-<time>, or a name that
+// the user chose. Thus you can also see and manage them in the TrueNAS
+// UI.
 type ZfsSnapshot struct {
 	ID         string `json:"id"`      // dataset@name
 	Dataset    string `json:"dataset"` // nvme/vms/alpine_test-bxuwle

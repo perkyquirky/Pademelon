@@ -96,6 +96,8 @@ var contrastPairs = [][2]string{
 	{"warn-tx", "warn-bg"},
 	{"bad-tx", "bad-bg"},
 	{"accent-tx", "accent"},
+	// The hover and selected colour of a VM box has muted text on it.
+	{"muted", "accent-soft"},
 }
 
 // TestThemePaletteBlocksAreComplete parses every palette block out of
@@ -197,4 +199,31 @@ func relLuminance(s string) float64 {
 		c[i] = f
 	}
 	return 0.2126*c[0] + 0.7152*c[1] + 0.0722*c[2]
+}
+
+// TestThemeAccentInkContrast checks the colour that the page uses for
+// accent text and for the focus outline. It is --accent-ink, or --accent
+// in a theme that does not set --accent-ink.
+func TestThemeAccentInkContrast(t *testing.T) {
+	block := regexp.MustCompile(`(?s):root\[data-theme=([a-z0-9-]+)\]\s*\{(.*?)\n\}`)
+	varLine := regexp.MustCompile(`--([a-z0-9-]+):\s*(#[0-9a-fA-F]{6})`)
+	for _, m := range block.FindAllStringSubmatch(string(indexHTML), -1) {
+		vars := map[string]string{}
+		for _, v := range varLine.FindAllStringSubmatch(m[2], -1) {
+			vars[v[1]] = v[2]
+		}
+		ink := vars["accent-ink"]
+		if ink == "" {
+			ink = vars["accent"]
+		}
+		for _, bg := range []string{"bg", "card", "card2"} {
+			if ratio := contrastRatio(ink, vars[bg]); ratio < 4.5 {
+				t.Errorf("theme %s: accent ink (%s) on %s (%s) is %.2f:1, need 4.5:1", m[1], ink, bg, vars[bg], ratio)
+			}
+		}
+		// The outline of the selected VM box only needs 3:1.
+		if ratio := contrastRatio(ink, vars["accent-soft"]); ratio < 3 {
+			t.Errorf("theme %s: accent ink (%s) on accent-soft is %.2f:1, need 3:1", m[1], ink, ratio)
+		}
+	}
 }
