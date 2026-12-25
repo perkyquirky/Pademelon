@@ -10,7 +10,7 @@ import (
 
 // GuestSubmitter is the part of the job store that the guest account
 // routes use. These routes give root access to the guests, so they need
-// tier 3. Nil turns the routes off.
+// the login. Nil turns the routes off.
 type GuestSubmitter interface {
 	SubmitGuestPassword(domain, user, password string) (*actions.Job, error)
 	SubmitSSHKeys(domain, user string, keys []string) (*actions.Job, error)
@@ -20,29 +20,15 @@ type GuestSubmitter interface {
 // maxGuestBody is the size limit of a password or SSH key request.
 const maxGuestBody = 32 << 10
 
-// registerGuestRoutes adds the guest account routes. It adds them only
-// with a login token, because each route changes who can log in to a
-// guest.
+// registerGuestRoutes adds the guest account routes. Each route needs
+// the login, because it changes who can log in to a guest.
 func (s *Server) registerGuestRoutes(mux *http.ServeMux) {
-	if s.guest == nil || s.auth.token == "" {
+	if s.guest == nil {
 		return
 	}
-	mux.Handle("POST /api/vm/{name}/guest-password", s.requireToken(csrfGuard(s.tier3(http.HandlerFunc(s.handleGuestPassword)))))
-	mux.Handle("GET /api/vm/{name}/ssh-keys", s.requireToken(s.tier3(http.HandlerFunc(s.handleSSHKeysGet))))
-	mux.Handle("POST /api/vm/{name}/ssh-keys", s.requireToken(csrfGuard(s.tier3(http.HandlerFunc(s.handleSSHKeysAdd)))))
-}
-
-// tier3 guards a route that needs tier 3 in all cases. fullAdmin lets a
-// request through when the middleware is off. This guard does not: with
-// the middleware off, the tier is 1, and the route answers 403.
-func (s *Server) tier3(next http.Handler) http.Handler {
-	return s.fullAdmin(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if tier, _ := s.tier(); tier != 3 {
-			http.Error(w, "this feature needs tier 3: a TrueNAS API key with FULL_ADMIN", http.StatusForbidden)
-			return
-		}
-		next.ServeHTTP(w, r)
-	}))
+	mux.Handle("POST /api/vm/{name}/guest-password", s.requireToken(csrfGuard(http.HandlerFunc(s.handleGuestPassword))))
+	mux.Handle("GET /api/vm/{name}/ssh-keys", s.requireToken(http.HandlerFunc(s.handleSSHKeysGet)))
+	mux.Handle("POST /api/vm/{name}/ssh-keys", s.requireToken(csrfGuard(http.HandlerFunc(s.handleSSHKeysAdd))))
 }
 
 // handleGuestPassword sets the password of one guest user. The handler

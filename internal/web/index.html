@@ -1451,6 +1451,7 @@ dialog#images-dialog { max-width: 570px; }
   <aside class="vms">
     <h2 class="vms-head" id="vms-title" tabindex="-1"><span data-i18n="common.virtual_machines">virtual machines</span> <span class="vms-count" id="vms-count"></span></h2>
     <div class="vmgrid" id="rows"></div>
+    <div class="empty" id="locked" role="alert" hidden><p id="locked-reason"></p></div>
     <div class="empty" id="empty" hidden>
       <span class="empty-pdm" id="empty-pdm" aria-hidden="true"></span>
       <p data-i18n="page.no_vms_found_the">no VMs found — the paddock is empty</p>
@@ -1917,6 +1918,13 @@ dialog#images-dialog { max-width: 570px; }
         <select id="create-display-type" aria-label="Console protocol" data-i18n-aria="common.console_protocol_2">
           <option value="VNC" selected>VNC</option>
           <option value="SPICE">SPICE</option>
+        </select>
+      </label>
+      <label class="ctl" id="create-video-row" hidden title="the video card that the guest sees. VGA works with every guest. QXL suits SPICE. VIRTIO is fast when the guest has a virtio-gpu driver" data-i18n-title="create.video_card_hint"><span data-i18n="common.video_card">video card</span>
+        <select id="create-video-model" aria-label="Video card" data-i18n-aria="common.video_card_2">
+          <option value="" selected data-i18n="create.video_default">default (VGA)</option>
+          <option value="QXL">QXL</option>
+          <option value="VIRTIO">VirtIO</option>
         </select>
       </label>
       <label class="ctl" title="password for console access; TrueNAS 25.10 requires one" data-i18n-title="create.password_for_console_access"><span data-i18n="common.console_password">console — password</span>
@@ -2474,7 +2482,6 @@ function networkInner(vm) {
 const snapStore = new Map(); // domain -> { fetchedAt, data }
 
 function snapshotsInner(domain, data) {
-  if (!capsTruenas) return `<div class="note">${trh("snap.no_middleware")}</div>`;
   if (!data) return `<div class="note">${trh("common.loading")}</div>`;
   const bits = [];
   const list = data.snapshots || [];
@@ -2522,7 +2529,7 @@ function paintSnapshotsNow(domain) {
 }
 
 async function refreshSnapshots(domain, force) {
-  if (domain !== selectedDomain || !capsTruenas) return;
+  if (domain !== selectedDomain) return;
   try {
     const res = await fetch(`/api/vm/${encodeURIComponent(domain)}/snapshots${force ? "?force=1" : ""}`, { cache: "no-store" });
     if (!res.ok) throw new Error("HTTP " + res.status);
@@ -2542,14 +2549,11 @@ async function refreshSnapshots(domain, force) {
 // refuses a combination that is not valid, and the toast tells
 // why. Force off is always available to recover.
 let capsActions = false;
-let capsTruenas = false;
-// Tier 3 (a FULL_ADMIN key): edit, create, clone, VNC, tasks, moves.
-let capsFull = false;
-let capsKeyAdmin = false; // the key's FULL_ADMIN as last seen; a change re-reads the capabilities
-let capsTierNote = "";    // why the tier is lower than the key allows
+// The server answers the API only after TrueNAS confirms a FULL_ADMIN
+// key. null until the first /api/truenas reply.
+let capsReady = null;
 let capsSnapAutoRefresh = 0; // open-panel snapshot timer, ms; 0 = off
-let capsImageDownload = false; // the download routes exist (tier 3 also needed)
-let capsGuest = false;       // the password and SSH key routes exist (tier 3 also needed)
+let capsGuest = false;       // the password and SSH key routes exist
 let capsTrimSchedule = "";   // the global trim schedule in words; empty = off
 let truenasStatus = null; // last /api/truenas reply; null until fetched
 
@@ -2755,22 +2759,15 @@ function updateBox(refs, vm) {
 
 function panelHtml(vm) {
   const power = capsActions ? powerMenuHtml(vm) : "";
-  // The snapshot button needs both switches: actions (it queues a job)
-  // and the middleware (the snapshots go to a real place).
-  const snapBtn = capsActions && capsTruenas
+  // The snapshot and edit buttons need actions on, because they change
+  // the VM. The VNC button only reads.
+  const snapBtn = capsActions
     ? `<button data-act="snapshot" data-domain="${esc(vm.domain)}" title="${trh("panel.snapshot_title")}">${trh("panel.snapshot")}</button>`
     : "";
-  // The VNC dialog composes its link from the middleware host, so the
-  // button shares the snapshot button's gate: no integration, no link.
-  // The edit dialog reads and writes through the middleware, so it
-  // needs both switches: actions for the write routes, truenas for
-  // the calls.
-  const editBtn = capsActions && capsFull
+  const editBtn = capsActions
     ? `<button data-edit="${esc(vm.domain)}" title="${trh("panel.edit_title")}">${trh("panel.edit")}</button>`
     : "";
-  const vncBtn = capsFull
-    ? `<button data-vnc="${esc(vm.domain)}" title="${trh("panel.vnc_title")}">${trh("panel.vnc")}</button>`
-    : "";
+  const vncBtn = `<button data-vnc="${esc(vm.domain)}" title="${trh("panel.vnc_title")}">${trh("panel.vnc")}</button>`;
   // The agent buttons show only when the agent of the guest lists the
   // command. The server checks the list again.
   const trimTitle = capsTrimSchedule
@@ -2779,9 +2776,8 @@ function panelHtml(vm) {
   const trimBtn = capsActions && supports(vm, "guest-fstrim")
     ? `<button data-act="trim" data-domain="${esc(vm.domain)}" title="${esc(trimTitle)}">${trh("panel.trim")}</button>`
     : "";
-  // The password and SSH key buttons need tier 3: they give root access
-  // to the guest.
-  const guestOK = capsActions && capsFull && capsGuest;
+  // The password and SSH key buttons give root access to the guest.
+  const guestOK = capsActions && capsGuest;
   const pwBtn = guestOK && supports(vm, "guest-set-user-password")
     ? `<button data-guestpw="${esc(vm.domain)}" title="${trh("panel.password_title")}">${trh("panel.password")}</button>`
     : "";
@@ -2812,8 +2808,8 @@ function panelHtml(vm) {
       <div class="mini network"><h3>${trh("panel.network")}</h3><div class="devs">${networkInner(vm)}</div></div>
       <div class="mini storage wide"><h3>${trh("panel.storage")}</h3>${storage(vm)}</div>
       <div class="mini snapshots wide"><h3>${trh("panel.snapshots")}</h3><div class="snaplist"><div class="note">${trh("common.loading")}</div></div></div>
-      ${capsFull ? `<div class="mini schedtasks wide"><h3>${trh("panel.scheduled_snapshots")}</h3><div class="tasklist"><div class="note">${trh("common.loading")}</div></div>
-        <div class="auth-actions"><button type="button" data-task-add="${esc(vm.domain)}" title="${trh("panel.add_schedule_title")}">${trh("panel.add_schedule")}</button></div></div>` : ""}
+      <div class="mini schedtasks wide"><h3>${trh("panel.scheduled_snapshots")}</h3><div class="tasklist"><div class="note">${trh("common.loading")}</div></div>
+        <div class="auth-actions"><button type="button" data-task-add="${esc(vm.domain)}" title="${trh("panel.add_schedule_title")}">${trh("panel.add_schedule")}</button></div></div>
     </div>
   </div>`;
 }
@@ -2840,7 +2836,7 @@ function buildPanelNow(vm) {
   // "loading" until the next fetch.
   setLive(panelRefs.guestEl, guestInner(vm));
   paintSnapshotsNow(vm.domain);
-  if (capsFull) paintPanelTasksNow();
+  paintPanelTasksNow();
   paintJobStrips();
 }
 
@@ -2875,7 +2871,7 @@ function selectVM(domain) {
   for (const [d, entry] of store) markSelected(entry.el, d === domain);
   buildPanel(vm);
   refreshSnapshots(domain, true);
-  if (capsFull) refreshTasks();
+  refreshTasks();
   // On a small screen the panel is under the list. The focus goes to the
   // panel heading, so a screen reader reads the VM that opened.
   if (SMALL_SCREEN.matches) {
@@ -2984,7 +2980,7 @@ function renderVMsNow(vms) {
     }
     prev = entry.el;
   }
-  document.getElementById("empty").hidden = store.size > 0;
+  document.getElementById("empty").hidden = store.size > 0 || !capsReady;
   sizeVMList();
 }
 
@@ -3012,10 +3008,75 @@ SMALL_SCREEN.addEventListener("change", sizeVMList);
 window.addEventListener("resize", sizeVMList);
 
 
+function paintFoot(footEl) {
+  if (selectionTouches(footEl)) return;
+  const tn = tr(truenasStatus.connected ? "foot.truenas_on" : "foot.truenas_off") +
+    (truenasStatus.version ? " (" + truenasStatus.version + ")" : "");
+  footEl.textContent = footEl.title = [tn,
+    tr("foot.refresh", { s: fmtNum(REFRESH_MS / 1000, 1) }),
+    tr(capsActions ? "foot.actions_on" : "foot.read_only"),
+    tr("foot.made_with")].join(" · ");
+}
+
+// paintControls shows the header buttons that can work now.
+function paintControls() {
+  btnShutdownAll.hidden = !(capsReady && capsActions);
+  btnCreate.hidden = btnClone.hidden = btnDelete.hidden = !(capsReady && capsActions);
+  btnTasks.hidden = btnImages.hidden = !capsReady;
+  document.getElementById("btn-refresh").hidden = !capsReady;
+}
+
+// setReady follows the server when it locks or unlocks. A locked page
+// shows no VMs.
+function setReady(ready) {
+  capsReady = ready;
+  paintControls();
+  document.getElementById("locked").hidden = ready;
+  // The hint "select a virtual machine" has no use without a list.
+  document.getElementById("detail").style.visibility = ready ? "" : "hidden";
+  if (!ready) {
+    latestVMs = [];
+    renderVMs([]);
+    document.getElementById("vms-count").textContent = "";
+    return;
+  }
+  // TrueNAS keeps the trim schedule, so read the capabilities again.
+  checkCapabilities().then(() => {
+    if (capsActions && authOK) seedJobs();
+  });
+}
+
+// paintLocked tells why the server is locked, with the error of TrueNAS
+// when there is one.
+function paintLocked(statusEl, footEl) {
+  const reason = serverText(truenasStatus.reason || "");
+  const detail = truenasStatus.error ? " (" + truenasStatus.error + ")" : "";
+  if (Date.now() >= statusHoldUntil && !selectionTouches(statusEl)) {
+    statusEl.className = "status bad";
+    statusEl.textContent = statusEl.title = reason + detail;
+  }
+  const lockedEl = document.getElementById("locked-reason");
+  // Write only a new text. A screen reader reads an alert at each write.
+  const text = reason + detail;
+  if (lockedEl.textContent !== text && !selectionTouches(lockedEl)) lockedEl.textContent = text;
+  paintFoot(footEl);
+}
+
 async function tick() {
   const statusEl = document.getElementById("status");
   const footEl = document.getElementById("foot");
   try {
+    // The middleware status is a value on the server; the background loop
+    // of the client owns the connection. A read costs nothing.
+    const tnRes = await fetch("/api/truenas", { cache: "no-store" });
+    if (!tnRes.ok) throw new Error("HTTP " + tnRes.status);
+    truenasStatus = await tnRes.json();
+    if (!!truenasStatus.ready !== capsReady) setReady(!!truenasStatus.ready);
+    if (!capsReady) {
+      paintLocked(statusEl, footEl);
+      return;
+    }
+
     const res = await fetch("/api/vms", { cache: "no-store" });
     if (!res.ok) throw new Error("HTTP " + res.status);
     const snap = await res.json();
@@ -3044,7 +3105,7 @@ async function tick() {
     }
 
     // Job progress: poll only while a job runs, and only while logged
-    // in, because the route is in the token tier. The dialog and the
+    // in, because the route needs the login. The dialog and the
     // panel strip paint from the store at each tick.
     if (authOK && [...jobStore.values()].some(j => !TERMINAL_STATES.has(j.state))) {
       await pollJobs();
@@ -3063,32 +3124,7 @@ async function tick() {
       }
       statusEl.title = statusEl.textContent;
     }
-    // The middleware status is a value on the server; the background loop
-    // of the client owns the connection. A read costs nothing, so the
-    // refresh loop also reads it.
-    if (capsTruenas) {
-      try {
-        const tnRes = await fetch("/api/truenas", { cache: "no-store" });
-        if (tnRes.ok) truenasStatus = await tnRes.json();
-        // The key's roles arrive after the connection, and can change
-        // on a reconnect: follow them, so tier-3 buttons appear or go.
-        if (truenasStatus && !!truenasStatus.fullAdmin !== capsKeyAdmin) {
-          capsKeyAdmin = !!truenasStatus.fullAdmin;
-          checkCapabilities();
-        }
-      } catch (e) {
-        // keep the last known status; the next tick retries
-      }
-    }
-    if (!selectionTouches(footEl)) {
-      let foot = tr("foot.refresh", { s: fmtNum(REFRESH_MS / 1000, 1) }) + " · " +
-        tr(capsActions ? "foot.actions_on" : "foot.read_only");
-      if (capsTruenas && truenasStatus) {
-        const tn = tr(truenasStatus.connected ? "foot.truenas_on" : "foot.truenas_off");
-        foot = tn + (truenasStatus.version ? " (" + truenasStatus.version + ")" : "") + " · " + foot;
-      }
-      footEl.textContent = footEl.title = foot + (capsTierNote ? " · " + serverText(capsTierNote) : "") + " · " + tr("foot.made_with");
-    }
+    paintFoot(footEl);
   } catch (e) {
     statusEl.className = "status bad";
     statusEl.textContent = tr("status.unreachable", { err: e.message });
@@ -3168,23 +3204,12 @@ async function checkCapabilities() {
     if (!res.ok) return;
     const caps = await res.json();
     capsActions = !!caps.actions;
-    capsTruenas = !!caps.truenas;
-    capsFull = caps.tier === 3;
-    capsTierNote = caps.tierNote || "";
     // The open-panel snapshot timer, in ms. 0 means off: panels fetch on
     // open and on the refresh button only.
     capsSnapAutoRefresh = Math.max(0, Number(caps.snapshotAutoRefreshMs) || 0);
     capsGuest = !!caps.guest;
-    capsImageDownload = !!caps.imageDownload;
     capsTrimSchedule = schedText(caps.trimScheduleFields, caps.trimSchedule);
-    btnShutdownAll.hidden = !capsActions;
-    // The wizard writes through the middleware, so it needs both
-    // switches: actions for the route, truenas for the calls. A key can
-    // lose its role, so the buttons can also go again.
-    btnCreate.hidden = btnClone.hidden = btnDelete.hidden = !(capsActions && capsFull);
-    btnTasks.hidden = !capsFull;
-    btnImages.hidden = !(capsFull && capsTruenas);
-    paintImageSource();
+    paintControls();
     renderVMs(latestVMs);
     // Capabilities can arrive after the first paint. Rebuild the open
     // panel so the power menu and the snapshot button follow the flags.
@@ -3192,14 +3217,6 @@ async function checkCapabilities() {
       const vm = latestVMs.find(v => v.domain === selectedDomain);
       if (vm) buildPanel(vm);
     }
-    // The session cookie of an earlier login can still be valid.
-    if (!caps.authRequired) return;
-    const chk = await fetch("/api/auth/check", { cache: "no-store" });
-    authOK = chk.ok;
-    btnAuth.hidden = false;
-    paintAuth();
-    // Pick up jobs that were already in flight when this page loaded.
-    if (capsActions && authOK) seedJobs();
   } catch (e) {
     // capabilities failing should never break the dashboard itself
   }
@@ -3237,8 +3254,8 @@ authForm.addEventListener("submit", async (e) => {
       paintAuth();
       authDialog.close();
       // Get the data that needs the login.
-      if (capsActions) seedJobs();
-      if (capsFull && selectedDomain) refreshTasks();
+      if (capsReady && capsActions) seedJobs();
+      if (capsReady && selectedDomain) refreshTasks();
     } else {
       authMsg.textContent = tr("auth.wrong_token");
     }
@@ -3247,7 +3264,23 @@ authForm.addEventListener("submit", async (e) => {
   }
 });
 
-checkCapabilities();
+// startAuth shows the login button. The session cookie of an earlier
+// login can still be valid.
+async function startAuth() {
+  await checkCapabilities();
+  try {
+    const chk = await fetch("/api/auth/check", { cache: "no-store" });
+    authOK = chk.ok;
+  } catch (e) {
+    // The button still shows, so the user can log in later.
+  }
+  btnAuth.hidden = false;
+  paintAuth();
+  // Pick up jobs that were already in flight when this page loaded.
+  if (capsReady && capsActions && authOK) seedJobs();
+}
+
+startAuth();
 
 // --- settings dialog --------------------------------------------------------
 
@@ -3372,8 +3405,8 @@ function rememberLocation(sel, key, msg) {
 
 document.getElementById("btn-settings").addEventListener("click", () => {
   settingsMsg.textContent = "";
-  // The two locations need tier 3. Without it, the list request fails.
-  const locations = capsFull && capsTruenas;
+  // While Pademelon is locked, the list request fails.
+  const locations = !!capsReady;
   document.getElementById("settings-locations").hidden = !locations;
   settingsDialog.showModal();
   if (locations && datasetList === null) loadDatasets();
@@ -3518,12 +3551,8 @@ function imgCompression(raw) {
 }
 
 // paintImageSource shows the pane of the chosen source and sets the
-// button. The URL source needs the download routes.
+// button.
 function paintImageSource() {
-  const urlOpt = imgSource.querySelector('option[value="url"]');
-  urlOpt.disabled = !capsImageDownload;
-  urlOpt.textContent = tr(capsImageDownload ? "common.a_url" : "images.a_url_needs_token");
-  if (!capsImageDownload) imgSource.value = "file";
   const url = imgSource.value === "url";
   // The panes stay in the layout, so the dialog keeps its size. inert
   // keeps the focus and the clicks out of the pane that is off.
@@ -3708,7 +3737,6 @@ async function startDownload() {
 // a job runs and the dialog is open.
 async function pollDownloads() {
   clearTimeout(imgPoll);
-  if (!capsImageDownload) return;
   let body;
   try {
     const res = await fetch("/api/image/downloads", { cache: "no-store" });
@@ -3994,6 +4022,13 @@ function editFieldsHtml(vm) {
       <option value="UTC"${sel(vm.time, "UTC")}>UTC</option>
     </select>
   </label>
+  ${vm.videoModel ? `<label class="ctl" title="${trh("create.video_card_hint")}">${trh("common.video_card")}
+    <select id="edit-video-model" aria-label="${trh("common.video_card_2")}">
+      <option value="VGA"${sel(vm.videoModel, "VGA")}>VGA</option>
+      <option value="QXL"${sel(vm.videoModel, "QXL")}>QXL</option>
+      <option value="VIRTIO"${sel(vm.videoModel, "VIRTIO")}>VirtIO</option>
+    </select>
+  </label>` : ""}
   </details>
   <details class="create-sec">
   <summary>${trh("edit.advanced_settings")} <span class="create-sec-hint">${trh("edit.shutdown_windows_tuning_cpu")}</span></summary>
@@ -4459,6 +4494,8 @@ editBody.addEventListener("click", async (e) => {
       bootloader: v("edit-bootloader"),
       tpm: c("edit-tpm"),
       time: v("edit-time"),
+      // Only TrueNAS 27 and later have this field.
+      videoModel: document.getElementById("edit-video-model") ? v("edit-video-model") : "",
       shutdownTimeout: n("edit-shutdown-timeout"),
       hyperv: c("edit-hyperv"),
       hideFromMsr: c("edit-hide-msr"),
@@ -4530,6 +4567,7 @@ const CREATE_VM_FIELDS = [
   { key: "archType", id: "create-arch-type", kind: "str" },
   { key: "commandLineArgs", id: "create-cmdline", kind: "str" },
   { key: "uuid", id: "create-uuid", kind: "str" },
+  { key: "videoModel", id: "create-video-model", kind: "str" },
 ];
 const CREATE_DISK_FIELDS = [
   { key: "location", id: "create-zvol-location", kind: "str" },
@@ -4682,6 +4720,9 @@ function paintWizard() {
   } else {
     createNicNote.hidden = false;
   }
+  // TrueNAS 27 added the video card choice. A hidden field stays out of
+  // the request.
+  document.getElementById("create-video-row").hidden = !(wizardList.videoModels || []).length;
   // The disk image list is new, so its note and the minimum size of an
   // earlier image go.
   document.getElementById("create-disk-image-note").hidden = true;
@@ -5811,7 +5852,7 @@ function trimRowHtml(ts) {
   if (!ts) return "";
   if (ts.error) return `<p class="auth-hint">${trh("trim.load_failed", { err: ts.error })}</p>`;
   const src = tr(ts.source === "truenas" ? "trim.src_truenas" : ts.source === "env" ? "trim.src_env" : "trim.src_none");
-  const edit = ts.canSave && capsFull
+  const edit = ts.canSave
     ? `<button type="button" class="snap-btn" data-trim-edit title="${trh("trim.edit_title")}">${trh("panel.edit")}</button>` : "";
   return `<div class="task-row trim-row">
     <span class="task-sum"><b>${ts.on ? esc(schedText(ts.schedule, ts.text)) : trh("task.runner_off")}</b>
@@ -6560,7 +6601,7 @@ async function apiSubmit(path, opts) {
   }
   if (!res.ok) {
     let msg = "HTTP " + res.status;
-    // Most routes answer {"error": ...}; the tier gate and a few others
+    // Most routes answer {"error": ...}; the key gate and a few others
     // answer plain text. Show whichever carries the reason.
     const text = (await res.text().catch(() => "")).trim();
     try {

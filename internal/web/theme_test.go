@@ -61,7 +61,7 @@ func TestThemeInjection(t *testing.T) {
 	cache := model.NewCache()
 
 	get := func(theme string) string {
-		srv := New(Config{Cache: cache, Log: log, Theme: theme})
+		srv := New(Config{Truenas: adminKey(), Cache: cache, Log: log, Theme: theme})
 		rec := httptest.NewRecorder()
 		srv.Handler().ServeHTTP(rec, httptest.NewRequest("GET", "/", nil))
 		return rec.Body.String()

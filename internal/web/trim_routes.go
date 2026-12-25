@@ -51,14 +51,14 @@ func containerZone() string {
 }
 
 // registerTrimRoutes adds the trim schedule routes. They exist only with
-// a trim loop, so only with actions on, and thus with a token. A save
-// writes a cron job in TrueNAS, so it needs tier 3.
+// a trim loop, so only with actions on. A save writes a cron job in
+// TrueNAS.
 func (s *Server) registerTrimRoutes(mux *http.ServeMux) {
-	if s.trim == nil || s.auth.token == "" {
+	if s.trim == nil {
 		return
 	}
 	mux.Handle("GET /api/trim-schedule", s.requireToken(http.HandlerFunc(s.handleTrimGet)))
-	mux.Handle("POST /api/trim-schedule", s.requireToken(csrfGuard(s.tier3(http.HandlerFunc(s.handleTrimSave)))))
+	mux.Handle("POST /api/trim-schedule", s.requireToken(csrfGuard(http.HandlerFunc(s.handleTrimSave))))
 }
 
 // trimReply is the trim state for the page.

@@ -1,21 +1,21 @@
 # Pademelon: a VM dashboard for TrueNAS SCALE.
 #
-# This file runs Pademelon at tier 2: the VM list, the power actions,
-# trim, clock sync and snapshots. Refer to documentation/access.md.
+# This file runs Pademelon with the actions on. Refer to
+# documentation/access.md.
 #
 # Do these steps before you deploy the file:
-#   1. Make the tier 2 service account and its API key. Refer to
-#      documentation/truenas-service-account.md, "Tier 2".
+#   1. Make a TrueNAS API key with FULL_ADMIN. Refer to
+#      documentation/truenas-service-account.md.
 #   2. Make a login token with: openssl rand -hex 32
 #   3. Put the token in pademelon_token.txt. Put the API key in
 #      truenas_api_key.txt. Keep the two files next to this file.
-#   4. Set TZ and TRUENAS_HOST below.
+#   4. Set TZ, TRUENAS_HOST and TRUENAS_USER below.
 #
 # The TrueNAS custom app screen has no folder for this file. Then give
 # the full path of each secret file, for example
 # /mnt/tank/apps/pademelon/pademelon_token.txt.
 #
-# docker-compose-examples.yaml shows the other tiers and all options.
+# docker-compose-examples.yaml shows all options.
 
 services:
   pademelon:
@@ -37,11 +37,14 @@ services:
       # The time zone of the NAS, for example Europe/London. Freeze tasks,
       # trims and snapshot names use this clock.
       - TZ=Etc/UTC
-      # The login token. The power actions need it.
+      # The login token.
       - PADAMELON_TOKEN_FILE=/run/secrets/pademelon_token
+      # Remove this line for a read-only dashboard.
       - PADAMELON_ALLOW_ACTIONS=true
-      # The address of the NAS. The snapshot features use it.
+      # The address of the NAS.
       - TRUENAS_HOST=192.168.1.100
+      # The administrator account that owns the API key.
+      - TRUENAS_USER=truenas_admin
       - TRUENAS_API_KEY_FILE=/run/secrets/truenas_api_key
     secrets:
       - pademelon_token

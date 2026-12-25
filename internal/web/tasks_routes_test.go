@@ -68,7 +68,7 @@ func (f *fakeTaskJobs) SubmitTaskRun(_ context.Context, id int) (*actions.Job, e
 func TestTaskWriteRoutes(t *testing.T) {
 	runs := fakeRuns{}
 	jobs := &fakeTaskJobs{}
-	s := New(Config{Cache: model.NewCache(), Log: discardLogger(), Theme: DefaultTheme, Token: "tok-1",
+	s := New(Config{Truenas: adminKey(), Cache: model.NewCache(), Log: discardLogger(), Theme: DefaultTheme, Token: "tok-1",
 		Tasks: &fakeTasks{snaps: []truenas.SnapshotTask{
 			{ID: 1, Dataset: "tank", Enabled: true, NamingSchema: "auto-%Y-%m-%d_%H-%M"},
 			{ID: 2, Dataset: "tank/vms/a-disk1", NamingSchema: "pademelon-auto-%Y-%m-%d_%H-%M"},
@@ -112,7 +112,7 @@ func TestTasksRoute(t *testing.T) {
 		{Domain: "5_win", Disks: []model.Disk{{Source: "/dev/zvol/nvme/win-disk1"}}},
 	}})
 	when := time.Date(2026, 12, 8, 3, 0, 0, 0, time.UTC)
-	s := New(Config{Cache: cache, Log: discardLogger(), Theme: DefaultTheme,
+	s := New(Config{Truenas: adminKey(), Cache: cache, Log: discardLogger(), Theme: DefaultTheme,
 		Tasks: &fakeTasks{
 			snaps: []truenas.SnapshotTask{
 				{ID: 1, Dataset: "tank/vms", Recursive: true, Enabled: true, NamingSchema: "auto-%Y-%m-%d_%H-%M",
@@ -155,7 +155,7 @@ func TestTasksRoute(t *testing.T) {
 		t.Errorf("replication covers %v, want 4_alpine", vms)
 	}
 
-	off := New(Config{Cache: cache, Log: discardLogger(), Theme: DefaultTheme})
+	off := New(Config{Truenas: adminKey(), Cache: cache, Log: discardLogger(), Theme: DefaultTheme})
 	if code, _, _ := doGetBody(off, "/api/tasks", nil); code != http.StatusServiceUnavailable {
 		t.Errorf("no tasks source = %d, want 503", code)
 	}

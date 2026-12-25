@@ -10,11 +10,11 @@ The **refresh** button asks for a poll now. It also gets the snapshot list of ea
 
 ## Power actions
 
-The power actions need actions on (tier 1). Refer to [access.md](access.md#actions).
+The power actions need actions on. Refer to [access.md](access.md#actions).
 
 | Action | What it does |
 |---|---|
-| Start | Starts a stopped VM. With a `FULL_ADMIN` key, the start goes through TrueNAS. Refer to [access.md](access.md#pademelon-and-truenas-together). |
+| Start | Starts a stopped VM. The start goes through TrueNAS. Refer to [access.md](access.md#pademelon-and-truenas-together). |
 | Shut down | Asks the guest to shut down: through the agent first, then with the ACPI power button. |
 | Reboot | Shuts the VM down, waits until libvirt reports it off, then starts it again. Device changes apply. |
 | Restart guest OS | Restarts the guest OS, and QEMU continues to run. Device changes do not apply. Refer to [guest-agent.md](guest-agent.md#restart-guest-os). |
@@ -38,9 +38,9 @@ Each action is a job. The page shows "requested", and the next poll shows the re
 
 ## Edit a VM
 
-Click **edit** in a VM panel. The edit dialog needs tier 3, and changes need actions on. It has the settings and the devices of the TrueNAS edit page in one place.
+Click **edit** in a VM panel. The edit dialog needs actions on. It has the settings and the devices of the TrueNAS edit page in one place.
 
-- **Settings**: description, autostart, CPU, memory, and the advanced settings. The name cannot change. The firmware and Secure Boot show, but TrueNAS sets them only when it makes the VM.
+- **Settings**: description, autostart, CPU, memory, video card (TrueNAS 27, refer to [vm-creation.md](vm-creation.md#the-video-card)), and the advanced settings. The name cannot change. The firmware and Secure Boot show, but TrueNAS sets them only when it makes the VM.
 - **Devices**: the list of CD-ROMs, disks, NICs and consoles, with **edit** and **remove** for each one.
 
 TrueNAS applies device changes when the VM starts the next time. A running VM needs a stop and a start, or a **reboot**. **restart guest OS** is not sufficient.
@@ -64,7 +64,7 @@ CAUTION: "also destroy its zvol" deletes all data on the disk.
 
 ## Move a disk's zvol
 
-**move** on a disk in the device list moves its zvol to another dataset or pool, with its snapshots and snapshot tasks. It needs tier 3 and actions on.
+**move** on a disk in the device list moves its zvol to another dataset or pool, with its snapshots and snapshot tasks. It needs actions on.
 
 1. Stop the VM. A disk in use cannot move.
 2. Click **move** on the disk.

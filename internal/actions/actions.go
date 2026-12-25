@@ -77,8 +77,7 @@ const (
 	// ActionVMDelete removes a whole VM, and its zvols if the user asks.
 	ActionVMDelete Action = "vm-delete"
 
-	// The guest account jobs. Each has its own route with a body, and
-	// needs tier 3.
+	// The guest account jobs. Each has its own route with a body.
 	ActionGuestPassword Action = "guest-password"
 	ActionSSHKeys       Action = "ssh-keys"
 )
@@ -1559,7 +1558,7 @@ func (s *Store) middlewareStart(domain string) int {
 // device list at each vm.start. TrueNAS 25 also writes it when it creates
 // the VM; TrueNAS 27 does not. A libvirt start skips that step, so a VM
 // made by the wizard would boot with no disk, no NIC and no display. So a
-// start goes through vm.start when the key may call it, and to libvirt
+// start goes through vm.start when TrueNAS is connected, and to libvirt
 // otherwise.
 func (s *Store) startDomain(doms libvirtsrc.Domains, dom libvirt.Domain, domain string) (string, error) {
 	if id := s.middlewareStart(domain); id != 0 {
@@ -1574,8 +1573,8 @@ func (s *Store) startDomain(doms libvirtsrc.Domains, dom libvirt.Domain, domain 
 		return "", err
 	}
 	if s.cfg.Starter != nil {
-		// Integration on, but the key may not call vm.start.
-		return "started through libvirt: TrueNAS changes since the last TrueNAS start are not in this boot (tier 3 starts through TrueNAS)", nil
+		// The store has a starter, but TrueNAS is not connected.
+		return "started through libvirt because TrueNAS is not connected: TrueNAS changes since the last TrueNAS start are not in this boot", nil
 	}
 	return "", nil
 }
@@ -1657,7 +1656,7 @@ func (s *Store) findDomain(doms libvirtsrc.Domains, key string) (libvirt.Domain,
 }
 
 // errNotDefined is the answer to a libvirt start of a VM without a domain.
-var errNotDefined = errors.New("libvirt does not have this VM yet, so only TrueNAS can start it; use an administrator key, or start the VM in TrueNAS")
+var errNotDefined = errors.New("libvirt does not have this VM yet, so only TrueNAS can start it; wait for the TrueNAS connection, or start the VM in TrueNAS")
 
 // offDomain answers for a VM that libvirt does not know. The restore of a
 // stopped VM reads the state, and it can start the VM.

@@ -38,11 +38,11 @@ func fakeVNC(t *testing.T) (port string) {
 	return strconv.Itoa(ln.Addr().(*net.TCPAddr).Port)
 }
 
-func proxyServer(t *testing.T, token string, vms ...model.VM) *httptest.Server {
+func proxyServer(t *testing.T, vms ...model.VM) *httptest.Server {
 	t.Helper()
 	cache := model.NewCache()
 	cache.Set(model.Snapshot{Connected: true, VMs: vms})
-	srv := httptest.NewServer(New(Config{Cache: cache, Log: discardLogger(), Theme: DefaultTheme, Token: token}).Handler())
+	srv := httptest.NewServer(New(Config{Truenas: adminKey(), Cache: cache, Log: discardLogger(), Theme: DefaultTheme, Token: testToken}).Handler())
 	t.Cleanup(srv.Close)
 	return srv
 }
@@ -55,12 +55,12 @@ func wsURL(srv *httptest.Server, domain string) string {
 // that bytes reach the VNC port and come back.
 func TestVNCProxyCopiesBothWays(t *testing.T) {
 	port := fakeVNC(t)
-	srv := proxyServer(t, "", model.VM{Domain: "4_alpine", ID: 4,
+	srv := proxyServer(t, model.VM{Domain: "4_alpine", ID: 4,
 		Display: &model.Display{Protocol: "vnc", Port: port, Listen: "127.0.0.1"}})
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	ws, _, err := websocket.Dial(ctx, wsURL(srv, "4_alpine"), &websocket.DialOptions{Subprotocols: []string{"binary"}})
+	ws, _, err := websocket.Dial(ctx, wsURL(srv, "4_alpine"), &websocket.DialOptions{Subprotocols: []string{"binary"}, HTTPHeader: bearer()})
 	if err != nil {
 		t.Fatalf("dial: %v", err)
 	}
@@ -89,7 +89,7 @@ func TestVNCProxyRefuses(t *testing.T) {
 		{Domain: "6_auto", Display: &model.Display{Protocol: "vnc", Port: "-1", Listen: "127.0.0.1"}},
 		{Domain: "7_nohost", Display: &model.Display{Protocol: "vnc", Port: "5900", Listen: "0.0.0.0"}},
 	}
-	open := proxyServer(t, "", vms...)
+	srv := proxyServer(t, vms...)
 	cases := []struct {
 		domain string
 		want   int
@@ -100,7 +100,12 @@ func TestVNCProxyRefuses(t *testing.T) {
 		{"7_nohost", http.StatusServiceUnavailable},
 	}
 	for _, tc := range cases {
-		res, err := http.Get(open.URL + "/api/vm/" + tc.domain + "/vnc")
+		req, err := http.NewRequest("GET", srv.URL+"/api/vm/"+tc.domain+"/vnc", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header = bearer()
+		res, err := http.DefaultClient.Do(req)
 		if err != nil {
 			t.Fatalf("%s: %v", tc.domain, err)
 		}
@@ -110,9 +115,8 @@ func TestVNCProxyRefuses(t *testing.T) {
 		}
 	}
 
-	// Token configured: no cookie and no Bearer header gets 401.
-	locked := proxyServer(t, "tok-1", vms...)
-	res, err := http.Get(locked.URL + "/api/vm/4_alpine/vnc")
+	// No cookie and no Bearer header gets 401.
+	res, err := http.Get(srv.URL + "/api/vm/4_alpine/vnc")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -131,12 +135,12 @@ func TestDisplayPasswordFallsBackToMiddleware(t *testing.T) {
 	cache.Set(model.Snapshot{Connected: true, VMs: []model.VM{
 		{Domain: "4_alpine", ID: 4, Display: &model.Display{Protocol: "vnc", Port: "5900", Listen: "0.0.0.0"}},
 	}})
-	s := New(Config{Cache: cache, Log: discardLogger(), Theme: DefaultTheme,
+	s := New(Config{Truenas: adminKey(), Cache: cache, Log: discardLogger(), Theme: DefaultTheme, Token: testToken,
 		VMConfig: &fakeVMConfig{devices: []truenas.VMDevice{
 			{ID: 58, Dtype: "DISPLAY", Attributes: map[string]any{"type": "SPICE", "port": float64(5900), "password": "spice-pw"}},
 			{ID: 56, Dtype: "DISPLAY", Attributes: map[string]any{"type": "VNC", "port": float64(5900), "password": "vnc-pw"}},
 		}}})
-	code, _, body := doGetBody(s, "/api/vm/4_alpine/display", nil)
+	code, _, body := doGetBody(s, "/api/vm/4_alpine/display", bearer())
 	if code != http.StatusOK || !strings.Contains(body, `"password": "vnc-pw"`) {
 		t.Fatalf("display = %d %s, want the VNC row's password", code, body)
 	}
@@ -149,18 +153,18 @@ func TestDisplayPasswordFallsBackToMiddleware(t *testing.T) {
 // console is refused.
 func TestVNCProxySessionCap(t *testing.T) {
 	port := fakeVNC(t)
-	srv := proxyServer(t, "", model.VM{Domain: "4_alpine",
+	srv := proxyServer(t, model.VM{Domain: "4_alpine",
 		Display: &model.Display{Protocol: "vnc", Port: port, Listen: "127.0.0.1"}})
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	for i := 0; i < maxVNCSessions; i++ {
-		ws, _, err := websocket.Dial(ctx, wsURL(srv, "4_alpine"), nil)
+		ws, _, err := websocket.Dial(ctx, wsURL(srv, "4_alpine"), &websocket.DialOptions{HTTPHeader: bearer()})
 		if err != nil {
 			t.Fatalf("session %d: %v", i, err)
 		}
 		defer ws.CloseNow()
 	}
-	_, res, err := websocket.Dial(ctx, wsURL(srv, "4_alpine"), nil)
+	_, res, err := websocket.Dial(ctx, wsURL(srv, "4_alpine"), &websocket.DialOptions{HTTPHeader: bearer()})
 	if err == nil {
 		t.Fatal("a session over the cap was accepted")
 	}

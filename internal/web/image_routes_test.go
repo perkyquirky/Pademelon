@@ -96,19 +96,18 @@ func TestImageDownloadRoutes(t *testing.T) {
 	}
 }
 
-// TestImageDownloadNeedsTier3AndToken checks the refusals: a key without
-// FULL_ADMIN, and a deployment with no token, where the routes do not
-// exist at all.
-func TestImageDownloadNeedsTier3AndToken(t *testing.T) {
+// TestImageDownloadNeedsAdminKeyAndLogin checks the refusals: a key
+// without FULL_ADMIN, and a request without the login.
+func TestImageDownloadNeedsAdminKeyAndLogin(t *testing.T) {
 	scoped := imageServer(false, "tok-1", &fakeFetcher{})
 	cookie := loginCookie(t, scoped, "tok-1")
 	if rec := postJSON(scoped, "/api/image/download", cookie, `{"url":"https://x/a.iso"}`); rec.Code != http.StatusForbidden {
-		t.Errorf("tier 2 = %d, want 403", rec.Code)
+		t.Errorf("scoped key = %d, want 403", rec.Code)
 	}
 
 	fake := &fakeFetcher{}
-	open := imageServer(true, "", fake)
-	if rec := postJSON(open, "/api/image/download", "", `{"dataset":"tank/isos","url":"https://x/a.iso"}`); rec.Code == http.StatusAccepted || fake.last.URL != "" {
-		t.Errorf("without a token the download route must not exist: %d", rec.Code)
+	admin := imageServer(true, "tok-1", fake)
+	if rec := postJSON(admin, "/api/image/download", "", `{"dataset":"tank/isos","url":"https://x/a.iso"}`); rec.Code != http.StatusUnauthorized || fake.last.URL != "" {
+		t.Errorf("without the login = %d, want 401", rec.Code)
 	}
 }

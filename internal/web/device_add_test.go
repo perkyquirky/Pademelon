@@ -51,7 +51,7 @@ func TestDeviceAddRoute(t *testing.T) {
 	cache := model.NewCache()
 	cache.Set(model.Snapshot{VMs: []model.VM{{Domain: "4_alpine", ID: 4}, {Domain: "manual"}}})
 	fake := &fakeVMs{}
-	s := New(Config{Cache: cache, Log: discardLogger(), Theme: DefaultTheme, Token: "tok-1", VMs: fake})
+	s := New(Config{Truenas: adminKey(), Cache: cache, Log: discardLogger(), Theme: DefaultTheme, Token: "tok-1", VMs: fake})
 	cookie := loginCookie(t, s, "tok-1")
 
 	rec := postJSON(s, "/api/vm/4_alpine/device-add", cookie, `{"nic":{"attach":"br0"},"vmId":99}`)
@@ -84,7 +84,7 @@ func TestVMDeleteRoute(t *testing.T) {
 	cache := model.NewCache()
 	cache.Set(model.Snapshot{VMs: []model.VM{{Domain: "7_testvm", ID: 7}}})
 	fake := &fakeVMs{}
-	s := New(Config{Cache: cache, Log: discardLogger(), Theme: DefaultTheme, Token: "tok-1", VMs: fake})
+	s := New(Config{Truenas: adminKey(), Cache: cache, Log: discardLogger(), Theme: DefaultTheme, Token: "tok-1", VMs: fake})
 	cookie := loginCookie(t, s, "tok-1")
 
 	rec := postJSON(s, "/api/vm/7_testvm/vm-delete", cookie, `{"confirm":"7_testvm","zvols":true}`)
@@ -130,7 +130,7 @@ func TestZvolRoutes(t *testing.T) {
 	cache := model.NewCache()
 	cache.Set(model.Snapshot{VMs: []model.VM{{Domain: "4_alpine", ID: 4}}})
 	fake := &fakeZvols{}
-	s := New(Config{Cache: cache, Log: discardLogger(), Theme: DefaultTheme, Token: "tok-1", Zvols: fake})
+	s := New(Config{Truenas: adminKey(), Cache: cache, Log: discardLogger(), Theme: DefaultTheme, Token: "tok-1", Zvols: fake})
 	cookie := loginCookie(t, s, "tok-1")
 
 	rec := postJSON(s, "/api/vm/4_alpine/zvol-move", cookie, `{"device":57,"target":"nvme/vms","name":"a-disk1","vmId":99}`)

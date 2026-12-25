@@ -35,7 +35,7 @@ func TestXMLRouteServesSnapshotCopy(t *testing.T) {
 			{Domain: "9_no_xml", XML: ""},
 		},
 	})
-	s := New(Config{Cache: cache, Log: discardLogger(), Theme: DefaultTheme})
+	s := New(Config{Truenas: adminKey(), Cache: cache, Log: discardLogger(), Theme: DefaultTheme})
 
 	code, _, body := doGetBody(s, "/api/vm/7_web/xml", nil)
 	if code != http.StatusOK {
@@ -69,7 +69,7 @@ func TestVMsPayloadOmitsXML(t *testing.T) {
 			{Domain: "7_web", XML: "<domain type='kvm'>\n  <name>7_web</name>\n</domain>"},
 		},
 	})
-	s := New(Config{Cache: cache, Log: discardLogger(), Theme: DefaultTheme})
+	s := New(Config{Truenas: adminKey(), Cache: cache, Log: discardLogger(), Theme: DefaultTheme})
 
 	code, _, body := doGetBody(s, "/api/vms", nil)
 	if code != http.StatusOK {
@@ -94,7 +94,7 @@ func TestVMsPayloadOmitsXML(t *testing.T) {
 // is full. It does not panic without a channel; tests give nil.
 func TestRefreshRoutePokesNudge(t *testing.T) {
 	nudge := make(chan struct{}, 1)
-	s := New(Config{Cache: model.NewCache(), Log: discardLogger(), Theme: DefaultTheme, Nudge: nudge})
+	s := New(Config{Truenas: adminKey(), Cache: model.NewCache(), Log: discardLogger(), Theme: DefaultTheme, Nudge: nudge})
 
 	req := httptestRequest("POST", "/api/refresh")
 	rec := httptest.NewRecorder()
@@ -133,7 +133,7 @@ func TestRefreshRoutePokesNudge(t *testing.T) {
 	}
 
 	// No channel: still 200, no panic, no poke anywhere.
-	sNoNudge := New(Config{Cache: model.NewCache(), Log: discardLogger(), Theme: DefaultTheme})
+	sNoNudge := New(Config{Truenas: adminKey(), Cache: model.NewCache(), Log: discardLogger(), Theme: DefaultTheme})
 	rec = httptest.NewRecorder()
 	sNoNudge.Handler().ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
@@ -225,7 +225,7 @@ func TestPageMarkupSyncWithRoutes(t *testing.T) {
 }
 
 // TestVMDisplayRoute checks the console route. Only this route serves the
-// password. The route is in the token tier when you set a token.
+// password. The route needs the login.
 func TestVMDisplayRoute(t *testing.T) {
 	cache := model.NewCache()
 	cache.Set(model.Snapshot{
@@ -236,10 +236,9 @@ func TestVMDisplayRoute(t *testing.T) {
 		},
 	})
 
-	// Open deployment (no token): the route serves the display and its
-	// password, mirroring what the raw XML route already exposes.
-	open := New(Config{Cache: cache, Log: discardLogger(), Theme: DefaultTheme})
-	code, _, body := doGetBody(open, "/api/vm/3_win/display", nil)
+	// With the login, the route serves the display and its password.
+	open := New(Config{Truenas: adminKey(), Cache: cache, Log: discardLogger(), Theme: DefaultTheme, Token: testToken})
+	code, _, body := doGetBody(open, "/api/vm/3_win/display", bearer())
 	if code != http.StatusOK {
 		t.Fatalf("display = %d, want 200", code)
 	}
@@ -250,7 +249,7 @@ func TestVMDisplayRoute(t *testing.T) {
 	}
 
 	// A VM with no display device: display null, still 200.
-	code, _, body = doGetBody(open, "/api/vm/7_web/display", nil)
+	code, _, body = doGetBody(open, "/api/vm/7_web/display", bearer())
 	if code != http.StatusOK || !strings.Contains(body, `"display": null`) {
 		t.Errorf("display for VM without a console = %d %s, want 200 with display null", code, body)
 	}
@@ -270,12 +269,12 @@ func TestVMDisplayRoute(t *testing.T) {
 	// The listen address of 3_win is 0.0.0.0, and the test sets no
 	// middleware host. Thus there is no host to dial, and the flag is
 	// false with a reason.
-	mixed := New(Config{Cache: cache, Log: discardLogger(), Theme: DefaultTheme,
+	mixed := New(Config{Truenas: adminKey(), Cache: cache, Log: discardLogger(), Theme: DefaultTheme, Token: testToken,
 		VMConfig: &fakeVMConfig{devices: []truenas.VMDevice{
 			{ID: 9, Dtype: "DISPLAY", Attributes: map[string]any{"type": "VNC", "port": float64(5900), "web": false}},
 			{ID: 10, Dtype: "DISPLAY", Attributes: map[string]any{"type": "SPICE", "port": float64(5906), "web_port": float64(5955), "web": true}},
 		}}})
-	code, _, body = doGetBody(mixed, "/api/vm/3_win/display", nil)
+	code, _, body = doGetBody(mixed, "/api/vm/3_win/display", bearer())
 	var got struct {
 		Browser    bool             `json:"browser"`
 		BrowserWhy string           `json:"browserWhy"`
@@ -296,11 +295,11 @@ func TestVMDisplayRoute(t *testing.T) {
 	// and the browser flag is false with "start the VM first".
 	fresh := model.NewCache()
 	fresh.Set(model.Snapshot{Connected: true, VMs: []model.VM{{Domain: "12_test2", ID: 12, State: "stopped"}}})
-	pendingSrv := New(Config{Cache: fresh, Log: discardLogger(), Theme: DefaultTheme,
+	pendingSrv := New(Config{Truenas: adminKey(), Cache: fresh, Log: discardLogger(), Theme: DefaultTheme, Token: testToken,
 		VMConfig: &fakeVMConfig{devices: []truenas.VMDevice{
 			{ID: 30, Dtype: "DISPLAY", Attributes: map[string]any{"type": "VNC", "port": float64(5901), "bind": "0.0.0.0", "password": "pw-1", "web": false}},
 		}}})
-	code, _, body = doGetBody(pendingSrv, "/api/vm/12_test2/display", nil)
+	code, _, body = doGetBody(pendingSrv, "/api/vm/12_test2/display", bearer())
 	var pend struct {
 		Display    map[string]any `json:"display"`
 		Pending    bool           `json:"pending"`
@@ -317,8 +316,8 @@ func TestVMDisplayRoute(t *testing.T) {
 		t.Errorf("browser = %v (%q), want false with a start hint", pend.Browser, pend.BrowserWhy)
 	}
 
-	// Token configured: anonymous gets 401, Bearer gets the password.
-	tok := New(Config{Cache: cache, Log: discardLogger(), Theme: DefaultTheme, Token: "tok-1"})
+	// Anonymous gets 401, Bearer gets the password.
+	tok := New(Config{Truenas: adminKey(), Cache: cache, Log: discardLogger(), Theme: DefaultTheme, Token: "tok-1"})
 	code, _, _ = doGetBody(tok, "/api/vm/3_win/display", nil)
 	if code != http.StatusUnauthorized {
 		t.Errorf("anonymous display with token on = %d, want 401", code)

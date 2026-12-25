@@ -5,9 +5,9 @@ This guide takes a working TrueNAS Scale host to a running Pademelon dashboard. 
 | Step | What it gives you | Needed? |
 |---|---|---|
 | 1. Guest agent | Guest data: IP addresses, disk usage, OS version | Yes, for each VM that you want guest data for |
-| 2. Container | The dashboard | Yes |
-| 3. Token and actions | Power buttons, trim, clock sync | Optional |
-| 4. TrueNAS API key | Snapshots (tier 2), or create, edit, images and tasks (tier 3) | Optional |
+| 2. TrueNAS API key | The connection to TrueNAS | Yes |
+| 3. Login token | The login of the dashboard | Yes |
+| 4. Container | The dashboard | Yes |
 | 5. Checks | A test that all of it works | Yes |
 
 ## Before you start
@@ -24,7 +24,7 @@ This guide takes a working TrueNAS Scale host to a running Pademelon dashboard. 
 
 - The container must run on the TrueNAS host. It reads a unix socket that is only on that host.
 - A way to reach the NAS: SSH, or a compose UI such as Dockge.
-- You do not change a setting in TrueNAS for steps 1 to 3.
+- You need an administrator account on TrueNAS. You do not change a setting in TrueNAS.
 
 ## Step 1 — Install the QEMU guest agent in each VM
 
@@ -70,9 +70,17 @@ virsh -c 'qemu+unix:///system?socket=/run/truenas_libvirt/libvirt-sock' dumpxml 
 
 The output must show `state='connected'`.
 
-## Step 2 — Run the container
+## Step 2 — Make a TrueNAS API key
 
-Use this compose file. Deploy it with `docker compose up -d`, as a TrueNAS custom app, or as a stack in Dockge:
+Pademelon needs an API key with `FULL_ADMIN`. Follow [truenas-service-account.md](truenas-service-account.md). Put the key in `truenas_api_key.txt`, in the folder of your compose file. The file holds one line.
+
+## Step 3 — Make a login token
+
+Make a token with `openssl rand -hex 32`. The token must have 16 characters or more. Put it in `pademelon_token.txt`, next to the key file. The file holds one line.
+
+## Step 4 — Run the container
+
+Use this compose file. Set `TZ`, `TRUENAS_HOST` and `TRUENAS_USER` for your NAS. Then deploy it with `docker compose up -d`, as a TrueNAS custom app, or as a stack in Dockge:
 
 ```yaml
 services:
@@ -86,7 +94,29 @@ services:
     volumes:
       - /run/truenas_libvirt:/run/truenas_libvirt
     user: "0:0"
+    environment:
+      - TZ=Europe/London
+      - TRUENAS_HOST=192.168.1.100
+      - TRUENAS_USER=truenas_admin
+      - TRUENAS_API_KEY_FILE=/run/secrets/truenas_api_key
+      - PADAMELON_TOKEN_FILE=/run/secrets/pademelon_token
+      - PADAMELON_ALLOW_ACTIONS=true
+    secrets:
+      - pademelon_token
+      - truenas_api_key
+
+secrets:
+  pademelon_token:
+    file: ./pademelon_token.txt
+  truenas_api_key:
+    file: ./truenas_api_key.txt
 ```
+
+In the TrueNAS custom app screen, give the full path of each secret file, for example `/mnt/tank/apps/pademelon/pademelon_token.txt`.
+
+You can give the values in the compose file, with `PADAMELON_TOKEN` and `TRUENAS_API_KEY`. That way is simpler, but `docker inspect` shows the values. Pademelon does not start with the example token `change-me-to-your-generated-token`.
+
+`PADAMELON_ALLOW_ACTIONS=true` turns on the buttons that change VMs. Remove the line for a read-only dashboard.
 
 Three lines are more important than they look:
 
@@ -94,76 +124,23 @@ Three lines are more important than they look:
 - **`user: "0:0"`** lets the container open the socket. Without this line, the header stays red. [access.md](access.md#the-libvirt-socket) tells why Pademelon needs this access.
 - **`ports`** publishes the dashboard on port 8088.
 
-The repository has two more compose files. [docker-compose.yaml](../docker-compose.yaml) runs tier 2 with actions on: the result of steps 2 to 4. [docker-compose-examples.yaml](../docker-compose-examples.yaml) shows each option. [configuration.md](configuration.md) lists all settings.
+The repository has two compose files. [docker-compose.yaml](../docker-compose.yaml) is the file above. [docker-compose-examples.yaml](../docker-compose-examples.yaml) shows each option. [configuration.md](configuration.md) lists all settings.
 
-**Check:** open `http://<nas-address>:8088`. A list of all your VMs, running and stopped, shows within about 30 seconds.
-
-## Step 3 — Optional: token and actions
-
-Without this step, the dashboard is read-only. To get the power buttons, trim and clock sync, give the container a login token and turn on the actions.
-
-Make a token with `openssl rand -hex 32`. The token must have 16 characters or more. Give it to the container in one of two ways. Both work.
-
-**A secret file.** `docker inspect` does not show the value. [docker-compose.yaml](../docker-compose.yaml) uses this way. Put the token in `pademelon_token.txt`, next to the compose file. The file holds one line. Then add these lines to the compose file:
-
-```yaml
-    environment:
-      - PADAMELON_TOKEN_FILE=/run/secrets/pademelon_token
-      - PADAMELON_ALLOW_ACTIONS=true
-    secrets:
-      - pademelon_token
-
-secrets:
-  pademelon_token:
-    file: ./pademelon_token.txt
-```
-
-In the TrueNAS custom app screen, give the full path of the file, for example `/mnt/tank/apps/pademelon/pademelon_token.txt`.
-
-**The value in the compose file.** This way is simpler, but `docker inspect` shows the value. Add these lines to the compose file. Replace the example value with your token. Pademelon does not start with the example value:
-
-```yaml
-    environment:
-      - PADAMELON_TOKEN=change-me-to-your-generated-token
-      - PADAMELON_ALLOW_ACTIONS=true
-```
-
-Deploy the compose file again. Then click **log in** in the page header and give the token. [access.md](access.md) tells how the token and the actions work.
-
-## Step 4 — Optional: TrueNAS API key
-
-A TrueNAS API key gives the snapshot features (tier 2), or all features (tier 3). Follow [truenas-service-account.md](truenas-service-account.md). Then add the host and the key to the compose file:
-
-```yaml
-    environment:
-      - TRUENAS_HOST=<nas-address>
-      - TRUENAS_API_KEY_FILE=/run/secrets/truenas_api_key
-    secrets:
-      - truenas_api_key
-
-secrets:
-  truenas_api_key:
-    file: ./truenas_api_key.txt
-```
-
-Put the API key in `truenas_api_key.txt`, next to the compose file. The file holds one line. Add the two lines in `environment` to the lines from step 3. If step 3 also uses a secret file, put both secrets in each `secrets` block. In the TrueNAS custom app screen, give the full path of the file, for example `/mnt/tank/apps/pademelon/truenas_api_key.txt`.
-
-For tier 3, choose the image location and the zvol location in the **settings** dialog. The create wizard and the images dialog use them.
+**Check:** open `http://<nas-address>:8088`. A list of all your VMs, running and stopped, shows within about 30 seconds. Then click **log in** in the page header and give the token.
 
 ## Step 5 — Check it works
 
-Open `http://<nas-address>:8088` and do these checks:
+Do these checks:
 
 | Check | Expected result |
 |---|---|
 | VM list | Each VM shows, also the stopped VMs. |
 | Agent data | The VMs from step 1 show IP addresses and an OS. Other VMs show "agent not installed". |
 | CPU column | Shows "measuring" for about 30 seconds, then the usage. |
-| Footer | Shows "actions enabled" after step 3, and "TrueNAS connected" after step 4. If the key allows more than you get, the footer tells why. |
-| Snapshot block | Shows in a VM panel only after step 4. |
-| Action buttons | Show only after step 3. |
+| Footer | Shows "TrueNAS connected", and "actions enabled" if you turned on the actions. |
+| Settings dialog | The dataset pickers list your datasets. Choose the image location and the zvol location. The create wizard and the images dialog use them. |
 
-If a check fails, refer to [troubleshooting.md](troubleshooting.md).
+If the page shows a reason in place of the VMs, or a check fails, refer to [troubleshooting.md](troubleshooting.md).
 
 ## Dashboard icons
 

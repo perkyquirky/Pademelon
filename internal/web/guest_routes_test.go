@@ -59,8 +59,8 @@ func guestServer(fullAdmin bool, g GuestSubmitter, logs *bytes.Buffer) *Server {
 	})
 }
 
-// TestGuestPasswordRoute checks the route: tier 3, the login and the
-// CSRF header guard it, and the password never goes into a log line.
+// TestGuestPasswordRoute checks the route: the login and the CSRF
+// header guard it, and the password never goes into a log line.
 func TestGuestPasswordRoute(t *testing.T) {
 	var logs bytes.Buffer
 	fake := &fakeGuest{}
@@ -98,28 +98,16 @@ func TestGuestPasswordRoute(t *testing.T) {
 	}
 }
 
-// TestGuestRoutesNeedTier3 checks the refusals below tier 3: a key
-// without FULL_ADMIN, and no middleware at all.
-func TestGuestRoutesNeedTier3(t *testing.T) {
+// TestGuestRoutesNeedAdminKey checks that a key without FULL_ADMIN
+// cannot reach the guest accounts, also with the login.
+func TestGuestRoutesNeedAdminKey(t *testing.T) {
 	scoped := guestServer(false, &fakeGuest{}, nil)
 	cookie := loginCookie(t, scoped, "tok-1")
 	if rec := postJSON(scoped, "/api/vm/4_alpine/guest-password", cookie, `{"username":"a","password":"b"}`); rec.Code != http.StatusForbidden {
-		t.Errorf("tier 2 password = %d, want 403", rec.Code)
+		t.Errorf("scoped key password = %d, want 403", rec.Code)
 	}
 	if rec := postJSON(scoped, "/api/vm/4_alpine/ssh-keys", cookie, `{"username":"a","keys":["ssh-ed25519 AAAA"]}`); rec.Code != http.StatusForbidden {
-		t.Errorf("tier 2 ssh keys = %d, want 403", rec.Code)
-	}
-
-	noMiddleware := New(Config{Cache: model.NewCache(), Log: discardLogger(), Theme: DefaultTheme, Token: "tok-1", Guest: &fakeGuest{}})
-	cookie = loginCookie(t, noMiddleware, "tok-1")
-	if rec := postJSON(noMiddleware, "/api/vm/4_alpine/guest-password", cookie, `{"username":"a","password":"b"}`); rec.Code != http.StatusForbidden {
-		t.Errorf("tier 1 password = %d, want 403", rec.Code)
-	}
-
-	noToken := New(Config{Cache: model.NewCache(), Log: discardLogger(), Theme: DefaultTheme, Guest: &fakeGuest{},
-		Truenas: &fakeTruenas{st: truenas.Status{Connected: true, RolesKnown: true, FullAdmin: true}}})
-	if rec := postJSON(noToken, "/api/vm/4_alpine/guest-password", "", `{"username":"a","password":"b"}`); rec.Code == http.StatusAccepted {
-		t.Error("without a token the password route must not exist")
+		t.Errorf("scoped key ssh keys = %d, want 403", rec.Code)
 	}
 }
 

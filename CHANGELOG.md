@@ -6,17 +6,23 @@ To make a release, refer to [documentation/releases.md](documentation/releases.m
 
 ## [Unreleased]
 
+### Upgrade notes
+
+- **This release changes what you need.** Pademelon now needs `TRUENAS_HOST`, a TrueNAS API key with `FULL_ADMIN` and a login token. It does not start without all three.
+- A setup without a TrueNAS key, or with the scoped `SNAPSHOT_*` key, does not work after the upgrade. Make an administrator key and set `TRUENAS_USER`. Refer to [documentation/truenas-service-account.md](documentation/truenas-service-account.md).
+
 ### Added
 
 - The snapshot dialog has an optional field for the name of a manual snapshot.
-- Support for TrueNAS Scale 27, made from its source code. It is not tested on a TrueNAS 27 system. On TrueNAS 27, the VM list needs an API key with `FULL_ADMIN` or `VM_READ`. Refer to [documentation/access.md](documentation/access.md#truenas-27).
+- On TrueNAS 27, the create wizard and the edit dialog have a **video card** setting: VGA, QXL or VirtIO.
+- Support for TrueNAS Scale 27, made from its source code. It is not tested on a TrueNAS 27 system. Refer to [documentation/access.md](documentation/access.md#truenas-27).
 
 ### Changed
 
+- The three integration tiers are gone. Pademelon has one level of access. It stays locked until TrueNAS confirms that the API key has `FULL_ADMIN`, and the page shows the reason.
 - The header buttons wrap to a second line when they do not fit.
 - A stopped VM box shows a different background, not faded text.
 - Muted text in the bento and dracula themes has more contrast. Accent text and the focus outline in 5 themes also have more contrast.
-- The settings dialog shows the two dataset locations only at tier 3.
 - The guest OS picker has a text in all languages. These translations are machine drafts.
 
 ### Fixed
@@ -29,7 +35,7 @@ To make a release, refer to [documentation/releases.md](documentation/releases.m
 - The restore dialog starts on the staged mode each time. It shows an error inside the dialog, and one click sends one request.
 - The "not responding" badge and the status dots stay correct after a poll.
 - A text selection in the VM panel stays during a poll. The scheduled snapshots stay after a panel update.
-- The create, clone and delete buttons go when the API key loses its role.
+- The buttons go when the API key loses its role.
 - Old finished jobs do not show again in the status line.
 - The copy buttons also work over plain HTTP.
 - The create button waits for the wizard lists.

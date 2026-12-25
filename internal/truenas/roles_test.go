@@ -44,8 +44,8 @@ func TestStatusCarriesRoles(t *testing.T) {
 	}
 }
 
-// TestStatusWithoutAuthMe keeps the connection when auth.me fails, and
-// leaves the roles unknown, so tier 3 stays off.
+// TestStatusWithoutAuthMe keeps the connection when TrueNAS refuses
+// auth.me, and leaves the roles unknown, so Pademelon stays locked.
 func TestStatusWithoutAuthMe(t *testing.T) {
 	f := newFake(t, false)
 	c, cancel := connectFake(t, f)

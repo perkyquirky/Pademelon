@@ -65,6 +65,7 @@ type VMCreateParams struct {
 	Bootloader  string // UEFI or UEFI_CSM
 	CPUMode     string // CUSTOM, HOST-MODEL or HOST-PASSTHROUGH
 	CPUModel    string // empty lets the hypervisor pick
+	VideoModel  string // VGA, QXL or VIRTIO; empty lets TrueNAS pick
 	Time        string // LOCAL or UTC
 
 	Cores             int
@@ -162,17 +163,19 @@ func (c *Client) VMs(ctx context.Context) ([]VMRow, error) {
 // because this struct decodes the reply of the middleware. The web
 // layer encodes again what it serves to the page.
 type VMInstance struct {
-	ID          int     `json:"id"`
-	Name        string  `json:"name"`
-	Description string  `json:"description"`
-	MemoryMiB   int     `json:"memory"`
-	VCPUs       int     `json:"vcpus"`
-	Bootloader  string  `json:"bootloader"`
-	CPUMode     string  `json:"cpu_mode"`
-	CPUModel    string  `json:"cpu_model"`
-	Time        string  `json:"time"`
-	Autostart   bool    `json:"autostart"`
-	Status      VMState `json:"status"`
+	ID          int    `json:"id"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	MemoryMiB   int    `json:"memory"`
+	VCPUs       int    `json:"vcpus"`
+	Bootloader  string `json:"bootloader"`
+	CPUMode     string `json:"cpu_mode"`
+	CPUModel    string `json:"cpu_model"`
+	// VideoModel is empty before TrueNAS 27, which has no choice.
+	VideoModel string  `json:"video_model"`
+	Time       string  `json:"time"`
+	Autostart  bool    `json:"autostart"`
+	Status     VMState `json:"status"`
 
 	// The fields below are editable through vm.update on 25.10. A null
 	// from the middleware decodes to the zero value.
@@ -359,6 +362,7 @@ func (c *Client) VMCreate(ctx context.Context, p VMCreateParams) (int, error) {
 		"machine_type":      p.MachineType,
 		"uuid":              p.UUID,
 		"command_line_args": p.CommandLineArgs,
+		"video_model":       p.VideoModel,
 	} {
 		if value != "" {
 			req[key] = value

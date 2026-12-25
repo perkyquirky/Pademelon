@@ -102,9 +102,10 @@ type Status struct {
 	Host string `json:"host,omitempty"`
 
 	// Roles are the API key's roles from auth.me, read at each login.
-	// FullAdmin is true when they include FULL_ADMIN. RolesKnown is
-	// false when auth.me failed or sent a shape Pademelon cannot read:
-	// then the tier-3 features stay off.
+	// FullAdmin is true when they include FULL_ADMIN. Pademelon works
+	// only with such a key, so the web layer refuses requests until
+	// FullAdmin is true. It stays true while the connection is down.
+	// RolesKnown is false when Pademelon cannot read the roles.
 	Roles      []string `json:"roles,omitempty"`
 	FullAdmin  bool     `json:"fullAdmin"`
 	RolesKnown bool     `json:"rolesKnown"`
@@ -446,23 +447,34 @@ func (c *Client) ensureConnected(ctx context.Context) error {
 	}
 	var version string
 	_ = json.Unmarshal(res, &version)
-	c.setState(true, version, "")
 
-	// The key's roles decide the tier. A failure here is not a reason to
-	// drop the connection: the snapshot features work without it.
+	// Pademelon needs the roles of the key. If no answer comes, drop the
+	// connection and try again. The roles of an earlier login stay until
+	// a new answer comes. A refusal or an unknown shape is an answer: the
+	// roles are then unknown.
 	mctx, mcancel := context.WithTimeout(ctx, c.timeout())
 	defer mcancel()
-	if me, err := c.Call(mctx, "auth.me"); err != nil {
-		c.setRoles(nil, false)
-		c.log.Warn("auth.me failed; tier-3 features stay off", "err", err)
-	} else if roles, err := parseRoles(me); err != nil {
-		c.setRoles(nil, false)
-		c.log.Warn("cannot read the key's roles; tier-3 features stay off", "err", err)
-	} else {
-		c.setRoles(roles, true)
+	var roles []string
+	me, err := c.Call(mctx, "auth.me")
+	var refused *rpcError
+	switch {
+	case err == nil:
+		roles, err = parseRoles(me)
+	case !errors.As(err, &refused):
+		c.drop(err)
+		return fmt.Errorf("auth.me: %w", err)
 	}
+	if err != nil {
+		c.log.Warn("cannot read the roles of the API key; Pademelon stays locked", "err", err)
+	}
+	c.setRoles(roles, err == nil)
+	c.setState(true, version, "")
+
 	st := c.Status()
 	c.log.Info("TrueNAS middleware ready", "version", version, "full_admin", st.FullAdmin)
+	if st.RolesKnown && !st.FullAdmin {
+		c.log.Warn("the API key does not have FULL_ADMIN; Pademelon stays locked")
+	}
 	if c.onReady != nil {
 		c.onReady()
 	}
@@ -489,6 +501,9 @@ func (c *Client) login(ctx context.Context, conn *websocket.Conn) error {
 		return fmt.Errorf("login: decode result %.120s: %w", res, err)
 	}
 	if auth.ResponseType != "SUCCESS" {
+		// TrueNAS refused the key, for example after a revocation. The
+		// roles of an earlier login do not apply now.
+		c.setRoles(nil, false)
 		return fmt.Errorf("login: response_type %q", auth.ResponseType)
 	}
 	return nil

@@ -54,7 +54,7 @@ func TestConsolePagePins(t *testing.T) {
 // TestConsoleAndNovncRoutes serves both: the page and the vendored
 // client it imports.
 func TestConsoleAndNovncRoutes(t *testing.T) {
-	s := New(Config{Cache: model.NewCache(), Log: discardLogger(), Theme: DefaultTheme})
+	s := New(Config{Truenas: adminKey(), Cache: model.NewCache(), Log: discardLogger(), Theme: DefaultTheme})
 
 	code, _, body := doGetBody(s, "/console", nil)
 	if code != http.StatusOK || !strings.Contains(body, "<!doctype html>") {

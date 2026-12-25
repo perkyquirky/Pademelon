@@ -18,8 +18,9 @@
 // middleware. It returns the list that it holds, and says "fetching"
 // until the fetch is done.
 //
-// A private tier (see auth.go) is behind a static token. The server
-// registers it only when you set a token.
+// Pademelon works only with a FULL_ADMIN API key (see gate.go). The
+// routes that change a VM or show a secret also need the login token
+// (see auth.go).
 package web
 
 import (
@@ -102,7 +103,7 @@ type TruenasStatusProvider interface {
 
 // SnapshotProvider is the part of the snapshot service that the web
 // layer uses. It gets the list of one VM, and refreshes all lists.
-// Nil means that the middleware integration is off. This is the
+// Nil leaves the routes without a list. This is the
 // one exception to "handlers never start work", on purpose. A snapshot
 // request starts a middleware fetch, because the list costs too much to
 // collect on a timer (documentation/snapshots.md, "The snapshot list").
@@ -113,16 +114,15 @@ type SnapshotProvider interface {
 
 // DatasetLister is the slice of the middleware client the settings
 // dialog uses: the dataset names offered as default locations for ISO
-// storage and new zvols. Nil means the middleware integration is off,
-// and the route answers 503 instead.
+// storage and new zvols. With nil, the route answers 503.
 type DatasetLister interface {
 	Datasets(context.Context) ([]string, error)
 }
 
 // WizardInventory is the middleware data that the create wizard
 // fetches when it opens. It gives the VMs for the clone list, the
-// bridge choices, and the ISO files in the image location. Nil
-// means that the middleware integration is off.
+// bridge choices, and the ISO files in the image location. With
+// nil, the route answers 503.
 type WizardInventory interface {
 	VMs(ctx context.Context) ([]truenas.VMRow, error)
 	NicAttachChoices(ctx context.Context) ([]string, error)
@@ -170,9 +170,9 @@ type ISOUploader interface {
 // Config is all that New needs. A field with its zero value has a safe
 // default:
 //   - An empty theme gives the default theme.
-//   - An empty token turns auth off.
+//   - An empty token refuses each request that needs the login.
 //   - A nil Actions turns every action route off.
-//   - A nil Truenas means that the middleware integration is off.
+//   - A nil Truenas keeps the server locked (see gate.go).
 //   - A zero SnapshotAutoRefresh turns the auto refresh of the panel off.
 type Config struct {
 	Cache    *model.Cache
@@ -211,8 +211,8 @@ type Config struct {
 
 // New returns a Server that reads from the cache. The theme is the
 // default colour theme for a browser that did not pick a theme. Check it
-// with ValidTheme before the call. An empty token turns auth off, and the
-// server does not register the private tier. Nudge is the channel that
+// with ValidTheme before the call. An empty token refuses each request
+// that needs the login. Nudge is the channel that
 // the refresh route uses; nil turns the nudge off. Actions is the store
 // of action jobs. With nil, the server registers no action route, so a
 // read-only deployment stays read-only.
@@ -280,42 +280,22 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/truenas", s.handleTruenasStatus)
 	mux.HandleFunc("GET /api/vm/{name}/snapshots", s.handleVMSnapshots)
 	mux.HandleFunc("POST /api/refresh-snapshots", s.handleRefreshSnapshots)
-	// Tier-3 routes go through fullAdmin: they need a FULL_ADMIN key.
-	mux.Handle("GET /api/datasets", s.fullAdmin(http.HandlerFunc(s.handleDatasets)))
-	mux.Handle("GET /api/wizard", s.fullAdmin(http.HandlerFunc(s.handleWizard)))
-	mux.Handle("GET /api/image/virtual-size", s.fullAdmin(http.HandlerFunc(s.handleVirtualSize)))
-	mux.Handle("GET /api/tasks", s.fullAdmin(http.HandlerFunc(s.handleTasks)))
+	mux.HandleFunc("GET /api/datasets", s.handleDatasets)
+	mux.HandleFunc("GET /api/wizard", s.handleWizard)
+	mux.HandleFunc("GET /api/image/virtual-size", s.handleVirtualSize)
+	mux.HandleFunc("GET /api/tasks", s.handleTasks)
 	mux.HandleFunc("GET /console", s.handleConsole)
 	mux.HandleFunc("GET /i18n.js", handleI18nJS)
 	mux.Handle("GET /novnc/", http.StripPrefix("/novnc/", http.FileServer(http.FS(novncSub))))
 	if s.isos != nil {
-		if s.auth.token != "" {
-			mux.Handle("POST /api/iso/upload", s.requireToken(csrfGuard(s.fullAdmin(http.HandlerFunc(s.handleISOUpload)))))
-		} else {
-			mux.Handle("POST /api/iso/upload", csrfGuard(s.fullAdmin(http.HandlerFunc(s.handleISOUpload))))
-		}
+		mux.Handle("POST /api/iso/upload", s.requireToken(csrfGuard(http.HandlerFunc(s.handleISOUpload))))
 	}
-	// The display route carries the VNC password, so it is in the token
-	// tier when you set a token. Without a token, the deployment is open
-	// by design, for a LAN (see documentation/access.md). The raw XML route carries
-	// the same password to the same people. The console proxy reaches
-	// the VNC port that the display route shows, so it is in the same
-	// tier.
-	if s.auth.token != "" {
-		mux.Handle("GET /api/vm/{name}/display", s.requireToken(s.fullAdmin(http.HandlerFunc(s.handleVMDisplay))))
-		mux.Handle("GET /api/vm/{name}/vnc", s.requireToken(s.fullAdmin(http.HandlerFunc(s.handleVNCProxy))))
-	} else {
-		mux.Handle("GET /api/vm/{name}/display", s.fullAdmin(http.HandlerFunc(s.handleVMDisplay)))
-		mux.Handle("GET /api/vm/{name}/vnc", s.fullAdmin(http.HandlerFunc(s.handleVNCProxy)))
-	}
-	// The config route carries the device attributes, with the
-	// display password. Thus it uses the same tier as the display
-	// route.
-	if s.auth.token != "" {
-		mux.Handle("GET /api/vm/{name}/config", s.requireToken(s.fullAdmin(http.HandlerFunc(s.handleVMConfig))))
-	} else {
-		mux.Handle("GET /api/vm/{name}/config", s.fullAdmin(http.HandlerFunc(s.handleVMConfig)))
-	}
+	// The display and config routes carry the VNC password, so they need
+	// the login. The console proxy reaches the VNC port that the display
+	// route shows, so it needs the login too.
+	mux.Handle("GET /api/vm/{name}/display", s.requireToken(http.HandlerFunc(s.handleVMDisplay)))
+	mux.Handle("GET /api/vm/{name}/vnc", s.requireToken(http.HandlerFunc(s.handleVNCProxy)))
+	mux.Handle("GET /api/vm/{name}/config", s.requireToken(http.HandlerFunc(s.handleVMConfig)))
 	if s.actions != nil {
 		mux.Handle("POST /api/vm/{name}/{action}", s.requireToken(csrfGuard(http.HandlerFunc(s.handleSubmitAction))))
 		mux.Handle("POST /api/actions/shutdown-all", s.requireToken(csrfGuard(http.HandlerFunc(s.handleShutdownAll))))
@@ -327,28 +307,26 @@ func (s *Server) Handler() http.Handler {
 	s.registerImageRoutes(mux)
 	s.registerTrimRoutes(mux)
 	if s.taskJobs != nil {
-		mux.Handle("POST /api/tasks", s.requireToken(csrfGuard(s.fullAdmin(http.HandlerFunc(s.handleTaskCreate)))))
-		mux.Handle("POST /api/tasks/{id}/update", s.requireToken(csrfGuard(s.fullAdmin(http.HandlerFunc(s.handleTaskUpdate)))))
-		mux.Handle("POST /api/tasks/{id}/delete", s.requireToken(csrfGuard(s.fullAdmin(http.HandlerFunc(s.handleTaskDelete)))))
-		mux.Handle("POST /api/tasks/{id}/run", s.requireToken(csrfGuard(s.fullAdmin(http.HandlerFunc(s.handleTaskRun)))))
+		mux.Handle("POST /api/tasks", s.requireToken(csrfGuard(http.HandlerFunc(s.handleTaskCreate))))
+		mux.Handle("POST /api/tasks/{id}/update", s.requireToken(csrfGuard(http.HandlerFunc(s.handleTaskUpdate))))
+		mux.Handle("POST /api/tasks/{id}/delete", s.requireToken(csrfGuard(http.HandlerFunc(s.handleTaskDelete))))
+		mux.Handle("POST /api/tasks/{id}/run", s.requireToken(csrfGuard(http.HandlerFunc(s.handleTaskRun))))
 	}
 	if s.zvols != nil {
-		mux.Handle("POST /api/vm/{name}/zvol-move", s.requireToken(csrfGuard(s.fullAdmin(http.HandlerFunc(s.handleZvolMove)))))
-		mux.Handle("POST /api/vm/{name}/zvol-destroy", s.requireToken(csrfGuard(s.fullAdmin(http.HandlerFunc(s.handleZvolDestroy)))))
+		mux.Handle("POST /api/vm/{name}/zvol-move", s.requireToken(csrfGuard(http.HandlerFunc(s.handleZvolMove))))
+		mux.Handle("POST /api/vm/{name}/zvol-destroy", s.requireToken(csrfGuard(http.HandlerFunc(s.handleZvolDestroy))))
 	}
 	if s.vms != nil {
-		mux.Handle("POST /api/vm/create", s.requireToken(csrfGuard(s.fullAdmin(http.HandlerFunc(s.handleCreateVM)))))
-		mux.Handle("POST /api/vm/{name}/update", s.requireToken(csrfGuard(s.fullAdmin(http.HandlerFunc(s.handleVMUpdate)))))
-		mux.Handle("POST /api/vm/{name}/device-update", s.requireToken(csrfGuard(s.fullAdmin(http.HandlerFunc(s.handleDeviceUpdate)))))
-		mux.Handle("POST /api/vm/{name}/device-delete", s.requireToken(csrfGuard(s.fullAdmin(http.HandlerFunc(s.handleDeviceDelete)))))
-		mux.Handle("POST /api/vm/{name}/device-add", s.requireToken(csrfGuard(s.fullAdmin(http.HandlerFunc(s.handleDeviceAdd)))))
-		mux.Handle("POST /api/vm/{name}/vm-delete", s.requireToken(csrfGuard(s.fullAdmin(http.HandlerFunc(s.handleVMDelete)))))
+		mux.Handle("POST /api/vm/create", s.requireToken(csrfGuard(http.HandlerFunc(s.handleCreateVM))))
+		mux.Handle("POST /api/vm/{name}/update", s.requireToken(csrfGuard(http.HandlerFunc(s.handleVMUpdate))))
+		mux.Handle("POST /api/vm/{name}/device-update", s.requireToken(csrfGuard(http.HandlerFunc(s.handleDeviceUpdate))))
+		mux.Handle("POST /api/vm/{name}/device-delete", s.requireToken(csrfGuard(http.HandlerFunc(s.handleDeviceDelete))))
+		mux.Handle("POST /api/vm/{name}/device-add", s.requireToken(csrfGuard(http.HandlerFunc(s.handleDeviceAdd))))
+		mux.Handle("POST /api/vm/{name}/vm-delete", s.requireToken(csrfGuard(http.HandlerFunc(s.handleVMDelete))))
 	}
-	if s.auth.token != "" {
-		mux.Handle("GET /api/auth/check", s.requireToken(http.HandlerFunc(s.handleAuthCheck)))
-		mux.Handle("GET /api/auth/logout", s.requireToken(http.HandlerFunc(s.handleAuthLogout)))
-	}
-	return s.logRequests(securityHeaders(mux))
+	mux.Handle("GET /api/auth/check", s.requireToken(http.HandlerFunc(s.handleAuthCheck)))
+	mux.Handle("GET /api/auth/logout", s.requireToken(http.HandlerFunc(s.handleAuthLogout)))
+	return s.logRequests(securityHeaders(s.requireAdminKey(mux)))
 }
 
 // securityHeaders sets the headers of every reply. Other sites must not
@@ -362,45 +340,6 @@ func securityHeaders(next http.Handler) http.Handler {
 		h.Set("Content-Security-Policy", "frame-ancestors 'none'")
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "no-referrer")
-		next.ServeHTTP(w, r)
-	})
-}
-
-// tier tells the integration tier (see documentation/access.md): 1 without the
-// middleware, 3 with a FULL_ADMIN key and a login token, 2 otherwise.
-// The note tells why a FULL_ADMIN key does not give tier 3.
-func (s *Server) tier() (int, string) {
-	switch {
-	case s.truenas == nil:
-		return 1, ""
-	case !s.truenas.Status().FullAdmin:
-		return 2, ""
-	case s.auth.token == "":
-		return 2, "tier 3 needs a login token: set PADAMELON_TOKEN"
-	default:
-		return 3, ""
-	}
-}
-
-// fullAdmin guards a tier-3 route. If the middleware is on and the key
-// does not have FULL_ADMIN, the route answers 403 with the reason. Thus
-// the guard does not depend on a hidden button in the page. If the
-// middleware is off, main does not connect the tier-3 providers, and
-// each route gives its own "integration is off" answer.
-func (s *Server) fullAdmin(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if s.truenas != nil {
-			// A FULL_ADMIN key without a login token would give every
-			// device on the network full control of the NAS.
-			if _, note := s.tier(); note != "" {
-				http.Error(w, note, http.StatusForbidden)
-				return
-			}
-			if !s.truenas.Status().FullAdmin {
-				http.Error(w, "this feature needs a TrueNAS API key with FULL_ADMIN (tier 3)", http.StatusForbidden)
-				return
-			}
-		}
 		next.ServeHTTP(w, r)
 	})
 }
@@ -458,9 +397,7 @@ func (s *Server) handleVMXML(w http.ResponseWriter, r *http.Request) {
 // handleVMDisplay serves the console device of one VM from the cache:
 // the protocol, the port, the listen address and the VNC password. No
 // other read route carries the password; /api/vms leaves it out. Thus
-// this route is behind the token when you set one. Without a token, the
-// deployment is open by design, for a LAN (see documentation/access.md). The raw XML
-// route carries the same password to the same people. The body names
+// this route is behind the token. The body names
 // each field and does not marshal the struct. Thus you can see here why
 // /api/vms has no password: the code shows it, not a struct tag.
 func (s *Server) handleVMDisplay(w http.ResponseWriter, r *http.Request) {

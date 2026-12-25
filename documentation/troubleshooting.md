@@ -101,9 +101,19 @@ The usual causes are a zvol that must write a large quantity of data first, for 
 
 CAUTION: A reboot of the NAS stops all VMs and services on it. Use it only if the process stays in state `D` for a long time. A reboot is the only way to clear a process that stays stuck.
 
-### Snapshot, tasks or create buttons are missing
+### The page shows no VMs, only a reason
 
-The buttons show only at the tier that they need, and with actions on. The footer tells you if the TrueNAS connection is down, or why the tier is lower than the key allows. Refer to [access.md](access.md#tiers).
+Pademelon is locked. It needs a connection to TrueNAS with a `FULL_ADMIN` key. The page shows the reason:
+
+| Reason | What to do |
+|---|---|
+| Pademelon is not connected to TrueNAS | Read the error after the reason. Check `TRUENAS_HOST`, the key and `TRUENAS_USER`. `AUTH_ERR` means that TrueNAS refused the key or the user. |
+| The TrueNAS API key does not have `FULL_ADMIN` | Make a key for an administrator account. Refer to [truenas-service-account.md](truenas-service-account.md). |
+| Pademelon cannot read the roles of the TrueNAS API key | Read the log line `cannot read the roles of the API key`. It tells why. |
+
+### The create, edit or snapshot buttons are missing
+
+These buttons need actions on. Refer to [access.md](access.md#actions).
 
 ### The guest clock is wrong after a start
 
@@ -405,7 +415,7 @@ If the browser console does not connect, look in the Pademelon log for `vnc prox
 
 TrueNAS writes the display devices into the libvirt domain when it starts the VM. A new VM that did not start yet, or a display device added after the last start, is in the TrueNAS configuration but not in the domain XML. The console dialog then shows the device from the TrueNAS configuration and tells you to start the VM. Start the VM, then open the console again.
 
-If a VM boots without its disk, NIC or display, Pademelon started it through libvirt, without a `FULL_ADMIN` key. Refer to [access.md](access.md#pademelon-and-truenas-together). Start it once from the TrueNAS UI, or use a tier 3 key.
+If a VM boots without its disk, NIC or display, Pademelon started it through libvirt during a TrueNAS outage. Refer to [access.md](access.md#pademelon-and-truenas-together). Stop the VM, then start it again while TrueNAS is connected.
 
 An empty listen address in the create wizard becomes `0.0.0.0`. To change the listen address later, open **edit**, open the display device, and set **listen address**. The change takes effect after the VM stops and starts.
 

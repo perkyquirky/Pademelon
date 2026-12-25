@@ -1,6 +1,6 @@
 # Images: ISOs and disk images
 
-The **images** dialog puts installer ISOs and disk images into a dataset on the NAS. You can upload a file from your computer, or let the NAS download it from a URL. The create wizard and the edit dialog then use these images. The images dialog needs tier 3. Refer to [access.md](access.md#tiers).
+The **images** dialog puts installer ISOs and disk images into a dataset on the NAS. You can upload a file from your computer, or let the NAS download it from a URL. The create wizard and the edit dialog then use these images. Upload and download need the login.
 
 ## The image location
 
@@ -39,7 +39,7 @@ A browser cannot decompress an `.xz` file. Thus the dialog refuses a compressed 
 4. Optional: paste the SHA-256 hash.
 5. Click **download**.
 
-A download needs a login token, also on a setup that is open without one. The NAS does not download the file itself. Pademelon downloads it and sends the bytes to the NAS while they arrive. The container keeps no copy, so the image size has no limit in the container.
+The NAS does not download the file itself. Pademelon downloads it and sends the bytes to the NAS while they arrive. The container keeps no copy, so the image size has no limit in the container.
 
 The download runs on the server, so you can close the page. The dialog shows the progress, and the stop button cancels the download. Two downloads run at the same time, and more wait. One download can take up to 6 hours. A download follows up to 5 redirects.
 

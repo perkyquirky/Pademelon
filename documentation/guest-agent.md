@@ -44,15 +44,15 @@ The agent has no uptime command. The only way to get the uptime is `guest-exec`,
 
 These jobs need actions on. Refer to [access.md](access.md#actions). The button for a job shows only when the agent of the VM supports the command.
 
-| Job | Agent command | Tier |
-|---|---|---|
-| Shutdown and reboot | `guest-shutdown`, with an ACPI fallback | 1 |
-| Restart guest OS | `guest-shutdown` in reboot mode, with an ACPI reboot fallback | 1 |
-| Clock sync | `guest-set-time` | 1 |
-| Trim | `guest-fstrim` | 1 |
-| Snapshot with a freeze | `guest-fsfreeze-freeze`, `guest-fsfreeze-thaw` | 2 |
-| Guest password | `guest-set-user-password` | 3 |
-| SSH keys | `guest-ssh-get-authorized-keys`, `guest-ssh-add-authorized-keys` | 3 |
+| Job | Agent command |
+|---|---|
+| Shutdown and reboot | `guest-shutdown`, with an ACPI fallback |
+| Restart guest OS | `guest-shutdown` in reboot mode, with an ACPI reboot fallback |
+| Clock sync | `guest-set-time` |
+| Trim | `guest-fstrim` |
+| Snapshot with a freeze | `guest-fsfreeze-freeze`, `guest-fsfreeze-thaw` |
+| Guest password | `guest-set-user-password` |
+| SSH keys | `guest-ssh-get-authorized-keys`, `guest-ssh-add-authorized-keys` |
 
 ### Shutdown and reboot
 
@@ -82,7 +82,7 @@ The **password** button sets the password of a user in the guest. The user must 
 
 The **ssh keys** button shows the authorized keys of a user, and adds keys. It does not remove keys.
 
-CAUTION: These two jobs give root access to the guests. Thus they need tier 3 and the login. Keep the token as secret as a root password.
+CAUTION: These two jobs give root access to the guests. Thus they need the login. Keep the token as secret as a root password.
 
 ### Logged-in users
 

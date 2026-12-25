@@ -784,3 +784,21 @@ func TestCloneDiskNameChecks(t *testing.T) {
 		t.Errorf("default names without a mover = %v, want nil", err)
 	}
 }
+
+// TestVideoCardField checks the video card of a VM. vm.update gets the
+// field only when the request has a value, because a release before
+// TrueNAS 27 refuses it.
+func TestVideoCardField(t *testing.T) {
+	if v, ok := updateFields(UpdateVMOpts{})["video_model"]; ok {
+		t.Errorf("no video card chosen, but vm.update gets %v", v)
+	}
+	if got := updateFields(UpdateVMOpts{VideoModel: "QXL"})["video_model"]; got != "QXL" {
+		t.Errorf("video_model = %v, want QXL", got)
+	}
+	for value, ok := range map[string]bool{"": true, "VGA": true, "QXL": true, "VIRTIO": true, "vga": false, "CIRRUS": false} {
+		err := normalizeVMExtras(ErrBadUpdate, &CreateVMOpts{VideoModel: value})
+		if (err == nil) != ok {
+			t.Errorf("video card %q: err = %v, want ok %v", value, err, ok)
+		}
+	}
+}

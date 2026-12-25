@@ -79,24 +79,21 @@ Tested with Windows Server 2022 and Ubuntu Server 24.04 guests on TrueNAS Scale 
 - Accessibility: keyboard use, screen reader labels, high contrast and reduced motion support
 - 15 colour themes, light and dark
 - Mobile layout
-- Optional login token
+- Login token
 
-## Integration tiers
+## What you need
 
-| Tier | TrueNAS access | Features |
-|---|---|---|
-| 1 — view | none | Monitoring, power, trim and clock sync |
-| 2 — snapshots | API key with the `SNAPSHOT_*` roles | Tier 1, plus snapshots |
-| 3 — full | `FULL_ADMIN` API key and a login token | Everything |
+- A TrueNAS API key with `FULL_ADMIN`
+- A login token that you choose
 
-Details: [documentation/access.md](documentation/access.md).
+Pademelon does not start without them. Details: [documentation/access.md](documentation/access.md).
 
 ## Get started
 
 Pademelon needs the QEMU guest agent in your VMs. You do not need to change any TrueNAS settings.
 
 1. Install the guest agent in each VM.
-2. Copy the [compose file](docker-compose.yaml) and deploy it on the NAS. It runs tier 2, and needs a login token and a TrueNAS API key. All options: [docker-compose-examples.yaml](docker-compose-examples.yaml).
+2. Copy the [compose file](docker-compose.yaml) and deploy it on the NAS. Give it your API key and your login token. All options: [docker-compose-examples.yaml](docker-compose-examples.yaml).
 3. Open `http://<your-nas>:8088`.
 
 Step-by-step guide: [documentation/setup.md](documentation/setup.md).
@@ -107,7 +104,7 @@ Pademelon is for a home LAN. Do not expose it to the internet.
 
 All pages: [documentation/README.md](documentation/README.md).
 
-- [Setup](documentation/setup.md) · [Configuration](documentation/configuration.md) · [Access and tiers](documentation/access.md) · [TrueNAS API key](documentation/truenas-service-account.md)
+- [Setup](documentation/setup.md) · [Configuration](documentation/configuration.md) · [Access and login](documentation/access.md) · [TrueNAS API key](documentation/truenas-service-account.md)
 - [QEMU guest agent](documentation/guest-agent.md) · [VM creation](documentation/vm-creation.md) · [VM management](documentation/vm-management.md) · [Images](documentation/images.md)
 - [Snapshots](documentation/snapshots.md) · [Tasks](documentation/tasks.md) · [Console](documentation/console.md) · [Interface](documentation/interface.md)
 - [Architecture](documentation/architecture.md) · [Development](documentation/development.md) · [Troubleshooting](documentation/troubleshooting.md) · [Releases](documentation/releases.md) · [AI use](documentation/ai-use.md)

@@ -1,6 +1,6 @@
 # VM creation
 
-The **create** and **clone** buttons in the header make new VMs through the TrueNAS middleware. The new VM is a normal TrueNAS VM, and it shows in the TrueNAS UI too. These features need tier 3 and actions on. Refer to [access.md](access.md#tiers).
+The **create** and **clone** buttons in the header make new VMs through the TrueNAS middleware. The new VM is a normal TrueNAS VM, and it shows in the TrueNAS UI too. These features need actions on. Refer to [access.md](access.md#actions).
 
 ## Before you start
 
@@ -23,7 +23,7 @@ The wizard has the same options as the TrueNAS wizard, in groups that you can op
 | Storage | Installer ISO, guest OS, zvol location and name, the start of the disk (empty or a disk image), disk size, disk bus. |
 | Disk tuning | I/O backend, logical and physical sector size. |
 | Network | Bridge, NIC type, MAC address, trust guest receive filters. |
-| Console | VNC or SPICE, listen address, port, password, web access, screen size, wait for a client. |
+| Console | VNC or SPICE, video card (TrueNAS 27), listen address, port, password, web access, screen size, wait for a client. |
 | Advanced | Guest clock (UTC or local), shutdown timeout, hide the hypervisor, Hyper-V enlightenments, machine type, extra hypervisor arguments, suspend during snapshot. |
 
 The wizard checks the values before it sends them. The server checks them again. TrueNAS 25.10 requires a console password.
@@ -44,6 +44,18 @@ Set **guest os** to the operating system on the ISO. The wizard uses it to set t
 | other | No change | No change |
 
 The guest clock sets the time of the virtual hardware clock when the VM starts. Linux and BSD read the hardware clock as UTC. Windows reads it as local time. With the wrong setting, the guest starts with a clock that is wrong by the offset of the host time zone. NTP corrects the clock later, but the logs of the boot show the wrong time. To change the setting of a VM that exists, refer to [troubleshooting.md](troubleshooting.md#the-guest-clock-is-wrong-after-a-start).
+
+### The video card
+
+TrueNAS 27 lets you choose the video card of each VM. Set **video card** in the console group. Older releases have no choice, and the field does not show: they always use QXL.
+
+| Video card | Use it when |
+|---|---|
+| default (VGA) | You are not sure. VGA works with every guest. TrueNAS 27 uses it for new VMs. |
+| QXL | You use a SPICE console, or you want the card of TrueNAS 25. A guest needs the QXL driver for high resolutions. |
+| VirtIO | The guest has a virtio-gpu driver. Linux has it. Windows gets it from the virtio-win guest tools. |
+
+VMs that you made before the upgrade to TrueNAS 27 keep QXL if they have a console. A clone keeps the video card of its source. You can change the card in the edit dialog.
 
 ### From a disk image
 

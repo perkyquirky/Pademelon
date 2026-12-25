@@ -330,8 +330,8 @@ func (s *Store) addSSHKeys(doms libvirtsrc.Domains, dom libvirt.Domain, job *Job
 }
 
 // GuestSSHKeys reads the authorized_keys file of one guest user. It is a
-// read, but the web layer serves it only at tier 3, because it shows who
-// can log in to the guest.
+// read, but the web layer serves it only with the login, because it
+// shows who can log in to the guest.
 func (s *Store) GuestSSHKeys(domain, user string) ([]string, error) {
 	if err := checkGuestUser(user); err != nil {
 		return nil, err

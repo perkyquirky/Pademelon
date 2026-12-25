@@ -15,11 +15,11 @@ Most settings are command-line flags. Some flags also read an environment variab
 | `-stats-period` | — | `10s` | How often QEMU collects the memory statistics in each guest. `0s` shows the allocated RAM only. |
 | `-concurrency` | — | `0` | How many VMs a poll queries at the same time. `0` gives one worker to each VM. A positive value sets a limit, for many VMs or slow storage. |
 | `-theme` | — | `indigo-night` | The default colour theme. Refer to [interface.md](interface.md#themes). |
-| `-auth-token` | `PADAMELON_TOKEN`, `PADAMELON_TOKEN_FILE` | empty (no login) | The login token. Refer to [access.md](access.md). |
-| `-allow-actions` | `PADAMELON_ALLOW_ACTIONS` | `false` | Turns on the routes that change VMs. Needs a token. |
-| `-truenas-host` | `TRUENAS_HOST` | empty (no TrueNAS) | The address of the TrueNAS middleware, for example `192.168.1.100`. Needs an API key. |
+| `-auth-token` | `PADAMELON_TOKEN`, `PADAMELON_TOKEN_FILE` | none, necessary | The login token. Refer to [access.md](access.md#the-login-token). |
+| `-allow-actions` | `PADAMELON_ALLOW_ACTIONS` | `false` | Turns on the routes that change VMs. |
+| `-truenas-host` | `TRUENAS_HOST` | none, necessary | The address of the TrueNAS middleware, for example `192.168.1.100`. |
 | `-truenas-user` | `TRUENAS_USER` | `pademelon` | The TrueNAS account that owns the API key. |
-| `-truenas-api-key` | `TRUENAS_API_KEY`, `TRUENAS_API_KEY_FILE` | empty | The TrueNAS API key. Refer to [truenas-service-account.md](truenas-service-account.md). |
+| `-truenas-api-key` | `TRUENAS_API_KEY`, `TRUENAS_API_KEY_FILE` | none, necessary | The TrueNAS API key, with `FULL_ADMIN`. Refer to [truenas-service-account.md](truenas-service-account.md). |
 | `-truenas-ca-file` | — | empty (no check) | A CA bundle to check the certificate of TrueNAS. Without it, Pademelon does not check the certificate and logs a warning. |
 | `-trim-schedule` | `PADAMELON_TRIM_SCHEDULE` | empty (off) | A cron line for the trim of all VMs, for example `0 3 * * 0`. A schedule that you set in the page wins. Refer to [tasks.md](tasks.md#the-trim-schedule). |
 | `-image-url-allow-lan` | `PADAMELON_IMAGE_URL_ALLOW_LAN` | `false` | Lets image downloads connect to private LAN addresses. Refer to [images.md](images.md#download-from-a-url). |
@@ -45,9 +45,8 @@ Rules for the values:
 
 Pademelon refuses to start for these settings. The log line tells the problem:
 
-- `-allow-actions` without a token.
+- No login token, no TrueNAS address or no API key.
 - A token shorter than 16 characters, or the example value `change-me-to-your-generated-token`.
-- `-truenas-host` without an API key.
 - `-snapshot-auto-refresh` between `0s` and `30s`.
 - A theme name that does not exist.
 - A cron line that is not valid.

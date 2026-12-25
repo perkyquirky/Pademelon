@@ -1,6 +1,6 @@
 # Tasks: scheduled snapshots and trim
 
-The **tasks** dialog shows the jobs that run on a schedule for your VMs: the snapshot tasks that cover VM disks, the replication tasks that send them, and the trim schedule. The **scheduled snapshots** block in a VM panel shows the tasks that cover the disks of that VM. The tasks dialog needs tier 3, and changes need actions on. Refer to [access.md](access.md#tiers).
+The **tasks** dialog shows the jobs that run on a schedule for your VMs: the snapshot tasks that cover VM disks, the replication tasks that send them, and the trim schedule. The **scheduled snapshots** block in a VM panel shows the tasks that cover the disks of that VM. Changes need actions on. Refer to [access.md](access.md#actions).
 
 ## Where the tasks live
 
@@ -59,7 +59,7 @@ The trim schedule trims each running VM whose agent supports `guest-fstrim`, one
 
 The schedule comes from one of two places:
 
-1. **The page.** Click the trim schedule in the **tasks** dialog and save a schedule. TrueNAS keeps it as a disabled cron job, so TrueNAS never runs it. Pademelon runs the trims on the clock of the container. Saving needs tier 3.
+1. **The page.** Click the trim schedule in the **tasks** dialog and save a schedule. TrueNAS keeps it as a disabled cron job, so TrueNAS never runs it. Pademelon runs the trims on the clock of the container.
 2. **`PADAMELON_TRIM_SCHEDULE`**, for example `0 3 * * 0`. It applies only if TrueNAS has no trim schedule.
 
 TrueNAS keeps the schedule as a cron job with the description `Pademelon VM trim schedule (on)` or `(off)`. The job stays disabled, and its command does nothing.

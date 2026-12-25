@@ -1,6 +1,6 @@
 # Console
 
-The **vnc** button in a VM panel shows how to reach the screen of the VM. For a VNC display, it also opens a console in a browser tab, through Pademelon. You do not need access to the TrueNAS web UI. The console needs tier 3. With a token, it also needs the login, because the console details include the console password. Refer to [access.md](access.md#tiers).
+The **vnc** button in a VM panel shows how to reach the screen of the VM. For a VNC display, it also opens a console in a browser tab, through Pademelon. You do not need access to the TrueNAS web UI. The console needs the login, because the console details include the console password. Refer to [access.md](access.md#the-login-token).
 
 ## The console details
 

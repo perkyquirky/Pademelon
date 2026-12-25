@@ -48,11 +48,11 @@ func main() {
 		statsPeriod  = flag.Duration("stats-period", clocks.DefaultStatsPeriod, "how often QEMU refreshes guest balloon stats; 0s shows allocated RAM only")
 		concurrency  = flag.Int("concurrency", clocks.DefaultConcurrency, "how many VMs to interrogate at once; 0 = one worker per VM (default)")
 		theme        = flag.String("theme", web.DefaultTheme, "default colour theme: "+strings.Join(web.Themes(), ", "))
-		authToken    = flag.String("auth-token", "", "token required by private routes (default: $PADAMELON_TOKEN or $PADAMELON_TOKEN_FILE)")
-		allowActions = flag.Bool("allow-actions", false, "enable VM action routes (start, shutdown, reboot, force off, pause, resume); requires an auth token (default: $PADAMELON_ALLOW_ACTIONS)")
-		truenasHost  = flag.String("truenas-host", "", "TrueNAS middleware websocket host, e.g. 192.168.1.100 (default: $TRUENAS_HOST; empty disables the integration)")
+		authToken    = flag.String("auth-token", "", "login token of at least 16 characters; necessary (default: $PADAMELON_TOKEN or $PADAMELON_TOKEN_FILE)")
+		allowActions = flag.Bool("allow-actions", false, "enable the routes that change VMs; without it, the dashboard is read-only (default: $PADAMELON_ALLOW_ACTIONS)")
+		truenasHost  = flag.String("truenas-host", "", "TrueNAS middleware websocket host, e.g. 192.168.1.100; necessary (default: $TRUENAS_HOST)")
 		truenasUser  = flag.String("truenas-user", "", "service account that owns the middleware API key (default: $TRUENAS_USER, else \"pademelon\")")
-		truenasKey   = flag.String("truenas-api-key", "", "middleware API key for the service account (default: $TRUENAS_API_KEY or $TRUENAS_API_KEY_FILE)")
+		truenasKey   = flag.String("truenas-api-key", "", "middleware API key with FULL_ADMIN; necessary (default: $TRUENAS_API_KEY or $TRUENAS_API_KEY_FILE)")
 		truenasCA    = flag.String("truenas-ca-file", "", "CA bundle to verify the middleware certificate; empty skips verification (TrueNAS ships a self-signed cert)")
 		trimSched    = flag.String("trim-schedule", "", "cron line for the global guest trim, e.g. \"0 3 * * 0\"; empty disables (default: $PADAMELON_TRIM_SCHEDULE)")
 		imageLAN     = flag.Bool("image-url-allow-lan", false, "let image downloads from a URL connect to private LAN addresses (default: $PADAMELON_IMAGE_URL_ALLOW_LAN)")
@@ -63,6 +63,18 @@ func main() {
 		healthcheck  = flag.Bool("healthcheck", false, "probe a running instance and exit 0 or 1")
 	)
 	flag.Parse()
+
+	// These two modes need no configuration, so they run before the checks.
+	if *showVersion {
+		fmt.Println("pademelon", version)
+		return
+	}
+
+	// The image is built FROM scratch, so there is no shell and no curl for
+	// a Docker HEALTHCHECK to use. The binary probes itself instead.
+	if *healthcheck {
+		os.Exit(probe(*listen))
+	}
 
 	// libvirt's agent and balloon-stats APIs take whole seconds. A sub-second
 	// value would truncate silently (500ms -> 0). Reject it instead of
@@ -103,24 +115,24 @@ func main() {
 		os.Exit(2)
 	}
 
+	// The token is necessary. The API key has FULL_ADMIN, so without a
+	// login each device on the network could control the NAS.
+	if token == "" {
+		fmt.Fprintln(os.Stderr, "pademelon: a login token is necessary: set PADAMELON_TOKEN or PADAMELON_TOKEN_FILE; generate one with: openssl rand -hex 32")
+		os.Exit(2)
+	}
+
 	// The action flag also reads the environment, for compose parity with
-	// the token. The binary refuses to start with actions on and no token:
-	// actions are buttons that stop VMs. Such buttons never exist
-	// unauthenticated, not even with a warning.
+	// the token.
 	actionsOn, err := resolveAllowActions(*allowActions)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "pademelon: %v\n", err)
 		os.Exit(2)
 	}
-	if actionsOn && token == "" {
-		fmt.Fprintln(os.Stderr, "pademelon: -allow-actions needs an auth token; generate one with: openssl rand -hex 32")
-		os.Exit(2)
-	}
-
 	// Middleware resolution follows the same shapes as the token: flag,
-	// then environment, then Docker-secrets file. A host without a key is
-	// the middleware version of actions without a token: the client cannot
-	// authenticate. That is a config error, not a degraded mode.
+	// then environment, then Docker-secrets file. The host and the key are
+	// necessary. The key must have FULL_ADMIN; only TrueNAS can tell, so
+	// the web layer checks the role after the login.
 	truenasAddr := resolveTruenasHost(*truenasHost)
 	truenasUsername := resolveTruenasUser(*truenasUser)
 	tnKey, tnKeySource, err := resolveTruenasKey(*truenasKey)
@@ -128,8 +140,12 @@ func main() {
 		fmt.Fprintf(os.Stderr, "pademelon: %v\n", err)
 		os.Exit(2)
 	}
-	if truenasAddr != "" && tnKey == "" {
-		fmt.Fprintln(os.Stderr, "pademelon: -truenas-host needs a middleware API key; see documentation/truenas-service-account.md")
+	if truenasAddr == "" {
+		fmt.Fprintln(os.Stderr, "pademelon: the address of TrueNAS is necessary: set TRUENAS_HOST")
+		os.Exit(2)
+	}
+	if tnKey == "" {
+		fmt.Fprintln(os.Stderr, "pademelon: a TrueNAS API key with FULL_ADMIN is necessary: set TRUENAS_API_KEY_FILE or TRUENAS_API_KEY; see documentation/truenas-service-account.md")
 		os.Exit(2)
 	}
 
@@ -154,17 +170,6 @@ func main() {
 		os.Exit(2)
 	}
 
-	if *showVersion {
-		fmt.Println("pademelon", version)
-		return
-	}
-
-	// The image is built FROM scratch, so there is no shell and no curl for
-	// a Docker HEALTHCHECK to use. The binary probes itself instead.
-	if *healthcheck {
-		os.Exit(probe(*listen))
-	}
-
 	log, err := newLogger(
 		flagOrEnv("log-level", *logLevel, "PADAMELON_LOG_LEVEL"),
 		flagOrEnv("log-format", *logFormat, "PADAMELON_LOG_FORMAT"),
@@ -183,11 +188,7 @@ func main() {
 		"agent_timeout_s", int64(*agentTimeout/time.Second),
 		"stats_period_s", int64(*statsPeriod/time.Second),
 	)
-	if token == "" {
-		log.Warn("auth disabled — the dashboard is open to anyone who can reach the listen address")
-	} else {
-		log.Info("auth enabled; private routes require the token", "token_from", tokenSource, "cookie_days", int64(clocks.SessionCookieMaxAge/(24*time.Hour)))
-	}
+	log.Info("private routes require the login token", "token_from", tokenSource, "cookie_days", int64(clocks.SessionCookieMaxAge/(24*time.Hour)))
 	if actionsOn {
 		log.Info("action routes enabled", "timeout", clocks.ActionTimeout.String())
 	} else {
@@ -198,32 +199,28 @@ func main() {
 	// below dials, logs in and sends keepalives. The web layer reads
 	// its status. The snapshot service uses it for list fetches; that
 	// is the one place where a request can start middleware work.
-	var truenasClient *truenas.Client
-	if truenasAddr != "" {
-		tn, err := truenas.New(truenas.Config{
-			Host:     truenasAddr,
-			Username: truenasUsername,
-			APIKey:   tnKey,
-			CAFile:   *truenasCA,
-			Log:      log,
-		})
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "pademelon: %v\n", err)
-			os.Exit(2)
-		}
-		truenasClient = tn
-		verify := "skipped — TrueNAS ships a self-signed certificate"
-		if *truenasCA != "" {
-			verify = "verified against " + *truenasCA
-		}
-		log.Info("TrueNAS middleware integration enabled",
-			"host", truenasAddr, "user", truenasUsername, "key_from", tnKeySource, "certificate", verify)
-		if *truenasCA == "" {
-			// The API key travels in the login. Without a certificate
-			// check, a machine that intercepts the LAN traffic can read
-			// it, and a tier-3 key controls the whole NAS.
-			log.Warn("the TrueNAS certificate is not checked; set -truenas-ca-file to protect the API key")
-		}
+	tn, err := truenas.New(truenas.Config{
+		Host:     truenasAddr,
+		Username: truenasUsername,
+		APIKey:   tnKey,
+		CAFile:   *truenasCA,
+		Log:      log,
+	})
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "pademelon: %v\n", err)
+		os.Exit(2)
+	}
+	verify := "skipped — TrueNAS ships a self-signed certificate"
+	if *truenasCA != "" {
+		verify = "verified against " + *truenasCA
+	}
+	log.Info("TrueNAS middleware configured",
+		"host", truenasAddr, "user", truenasUsername, "key_from", tnKeySource, "certificate", verify)
+	if *truenasCA == "" {
+		// The API key travels in the login. Without a certificate
+		// check, a machine that intercepts the LAN traffic can read
+		// it, and the key controls the whole NAS.
+		log.Warn("the TrueNAS certificate is not checked; set -truenas-ca-file to protect the API key")
 	}
 
 	cache := model.NewCache()
@@ -233,15 +230,12 @@ func main() {
 	// action layer checks a snapshot id. A fetch never starts on a timer.
 	// It fetches for one VM at a time, so the slow queries for each
 	// dataset never add together.
-	var snapService *snapshots.Service
-	if truenasClient != nil {
-		snapService = snapshots.New(snapshots.Config{
-			Lister: truenasClient,
-			Waker:  truenasClient,
-			VMs:    func() []model.VM { return cache.Get().VMs },
-			Log:    log,
-		})
-	}
+	snapService := snapshots.New(snapshots.Config{
+		Lister: tn,
+		Waker:  tn,
+		VMs:    func() []model.VM { return cache.Get().VMs },
+		Log:    log,
+	})
 
 	// All that needs an early poll uses this channel: the refresh
 	// button of the web layer, finished action jobs, and agent events.
@@ -251,19 +245,15 @@ func main() {
 
 	// TrueNAS 27 needs the VM list of the middleware for the VM rows. An
 	// early poll after each login puts the rows in place at once.
-	var definitions func() []model.VM
-	if truenasClient != nil {
-		definitions = truenasClient.Definitions
-		truenasClient.OnReady(func() {
-			select {
-			case nudge <- struct{}{}:
-			default:
-			}
-		})
-	}
+	tn.OnReady(func() {
+		select {
+		case nudge <- struct{}{}:
+		default:
+		}
+	})
 
 	src := libvirtsrc.New(libvirtsrc.Config{
-		Definitions:  definitions,
+		Definitions:  tn.Definitions,
 		Socket:       *socket,
 		AgentTimeout: *agentTimeout,
 		StatsPeriod:  *statsPeriod,
@@ -291,71 +281,42 @@ func main() {
 	var vmSubmitter web.VMSubmitter  // the create/clone slice, registered with the store
 	var sweepStore *actions.Store    // the concrete store, for the fsfreeze sweeps
 	var guestJobs web.GuestSubmitter // the password and SSH key jobs
-	var taskJobs web.TaskSubmitter   // the snapshot-task jobs; nil without the middleware
-	var zvolJobs web.ZvolSubmitter   // the zvol move and destroy jobs; nil without the middleware
+	var taskJobs web.TaskSubmitter   // the snapshot-task jobs
+	var zvolJobs web.ZvolSubmitter   // the zvol move and destroy jobs
 	if actionsOn {
 		// The action store uses the middleware client for its writes.
 		// The freeze, snapshot and thaw sequence is in actions, and the
 		// middleware call is behind the interface. The libvirt verbs use
-		// the same zone rule. With nil (integration off), the store
-		// refuses snapshot jobs at submit time.
-		var tnForActions actions.MiddlewareClient
-		var tnGuard actions.SnapshotGuard
-		if truenasClient != nil {
-			tnForActions = truenasClient
-			tnGuard = snapService
-		}
-		// The VM provision job uses the same client behind its own
-		// narrow interface; nil (integration off) keeps create and
-		// clone jobs refused at submit time.
-		var tnProvisioner actions.VMProvisioner
-		var tnTasks actions.TaskManager
-		var tnMover actions.ZvolMover
-		var tnStarter actions.VMStarter
-		var startActive func() bool
-		if truenasClient != nil {
-			tn := truenasClient
-			tnProvisioner = tn
-			tnTasks = tn
-			tnMover = tn
-			// Starts go through vm.start when the key may call it, so
-			// TrueNAS writes the domain from its device list first.
-			tnStarter = tn
-			startActive = func() bool {
-				st := tn.Status()
-				return st.Connected && st.FullAdmin
-			}
-		}
+		// the same zone rule.
 		store := actions.New(actions.Config{
 			Log:          log,
 			Snapshot:     cache.Get,
 			Conn:         src,
 			Nudge:        nudge,
 			AgentTimeout: *agentTimeout,
-			Truenas:      tnForActions,
-			Guard:        tnGuard,
-			Provisioner:  tnProvisioner,
-			Tasks:        tnTasks,
-			Mover:        tnMover,
-			Starter:      tnStarter,
-			StartActive:  startActive,
+			Truenas:      tn,
+			Guard:        snapService,
+			Provisioner:  tn,
+			Tasks:        tn,
+			Mover:        tn,
+			// Starts go through vm.start, so TrueNAS writes the domain
+			// from its device list first. With the middleware down, a
+			// start goes to libvirt.
+			Starter:     tn,
+			StartActive: func() bool { return adminConnected(tn) },
 		})
 		actionStore = store
 		vmSubmitter = store
 		sweepStore = store
 		guestJobs = store
-		if truenasClient != nil {
-			taskJobs = store
-			zvolJobs = store
-		}
+		taskJobs = store
+		zvolJobs = store
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	if truenasClient != nil {
-		go truenasClient.Run(ctx)
-	}
+	go tn.Run(ctx)
 	if sweepStore != nil {
 		// The startup sweep thaws each guest that is frozen outside a
 		// job. That covers a crash, which the marker in memory cannot
@@ -367,26 +328,18 @@ func main() {
 
 	// The scheduler runs the freeze tasks (disabled in TrueNAS, with a
 	// pademelon- naming schema). It needs the action store for the
-	// freeze job and a FULL_ADMIN key; it idles while either is missing.
-	// Schedules and snapshot names use the container's time zone: set TZ
-	// to the NAS's zone.
+	// freeze job and a connected middleware; it idles while either is
+	// missing. Schedules and snapshot names use the container's time
+	// zone: set TZ to the NAS's zone.
 	var taskRuns web.TaskScheduler
-	var tasksSource web.TasksSource
-	if truenasClient != nil {
-		tasksSource = truenasClient
-	}
-	if sweepStore != nil && truenasClient != nil {
-		tn := truenasClient
+	if sweepStore != nil {
 		sched := scheduler.New(scheduler.Config{
 			Tasks:     tn,
 			Snapshots: tn,
 			Jobs:      sweepStore,
 			VMs:       func() []model.VM { return cache.Get().VMs },
-			Active: func() bool {
-				st := tn.Status()
-				return st.Connected && st.FullAdmin
-			},
-			Log: log,
+			Active:    func() bool { return adminConnected(tn) },
+			Log:       log,
 		})
 		go sched.Run(ctx)
 		taskRuns = sched
@@ -398,16 +351,18 @@ func main() {
 	// TrueNAS keeps that schedule; it wins over PADAMELON_TRIM_SCHEDULE.
 	var trimLoop *trimloop.Loop
 	if sweepStore != nil {
-		var store trimloop.Store
-		if truenasClient != nil {
-			store = truenasClient
-		}
 		trimLoop = trimloop.New(trimloop.Config{
 			Env:   trimEnv,
-			Store: store,
+			Store: tn,
 			Jobs:  sweepStore,
-			VMs:   func() []model.VM { return cache.Get().VMs },
-			Log:   log,
+			// No trim runs until TrueNAS confirms the key.
+			VMs: func() []model.VM {
+				if !tn.Status().FullAdmin {
+					return nil
+				}
+				return cache.Get().VMs
+			},
+			Log: log,
 		})
 		go trimLoop.Run(ctx)
 		if trimEnv != nil {
@@ -419,44 +374,11 @@ func main() {
 
 	go pollLoop(ctx, src, cache, *interval, nudge, log)
 
-	// Typed-nil trap, fourth occurrence: a nil *snapshots.Service inside
-	// the web interface would make the snapshot routes panic on use.
-	var snapProvider web.SnapshotProvider
-	if snapService != nil {
-		snapProvider = snapService
-	}
-
-	// The settings dialog's dataset list uses the same client, with the
-	// same explicit var so "integration off" stays a real nil interface.
-	var dsProvider web.DatasetLister
-	if truenasClient != nil {
-		dsProvider = truenasClient
-	}
-
-	// The wizard's three pick lists use the same client, the same
-	// explicit-nil pattern.
-	var wizProvider web.WizardInventory
-	if truenasClient != nil {
-		wizProvider = truenasClient
-	}
-
-	// The edit dialog reads one VM's config and devices through the same
-	// client, with the same explicit-nil pattern.
-	var vmCfgProvider web.VMConfigSource
-	if truenasClient != nil {
-		vmCfgProvider = truenasClient
-	}
-
-	// The ISO upload uses the /_upload HTTP endpoint of the same client.
-	// The download from a URL streams into the same upload.
-	var isoUploader web.ISOUploader
-	var imageFetcher web.ImageFetcher
-	if truenasClient != nil {
-		isoUploader = truenasClient
-		imageFetcher = imagefetch.New(imagefetch.Config{Uploader: truenasClient, AllowLAN: allowLAN, Log: log})
-		if allowLAN {
-			log.Warn("image downloads can connect to private LAN addresses (PADAMELON_IMAGE_URL_ALLOW_LAN)")
-		}
+	// The download from a URL streams into the same upload as the ISO
+	// upload: the /_upload HTTP endpoint of the middleware client.
+	imageFetcher := imagefetch.New(imagefetch.Config{Uploader: tn, AllowLAN: allowLAN, Log: log})
+	if allowLAN {
+		log.Warn("image downloads can connect to private LAN addresses (PADAMELON_IMAGE_URL_ALLOW_LAN)")
 	}
 
 	srv := &http.Server{
@@ -468,17 +390,17 @@ func main() {
 			Token:               token,
 			Nudge:               nudge,
 			Actions:             actionStore,
-			Truenas:             truenasClient,
-			Snaps:               snapProvider,
-			Datasets:            dsProvider,
-			Wizard:              wizProvider,
-			VMConfig:            vmCfgProvider,
-			ISOs:                isoUploader,
+			Truenas:             tn,
+			Snaps:               snapService,
+			Datasets:            tn,
+			Wizard:              tn,
+			VMConfig:            tn,
+			ISOs:                tn,
 			Images:              imageFetcher,
 			VMs:                 vmSubmitter,
 			Guest:               guestJobs,
 			Trim:                trimControl(trimLoop),
-			Tasks:               tasksSource,
+			Tasks:               tn,
 			TaskJobs:            taskJobs,
 			TaskRuns:            taskRuns,
 			Zvols:               zvolJobs,
@@ -609,7 +531,7 @@ func probe(listen string) int {
 }
 
 // minTokenLen is the shortest auth token Pademelon accepts. The token
-// guards full control of the NAS at tier 3.
+// guards full control of the NAS.
 const minTokenLen = 16
 
 // placeholderToken is the example value in the compose files.
@@ -682,9 +604,7 @@ func resolveImageURLAllowLAN(flagValue bool) (bool, error) {
 }
 
 // resolveTruenasHost gets the middleware address: the flag, then
-// $TRUENAS_HOST. Empty means that the integration is off. That is the
-// only empty value in the middleware configuration that is not an
-// error, because "off" is a valid choice and "incomplete" is not.
+// $TRUENAS_HOST. The caller refuses an empty value.
 func resolveTruenasHost(flagValue string) string {
 	if flagValue != "" {
 		return flagValue
@@ -817,6 +737,13 @@ func resolveTrimSchedule(flagValue string) (string, *schedule.Schedule, error) {
 		return "", nil, fmt.Errorf("trim schedule %q: %w", line, err)
 	}
 	return line, &sched, nil
+}
+
+// adminConnected tells if TrueNAS is connected and the API key has
+// FULL_ADMIN, so a call to TrueNAS can work now.
+func adminConnected(tn *truenas.Client) bool {
+	st := tn.Status()
+	return st.Connected && st.FullAdmin
 }
 
 // trimControl gives the web layer the trim loop, or nil without one. A

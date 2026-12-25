@@ -2,7 +2,7 @@
 
 Pademelon shows the ZFS snapshots of the disks of each VM. It can take a snapshot with a guest freeze, restore a snapshot, and delete one. The snapshots are normal TrueNAS zvol snapshots, so they show in the TrueNAS UI too. For snapshots on a schedule, refer to [tasks.md](tasks.md).
 
-The snapshot list needs tier 2. Snapshot, restore and delete also need actions on. Refer to [access.md](access.md#tiers).
+Snapshot, restore and delete need actions on. Refer to [access.md](access.md#actions).
 
 ## Take a snapshot
 

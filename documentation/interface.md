@@ -10,10 +10,10 @@ The **settings** button in the header opens these settings. The browser keeps ea
 |---|---|
 | Language | The language of the page. |
 | Theme | The colour theme. |
-| Image dataset location | The dataset for ISOs and disk images. Refer to [images.md](images.md#the-image-location). Tier 3. |
-| Zvol parent dataset | The dataset for the disks of new VMs. Refer to [vm-creation.md](vm-creation.md#before-you-start). Tier 3. |
+| Image dataset location | The dataset for ISOs and disk images. Refer to [images.md](images.md#the-image-location). |
+| Zvol parent dataset | The dataset for the disks of new VMs. Refer to [vm-creation.md](vm-creation.md#before-you-start). |
 
-Below tier 3, the dialog does not show the two dataset settings.
+While Pademelon is locked, the dialog does not show the two dataset settings.
 
 ## Languages
 

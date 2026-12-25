@@ -28,35 +28,13 @@ func newTruenasTestServer(provider TruenasStatusProvider) *Server {
 	return New(Config{Cache: model.NewCache(), Log: discardLogger(), Theme: DefaultTheme, Truenas: provider})
 }
 
-func TestCapabilitiesAdvertiseTruenas(t *testing.T) {
-	on := newTruenasTestServer(&fakeTruenas{})
-	_, _, body := doGetBody(on, "/api/capabilities", nil)
-	if !strings.Contains(body, `"truenas": true`) {
-		t.Errorf("capabilities with middleware on = %s, want truenas true", body)
-	}
-
-	off := newTruenasTestServer(nil)
-	_, _, body = doGetBody(off, "/api/capabilities", nil)
-	if !strings.Contains(body, `"truenas": false`) {
-		t.Errorf("capabilities with middleware off = %s, want truenas false", body)
-	}
-}
-
 func TestTruenasStatusRoute(t *testing.T) {
-	// Off: the route exists and says "off". The page must show "off"
-	// and "down" differently.
-	off := newTruenasTestServer(nil)
-	code, _, body := doGetBody(off, "/api/truenas", nil)
-	if code != http.StatusOK || !strings.Contains(body, `"enabled": false`) {
-		t.Errorf("status with integration off = %d %s, want enabled false", code, body)
-	}
-
 	// On and connected: version and connected flag flow through.
 	up := newTruenasTestServer(&fakeTruenas{st: truenas.Status{
 		Connected: true, Version: "TrueNAS-25.10.5", Since: time.Unix(1788746207, 0),
 		Host: "nas.local",
 	}})
-	code, _, body = doGetBody(up, "/api/truenas", nil)
+	code, _, body := doGetBody(up, "/api/truenas", nil)
 	if code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", code)
 	}
@@ -94,7 +72,7 @@ func TestVMSnapshotsRoute(t *testing.T) {
 			{ID: "nvme/vms/x@pademelon-x-2026-09-07_13-08", Name: "pademelon-x-2026-09-07_13-08", Created: 1788749817},
 		},
 	}}
-	s := New(Config{Cache: cache, Log: discardLogger(), Theme: DefaultTheme, Snaps: snaps})
+	s := New(Config{Truenas: adminKey(), Cache: cache, Log: discardLogger(), Theme: DefaultTheme, Snaps: snaps})
 
 	code, _, body := doGetBody(s, "/api/vm/14_alpine_test/snapshots", nil)
 	if code != http.StatusOK {
@@ -125,7 +103,7 @@ func TestVMSnapshotsRoute(t *testing.T) {
 
 	// Integration off: the route still answers, with truenas null and an
 	// empty list. That is a clear "off", not a 404.
-	off := New(Config{Cache: cache, Log: discardLogger(), Theme: DefaultTheme})
+	off := New(Config{Truenas: adminKey(), Cache: cache, Log: discardLogger(), Theme: DefaultTheme})
 	code, _, body = doGetBody(off, "/api/vm/14_alpine_test/snapshots", nil)
 	if code != http.StatusOK || !strings.Contains(body, `"truenas": null`) {
 		t.Errorf("integration-off snapshots = %d %s, want 200 with truenas null", code, body)
@@ -136,7 +114,7 @@ func TestRefreshSnapshotsRoute(t *testing.T) {
 	cache := model.NewCache()
 	cache.Set(model.Snapshot{VMs: []model.VM{{Domain: "14_alpine_test"}}})
 	snaps := &fakeSnaps{}
-	s := New(Config{Cache: cache, Log: discardLogger(), Theme: DefaultTheme, Snaps: snaps})
+	s := New(Config{Truenas: adminKey(), Cache: cache, Log: discardLogger(), Theme: DefaultTheme, Snaps: snaps})
 
 	rec := httptest.NewRequest("POST", "/api/refresh-snapshots", nil)
 	outer := httptest.NewRecorder()
@@ -149,7 +127,7 @@ func TestRefreshSnapshotsRoute(t *testing.T) {
 	}
 
 	// Integration off: 503, the same honesty as the snapshot verb.
-	off := New(Config{Cache: cache, Log: discardLogger(), Theme: DefaultTheme})
+	off := New(Config{Truenas: adminKey(), Cache: cache, Log: discardLogger(), Theme: DefaultTheme})
 	outer = httptest.NewRecorder()
 	off.Handler().ServeHTTP(outer, rec)
 	if outer.Code != http.StatusServiceUnavailable {
@@ -207,7 +185,7 @@ func (f *fakeWizard) VirtualSize(ctx context.Context, dataset, name string) (int
 
 func TestWizardRoute(t *testing.T) {
 	// Off: the route answers 503 like every other middleware read.
-	off := New(Config{Cache: model.NewCache(), Log: discardLogger(), Theme: DefaultTheme})
+	off := New(Config{Truenas: adminKey(), Cache: model.NewCache(), Log: discardLogger(), Theme: DefaultTheme})
 	code, _, body := doGetBody(off, "/api/wizard", nil)
 	if code != http.StatusServiceUnavailable {
 		t.Errorf("wizard with integration off = %d %s, want 503", code, body)
@@ -215,7 +193,7 @@ func TestWizardRoute(t *testing.T) {
 
 	// On: the three lists flow through, and a missing image location
 	// answers an empty ISO list rather than an error.
-	on := New(Config{Cache: model.NewCache(), Log: discardLogger(), Theme: DefaultTheme,
+	on := New(Config{Truenas: adminKey(), Cache: model.NewCache(), Log: discardLogger(), Theme: DefaultTheme,
 		Wizard: &fakeWizard{
 			vms:     []truenas.VMRow{{ID: 7, Name: "alpine_test", Status: "RUNNING"}},
 			bridges: []string{"br0"},
@@ -237,6 +215,15 @@ func TestWizardRoute(t *testing.T) {
 		t.Errorf("wizard with an image location = %d %s, want the ISO and the disk image listed", code, body)
 	}
 
+	// The video card choice needs TrueNAS 27.
+	for version, want := range map[string]string{"25.10.5": `"videoModels": []`, "27.0.1": `"VIRTIO"`} {
+		s := New(Config{Truenas: &fakeTruenas{st: truenas.Status{Connected: true, RolesKnown: true, FullAdmin: true, Version: version}},
+			Cache: model.NewCache(), Log: discardLogger(), Theme: DefaultTheme, Wizard: &fakeWizard{}})
+		if _, _, body := doGetBody(s, "/api/wizard", nil); !strings.Contains(body, want) {
+			t.Errorf("wizard on %s = %s, want %s", version, body, want)
+		}
+	}
+
 	// The disk size of an image, for the size field of a new disk.
 	code, _, body = doGetBody(on, "/api/image/virtual-size?dataset=tank/isos&name=haos.qcow2", nil)
 	if code != http.StatusOK || !strings.Contains(body, `"size": 21474836480`) {
@@ -244,7 +231,7 @@ func TestWizardRoute(t *testing.T) {
 	}
 
 	// On but the middleware refused: the reason is the answer.
-	refused := New(Config{Cache: model.NewCache(), Log: discardLogger(), Theme: DefaultTheme,
+	refused := New(Config{Truenas: adminKey(), Cache: model.NewCache(), Log: discardLogger(), Theme: DefaultTheme,
 		Wizard: &fakeWizard{err: errors.New("[Errno 13] call not permitted")}})
 	code, _, body = doGetBody(refused, "/api/wizard?image=tank/isos", nil)
 	if code != http.StatusBadGateway {
@@ -268,14 +255,14 @@ func (f *fakeDatasets) Datasets(context.Context) ([]string, error) {
 func TestDatasetsRoute(t *testing.T) {
 	// Off: the route answers 503 with a reason, as the snapshot sweep
 	// does. The settings dialog shows the reason, not a list.
-	off := New(Config{Cache: model.NewCache(), Log: discardLogger(), Theme: DefaultTheme})
+	off := New(Config{Truenas: adminKey(), Cache: model.NewCache(), Log: discardLogger(), Theme: DefaultTheme})
 	code, _, body := doGetBody(off, "/api/datasets", nil)
 	if code != http.StatusServiceUnavailable {
 		t.Errorf("datasets with integration off = %d %s, want 503", code, body)
 	}
 
 	// On: the names flow through as the dialog's two pickers expect.
-	on := New(Config{Cache: model.NewCache(), Log: discardLogger(), Theme: DefaultTheme,
+	on := New(Config{Truenas: adminKey(), Cache: model.NewCache(), Log: discardLogger(), Theme: DefaultTheme,
 		Datasets: &fakeDatasets{out: []string{"nvme", "nvme/vms"}}})
 	code, _, body = doGetBody(on, "/api/datasets", nil)
 	if code != http.StatusOK {
@@ -288,7 +275,7 @@ func TestDatasetsRoute(t *testing.T) {
 	}
 
 	// On but the middleware refused the call: the reason is the answer.
-	refused := New(Config{Cache: model.NewCache(), Log: discardLogger(), Theme: DefaultTheme,
+	refused := New(Config{Truenas: adminKey(), Cache: model.NewCache(), Log: discardLogger(), Theme: DefaultTheme,
 		Datasets: &fakeDatasets{err: errors.New("[Errno 13] call not permitted")}})
 	code, _, body = doGetBody(refused, "/api/datasets", nil)
 	if code != http.StatusBadGateway {
@@ -325,42 +312,42 @@ func TestVMConfigRoute(t *testing.T) {
 		inst:    truenas.VMInstance{ID: 7, Name: "alpine_test", MemoryMiB: 512, VCPUs: 1, Bootloader: "UEFI", CPUMode: "HOST-PASSTHROUGH", Time: "LOCAL"},
 		devices: []truenas.VMDevice{{ID: 3, Order: 100, Dtype: "CDROM", Attributes: map[string]any{"path": "/mnt/tank/isos/a.iso"}}},
 	}
-	on := New(Config{Cache: cache, Log: discardLogger(), Theme: DefaultTheme,
-		Wizard: wiz, VMConfig: cfg})
+	on := New(Config{Truenas: adminKey(), Cache: cache, Log: discardLogger(), Theme: DefaultTheme,
+		Wizard: wiz, VMConfig: cfg, Token: testToken})
 
-	code, _, body := doGetBody(on, "/api/vm/7_alpine_test/config?image=tank/isos", nil)
+	code, _, body := doGetBody(on, "/api/vm/7_alpine_test/config?image=tank/isos", bearer())
 	if code != http.StatusOK {
 		t.Fatalf("config = %d, want 200", code)
 	}
-	for _, want := range []string{`"cpuMode": "HOST-PASSTHROUGH"`, `"dtype": "CDROM"`, `"bridges"`, `"a.iso"`} {
+	for _, want := range []string{`"cpuMode": "HOST-PASSTHROUGH"`, `"videoModel": ""`, `"dtype": "CDROM"`, `"bridges"`, `"a.iso"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("config body missing %s, got: %s", want, body)
 		}
 	}
 
 	// A domain with no middleware id: a clear refusal, not a guess.
-	code, _, body = doGetBody(on, "/api/vm/weird-name/config", nil)
+	code, _, body = doGetBody(on, "/api/vm/weird-name/config", bearer())
 	if code != http.StatusNotFound {
 		t.Errorf("config for a non-TrueNAS domain = %d %s, want 404", code, body)
 	}
 
-	code, _, _ = doGetBody(on, "/api/vm/99_ghost/config", nil)
+	code, _, _ = doGetBody(on, "/api/vm/99_ghost/config", bearer())
 	if code != http.StatusNotFound {
 		t.Errorf("config for an unknown domain = %d, want 404", code)
 	}
 
-	// Off: 503, the same honesty as every middleware read.
-	off := New(Config{Cache: cache, Log: discardLogger(), Theme: DefaultTheme})
-	if code, _, _ = doGetBody(off, "/api/vm/7_alpine_test/config", nil); code != http.StatusServiceUnavailable {
-		t.Errorf("config with integration off = %d, want 503", code)
+	// No config source: 503, the same as every middleware read.
+	off := New(Config{Truenas: adminKey(), Cache: cache, Log: discardLogger(), Theme: DefaultTheme, Token: testToken})
+	if code, _, _ = doGetBody(off, "/api/vm/7_alpine_test/config", bearer()); code != http.StatusServiceUnavailable {
+		t.Errorf("config without a source = %d, want 503", code)
 	}
 
-	// Token set: the route is in the token tier, because the device
-	// attributes carry the display password.
-	tok := New(Config{Cache: cache, Log: discardLogger(), Theme: DefaultTheme,
+	// The route needs the login, because the device attributes carry
+	// the display password.
+	tok := New(Config{Truenas: adminKey(), Cache: cache, Log: discardLogger(), Theme: DefaultTheme,
 		Wizard: wiz, VMConfig: cfg, Token: "tok-1"})
 	if code, _, _ = doGetBody(tok, "/api/vm/7_alpine_test/config", nil); code != http.StatusUnauthorized {
-		t.Errorf("anonymous config with token on = %d, want 401", code)
+		t.Errorf("anonymous config = %d, want 401", code)
 	}
 }
 
@@ -401,8 +388,9 @@ func TestISORouteChecksSHA256(t *testing.T) {
 			"iso-bytes\r\n" +
 			"--BOUND--\r\n"
 		up := &fakeUploader{}
-		s := New(Config{Cache: model.NewCache(), Log: discardLogger(), Theme: DefaultTheme, ISOs: up})
+		s := New(Config{Truenas: adminKey(), Cache: model.NewCache(), Log: discardLogger(), Theme: DefaultTheme, ISOs: up, Token: testToken})
 		req := httptest.NewRequest("POST", "/api/iso/upload", strings.NewReader(body))
+		req.Header = bearer()
 		req.Header.Set("Content-Type", `multipart/form-data; boundary="BOUND"`)
 		req.Header.Set("X-Requested-With", "pademelon")
 		rec := httptest.NewRecorder()
@@ -431,8 +419,9 @@ func TestISORouteStreamsThrough(t *testing.T) {
 		"--BOUND--\r\n"
 
 	up := &fakeUploader{}
-	s := New(Config{Cache: model.NewCache(), Log: discardLogger(), Theme: DefaultTheme, ISOs: up})
+	s := New(Config{Truenas: adminKey(), Cache: model.NewCache(), Log: discardLogger(), Theme: DefaultTheme, ISOs: up, Token: testToken})
 	req := httptest.NewRequest("POST", "/api/iso/upload", strings.NewReader(body))
+	req.Header = bearer()
 	req.Header.Set("Content-Type", `multipart/form-data; boundary="BOUND"`)
 	req.Header.Set("X-Requested-With", "pademelon")
 	rec := httptest.NewRecorder()
@@ -446,9 +435,10 @@ func TestISORouteStreamsThrough(t *testing.T) {
 
 	// No dataset in the body: refused before any bytes move.
 	up2 := &fakeUploader{}
-	s2 := New(Config{Cache: model.NewCache(), Log: discardLogger(), Theme: DefaultTheme, ISOs: up2})
+	s2 := New(Config{Truenas: adminKey(), Cache: model.NewCache(), Log: discardLogger(), Theme: DefaultTheme, ISOs: up2, Token: testToken})
 	noDs := strings.Replace(body, "tank/isos", "", 1)
 	req2 := httptest.NewRequest("POST", "/api/iso/upload", strings.NewReader(noDs))
+	req2.Header = bearer()
 	req2.Header.Set("Content-Type", `multipart/form-data; boundary="BOUND"`)
 	req2.Header.Set("X-Requested-With", "pademelon")
 	rec2 := httptest.NewRecorder()
@@ -457,8 +447,8 @@ func TestISORouteStreamsThrough(t *testing.T) {
 		t.Errorf("upload without a dataset = %d, want 400", rec2.Code)
 	}
 
-	// Token configured: anonymous is refused.
-	tok := New(Config{Cache: model.NewCache(), Log: discardLogger(), Theme: DefaultTheme, ISOs: &fakeUploader{}, Token: "tok-1"})
+	// Anonymous is refused.
+	tok := New(Config{Truenas: adminKey(), Cache: model.NewCache(), Log: discardLogger(), Theme: DefaultTheme, ISOs: &fakeUploader{}, Token: "tok-1"})
 	req3 := httptest.NewRequest("POST", "/api/iso/upload", strings.NewReader(body))
 	req3.Header.Set("Content-Type", `multipart/form-data; boundary="BOUND"`)
 	req3.Header.Set("X-Requested-With", "pademelon")

@@ -2,13 +2,9 @@
 # Start from docker-compose.yaml, then copy the lines that you need from
 # this file. documentation/configuration.md gives the full list.
 #
-# The tiers (refer to documentation/access.md):
-#   Tier 1: no TrueNAS key. The VM list, and with actions on, the power
-#           actions, trim and clock sync.
-#   Tier 2: a key with the three SNAPSHOT_* roles. Tier 1, and snapshots.
-#           docker-compose.yaml runs this tier.
-#   Tier 3: a key with FULL_ADMIN, and a login token. Tier 2, and VM
-#           create, edit and delete, the console, images and tasks.
+# Pademelon needs three things: TRUENAS_HOST, a TrueNAS API key with
+# FULL_ADMIN, and a login token. It does not start without them. Refer
+# to documentation/access.md.
 #
 # Each line that starts with "# -" is optional. Remove the "# " to use it.
 # The values in this file are the defaults, except where a comment says
@@ -42,7 +38,7 @@ services:
       - TZ=Etc/UTC
 
       # --- Login token -------------------------------------------------
-      # The power actions and tier 3 need a token. Make one with:
+      # The token is necessary. Make one with:
       #   openssl rand -hex 32
       # The token must have 16 characters or more. Give it in one of two
       # ways. A secret file keeps the value out of `docker inspect`:
@@ -52,23 +48,23 @@ services:
 
       # --- Actions -----------------------------------------------------
       # Turns on the routes that change VMs. Without it, the dashboard is
-      # read-only. Pademelon does not start with actions on and no token.
+      # read-only.
       - PADAMELON_ALLOW_ACTIONS=true
 
       # Trims all running VMs that have the agent, one VM at a time. The
       # value is a cron line (minute hour day month weekday). This example
-      # trims at 03:00 on Sunday. The minute must be one number. At tier 3,
-      # a schedule that you set in the tasks dialog wins. Refer to
+      # trims at 03:00 on Sunday. The minute must be one number. A
+      # schedule that you set in the tasks dialog wins. Refer to
       # documentation/tasks.md.
       # - PADAMELON_TRIM_SCHEDULE=0 3 * * 0
 
-      # --- TrueNAS connection (tier 2 and tier 3) ----------------------
-      # Remove these lines for tier 1. Pademelon does not start with a
-      # host and no key. Refer to documentation/truenas-service-account.md.
+      # --- TrueNAS connection ------------------------------------------
+      # Necessary. The key must have FULL_ADMIN. Refer to
+      # documentation/truenas-service-account.md.
       - TRUENAS_HOST=192.168.1.100
-      # The account that owns the key. The tier 2 account is "pademelon",
-      # the default. For a tier 3 key, set the administrator account.
-      # - TRUENAS_USER=truenas_admin
+      # The administrator account that owns the key. The default is
+      # "pademelon".
+      - TRUENAS_USER=truenas_admin
       # Give the key in one of two ways, as for the token:
       - TRUENAS_API_KEY_FILE=/run/secrets/truenas_api_key
       # - TRUENAS_API_KEY=<your API key>
@@ -78,7 +74,7 @@ services:
       # The minimum is 30s.
       # - PADAMELON_SNAPSHOT_AUTO_REFRESH=60s
 
-      # Tier 3: lets an image download from a URL connect to a private
+      # Lets an image download from a URL connect to a private
       # LAN address, for example 192.168.x.x. Set true only for a mirror
       # on your LAN.
       # - PADAMELON_IMAGE_URL_ALLOW_LAN=false

@@ -44,18 +44,18 @@ The job list is in memory only. A finished job stays for one hour. Pademelon has
 
 ## The TrueNAS connection
 
-With `-truenas-host` and an API key, Pademelon opens a second connection: JSON-RPC 2.0 over `wss://<host>/api/current`. It logs in with `auth.login_ex` and the `API_KEY_PLAIN` mechanism. TrueNAS removed its REST API, so this is the only supported API.
+With the address of TrueNAS and an API key, Pademelon opens a second connection: JSON-RPC 2.0 over `wss://<host>/api/current`. It logs in with `auth.login_ex` and the `API_KEY_PLAIN` mechanism. TrueNAS removed its REST API, so this is the only supported API.
 
 - A background loop pings TrueNAS every 60 seconds, so the status in the footer stays true. After a failure, it connects again with a pause.
-- Pademelon reads the roles of the key after the login. The roles set the tier. Refer to [access.md](access.md#tiers).
-- There are two credentials with two jobs. The login token controls who uses Pademelon. The API key limits what Pademelon can do to the NAS. You can revoke each one alone. If Pademelon is compromised, the damage is limited to the roles of the key.
+- Pademelon reads the roles of the key after the login. It stays locked until the key has `FULL_ADMIN`. One check in `internal/web/gate.go` covers each API route. Refer to [access.md](access.md#the-truenas-api-key).
+- There are two credentials with two jobs. The login token controls who uses Pademelon. The API key gives Pademelon access to the NAS. You can revoke each one alone. If Pademelon is compromised, the attacker has full control of the NAS until you revoke the key.
 
 What goes where:
 
 | Work | Path | Why |
 |---|---|---|
-| Guest data, power actions | libvirt | Fast, and works without TrueNAS. |
-| Start (with a `FULL_ADMIN` key) | TrueNAS `vm.start` | TrueNAS writes the VM definition from its device list before the start. |
+| Guest data, power actions | libvirt | Fast, and continues to work during a TrueNAS outage. |
+| Start | TrueNAS `vm.start` | TrueNAS writes the VM definition from its device list before the start. |
 | Create, edit, devices, delete | TrueNAS | TrueNAS writes each VM definition again at each start, so a libvirt change would be lost. |
 | Snapshots, zvols, tasks, images | TrueNAS | These are storage, which TrueNAS owns. |
 

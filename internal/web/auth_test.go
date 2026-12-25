@@ -17,7 +17,7 @@ import (
 // newTestServer builds a server with or without a token, as the tests need.
 func newTestServer(token string) *Server {
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	return New(Config{Cache: model.NewCache(), Log: log, Theme: DefaultTheme, Token: token})
+	return New(Config{Truenas: adminKey(), Cache: model.NewCache(), Log: log, Theme: DefaultTheme, Token: token})
 }
 
 func doGet(s *Server, path string, header http.Header) *httptest.ResponseRecorder {
@@ -37,32 +37,15 @@ func doGetBody(s *Server, path string, header http.Header) (int, *http.Response,
 	return res.StatusCode, res, rec.Body.String()
 }
 
-// TestAuthDisabledKeepsPublicTier checks that an empty token means the
-// pre-auth server: no auth-check route at all, capabilities advertising no
-// auth, and everything else reachable as before.
-func TestAuthDisabledKeepsPublicTier(t *testing.T) {
+// TestEmptyTokenRefusesPrivateRoutes checks that a server with no token
+// does not open the private routes. main refuses to start without a
+// token; this is the second protection.
+func TestEmptyTokenRefusesPrivateRoutes(t *testing.T) {
 	s := newTestServer("")
-
-	code, _, body := doGetBody(s, "/api/capabilities", nil)
-	if code != http.StatusOK {
-		t.Fatalf("capabilities = %d, want 200", code)
-	}
-	if !strings.Contains(body, `"authRequired": false`) {
-		t.Errorf("capabilities should say authRequired false, got: %s", body)
-	}
-
-	code, _, _ = doGetBody(s, "/api/auth/check", nil)
-	if code != http.StatusNotFound {
-		t.Errorf("auth/check with auth disabled = %d, want 404 (route must not exist)", code)
-	}
-	code, _, _ = doGetBody(s, "/api/auth/logout", nil)
-	if code != http.StatusNotFound {
-		t.Errorf("auth/logout with auth disabled = %d, want 404 (route must not exist)", code)
-	}
-
-	code, _, _ = doGetBody(s, "/api/vms", nil)
-	if code != http.StatusOK {
-		t.Errorf("/api/vms with auth disabled = %d, want 200 (reads stay public)", code)
+	for _, path := range []string{"/api/auth/check", "/api/vm/1_alpha/config"} {
+		if code, _, _ := doGetBody(s, path, http.Header{"Authorization": {"Bearer "}}); code != http.StatusUnauthorized {
+			t.Errorf("%s with no token configured = %d, want 401", path, code)
+		}
 	}
 }
 
@@ -88,7 +71,7 @@ func TestAuthEnabledPublicTier(t *testing.T) {
 	if code != http.StatusOK {
 		t.Fatalf("capabilities = %d, want 200", code)
 	}
-	for _, want := range []string{`"authRequired": true`, `"actions": false`, `"exec": false`} {
+	for _, want := range []string{`"actions": false`, `"exec": false`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("capabilities missing %s, got: %s", want, body)
 		}
@@ -287,7 +270,6 @@ func TestAuthMarkupSyncWithPage(t *testing.T) {
 		`type="password"`,
 		`autocomplete="current-password"`,
 		`id="btn-auth"`,
-		`caps.authRequired`,
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("index.html missing %q", want)

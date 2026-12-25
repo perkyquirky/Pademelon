@@ -6,8 +6,8 @@ Each page covers one subject. The [project README](../README.md) lists the featu
 
 - [setup.md](setup.md): install the guest agent, run the container, and check that it works.
 - [configuration.md](configuration.md): each setting, flag and timer.
-- [access.md](access.md): the three tiers, the login token, actions, and the permissions of the container.
-- [truenas-service-account.md](truenas-service-account.md): make the TrueNAS API key for tier 2 or tier 3.
+- [access.md](access.md): the API key, the login token, actions, and the permissions of the container.
+- [truenas-service-account.md](truenas-service-account.md): make the TrueNAS API key.
 
 ## Features
 

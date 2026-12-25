@@ -180,7 +180,7 @@ func TestVMCreateOmitsUnsetOptions(t *testing.T) {
 		"cores", "threads", "cpuset", "nodeset", "pin_vcpus", "enable_cpu_topology_extension",
 		"hide_from_msr", "min_memory", "bootloader_ovmf", "enable_secure_boot", "trusted_platform_module",
 		"arch_type", "machine_type", "hyperv_enlightenments", "shutdown_timeout", "suspend_on_snapshot",
-		"command_line_args", "uuid", "cpu_model", "description",
+		"command_line_args", "uuid", "cpu_model", "description", "video_model",
 	} {
 		if _, present := got[name]; present {
 			t.Errorf("payload carries %q although the operator set nothing", name)
@@ -198,7 +198,7 @@ func TestVMCreateSendsSetOptions(t *testing.T) {
 	if _, err := c.VMCreate(context.Background(), VMCreateParams{
 		Name: "tuned", MemoryMiB: 4096, VCPUs: 4, Bootloader: "UEFI", CPUMode: "HOST-PASSTHROUGH", Time: "LOCAL",
 		Cores: 2, Threads: 2, CPUSet: "0-3", MinMemoryMiB: 1024, SecureBoot: true, TPM: true,
-		MachineType: "q35", ShutdownTimeout: 120,
+		MachineType: "q35", ShutdownTimeout: 120, VideoModel: "VIRTIO",
 	}); err != nil {
 		t.Fatalf("VMCreate: %v", err)
 	}
@@ -206,7 +206,7 @@ func TestVMCreateSendsSetOptions(t *testing.T) {
 	want := map[string]any{
 		"cores": float64(2), "threads": float64(2), "cpuset": "0-3", "min_memory": float64(1024),
 		"enable_secure_boot": true, "trusted_platform_module": true, "machine_type": "q35",
-		"shutdown_timeout": float64(120),
+		"shutdown_timeout": float64(120), "video_model": "VIRTIO",
 	}
 	for key, value := range want {
 		if got[key] != value {

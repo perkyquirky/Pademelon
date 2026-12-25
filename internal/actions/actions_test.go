@@ -333,7 +333,7 @@ func TestStartGoesThroughTrueNAS(t *testing.T) {
 	active = false
 	fds, st, done = run(stopped)
 	if len(st.ids) != 0 || !fds.has("create") || !strings.Contains(done.Detail, "libvirt") {
-		t.Errorf("tier 2: vm.start ids = %v, libvirt calls = %v, detail %q; want a libvirt start with a note", st.ids, fds.calls, done.Detail)
+		t.Errorf("TrueNAS not connected: vm.start ids = %v, libvirt calls = %v, detail %q; want a libvirt start with a note", st.ids, fds.calls, done.Detail)
 	}
 
 	active = true
@@ -369,7 +369,7 @@ func TestStartVMWithoutDomain(t *testing.T) {
 	active = false
 	fds, _, done := run(StateFailed)
 	if len(fds.calls) != 0 || !strings.Contains(done.Detail, "only TrueNAS can start it") {
-		t.Errorf("tier 2: libvirt calls = %v, detail %q", fds.calls, done.Detail)
+		t.Errorf("TrueNAS not connected: libvirt calls = %v, detail %q", fds.calls, done.Detail)
 	}
 }
 

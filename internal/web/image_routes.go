@@ -22,15 +22,14 @@ const maxDownloadBody = 8 << 10
 
 // registerImageRoutes adds the download routes. A download makes
 // Pademelon fetch a URL that the user gives, so the routes need the
-// login token in all cases, also on a deployment that is open without
-// a token. They also need tier 3, as the upload does.
+// login.
 func (s *Server) registerImageRoutes(mux *http.ServeMux) {
-	if s.images == nil || s.auth.token == "" {
+	if s.images == nil {
 		return
 	}
-	mux.Handle("POST /api/image/download", s.requireToken(csrfGuard(s.tier3(http.HandlerFunc(s.handleImageDownload)))))
-	mux.Handle("GET /api/image/downloads", s.requireToken(s.tier3(http.HandlerFunc(s.handleImageDownloads))))
-	mux.Handle("POST /api/image/downloads/{id}/cancel", s.requireToken(csrfGuard(s.tier3(http.HandlerFunc(s.handleImageCancel)))))
+	mux.Handle("POST /api/image/download", s.requireToken(csrfGuard(http.HandlerFunc(s.handleImageDownload))))
+	mux.Handle("GET /api/image/downloads", s.requireToken(http.HandlerFunc(s.handleImageDownloads)))
+	mux.Handle("POST /api/image/downloads/{id}/cancel", s.requireToken(csrfGuard(http.HandlerFunc(s.handleImageCancel))))
 }
 
 // handleImageDownload starts one download. The reply is the job. The

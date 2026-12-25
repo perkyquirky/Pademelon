@@ -35,6 +35,25 @@ func definesOnStart(version string) bool {
 	return err == nil && major >= firstDefinitionsMajor
 }
 
+// firstVideoChoiceMajor is the first release with a video card for each
+// VM. The betas with the number 26 did not have it.
+const firstVideoChoiceMajor = 27
+
+// VideoModels lists the video cards that the TrueNAS release with this
+// version lets you choose for a VM. TrueNAS 27 added the choice. The
+// first entry is the one that TrueNAS uses when you choose none. On an
+// older release the result is empty.
+func VideoModels(version string) []string {
+	m := versionRE.FindStringSubmatch(version)
+	if m == nil {
+		return []string{}
+	}
+	if major, err := strconv.Atoi(m[1]); err != nil || major < firstVideoChoiceMajor {
+		return []string{}
+	}
+	return []string{"VGA", "QXL", "VIRTIO"}
+}
+
 // Definitions gives each VM as the middleware stores it, for TrueNAS 27
 // and later. On an older release the result is nil. After a failed read,
 // the result is the last good list, so that the rows do not change their
@@ -52,7 +71,7 @@ func (c *Client) Definitions() []model.VM {
 	if err != nil {
 		// Log the first failure only. The poller calls this each interval.
 		if !c.defsFailed {
-			c.log.Warn("cannot read the VM list from TrueNAS; a VM that did not start does not show. A scoped key needs the VM_READ role", "err", err)
+			c.log.Warn("cannot read the VM list from TrueNAS; a VM that did not start does not show", "err", err)
 		}
 		c.defsFailed = true
 		return c.defs

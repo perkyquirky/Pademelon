@@ -91,8 +91,8 @@ func (s *Server) handleSubmitAction(w http.ResponseWriter, r *http.Request) {
 		s.actionJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "job": job})
 		return
 	case errors.Is(err, actions.ErrMiddlewareOff):
-		// The integration is off, so the page must not show the button.
-		// Thus this is "service unavailable", not a client error.
+		// The server has no middleware client. Thus this is "service
+		// unavailable", not a client error.
 		s.actionJSON(w, http.StatusServiceUnavailable, map[string]string{"error": err.Error()})
 		return
 	default:

@@ -46,8 +46,8 @@ type Config struct {
 	Snapshots SnapshotStore
 	Jobs      JobRunner
 	VMs       func() []model.VM // the poller's last view
-	// Active tells if the scheduler may run now: tier 3 and the
-	// middleware connected. Nil means always.
+	// Active tells if the scheduler may run now: the middleware is
+	// connected with a FULL_ADMIN key. Nil means always.
 	Active   func() bool
 	Now      func() time.Time
 	Location *time.Location // the time zone for schedules and names; nil is time.Local

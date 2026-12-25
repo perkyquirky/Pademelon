@@ -30,9 +30,8 @@ import (
 // never refreshes it. Its MaxAge starts at login.
 const sessionCookieName = "pademelon_session"
 
-// authState holds the private-tier gate. token == "" means auth is off and
-// requireToken is never registered; the default path stays exactly the
-// pre-auth server.
+// authState holds the login token and the failed attempts. With an empty
+// token, requireToken refuses each request.
 type authState struct {
 	token string
 
@@ -188,31 +187,22 @@ func (s *Server) requireToken(next http.Handler) http.Handler {
 func (s *Server) handleCapabilities(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
-	tier, tierNote := s.tier()
 	enc := json.NewEncoder(w)
 	enc.SetIndent("", "  ")
 	_ = enc.Encode(map[string]any{
-		"actions":      s.actions != nil,
-		"authRequired": s.auth.token != "",
-		"exec":         false, // permanently false for now; see §4
-		"truenas":      s.truenas != nil,
-		"tier":         tier,
-		"tierNote":     tierNote,
+		"actions": s.actions != nil,
+		"exec":    false, // permanently false for now; see §4
 		// How often an open panel refetches its snapshot list, in ms.
 		// 0 means the timer is off: panels fetch on open and on the
 		// refresh button only.
 		"snapshotAutoRefreshMs": s.snapRF.Milliseconds(),
 		// guest is true when the password and SSH key routes exist.
-		// They answer only at tier 3.
-		"guest": s.guest != nil && s.auth.token != "",
+		"guest": s.guest != nil,
 		// trimSchedule describes the global trim schedule. Empty means
 		// that the schedule is off.
 		"trimSchedule": s.trimText(),
 		// trimScheduleFields holds the same schedule as fields, or null.
 		"trimScheduleFields": s.trimSchedule(),
-		// imageDownload is true when the download routes exist. They
-		// answer only at tier 3.
-		"imageDownload": s.images != nil && s.auth.token != "",
 	})
 }
 

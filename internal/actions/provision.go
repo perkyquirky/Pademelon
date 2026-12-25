@@ -39,6 +39,7 @@ type CreateVMOpts struct {
 
 	// The fields below are optional. Zero means "leave it to the
 	// middleware default".
+	VideoModel        string `json:"videoModel"` // TrueNAS 27 and later
 	Cores             int    `json:"cores"`
 	Threads           int    `json:"threads"`
 	CPUSet            string `json:"cpuset"`
@@ -464,6 +465,7 @@ func (s *Store) provisionCreate(ctx context.Context, job *Job, opts CreateVMOpts
 		Bootloader:  opts.Bootloader,
 		CPUMode:     opts.CPUMode,
 		CPUModel:    opts.CPUModel,
+		VideoModel:  opts.VideoModel,
 		Time:        opts.Time,
 
 		Cores:             opts.Cores,
@@ -796,6 +798,10 @@ func updateFields(opts UpdateVMOpts) map[string]any {
 	if opts.ShutdownTimeout > 0 {
 		fields["shutdown_timeout"] = opts.ShutdownTimeout
 	}
+	// Before TrueNAS 27, vm.update refuses the field.
+	if opts.VideoModel != "" {
+		fields["video_model"] = opts.VideoModel
+	}
 	return fields
 }
 
@@ -829,6 +835,11 @@ func normalizeVMExtras(bad error, opts *CreateVMOpts) error {
 	}
 	if opts.ShutdownTimeout != 0 && (opts.ShutdownTimeout < 5 || opts.ShutdownTimeout > 300) {
 		return fmt.Errorf("%w: shutdown timeout %d s is not between 5 and 300", bad, opts.ShutdownTimeout)
+	}
+	switch opts.VideoModel {
+	case "", "VGA", "QXL", "VIRTIO":
+	default:
+		return fmt.Errorf("%w: video card %q is not VGA, QXL or VIRTIO", bad, opts.VideoModel)
 	}
 	shapes := []struct {
 		label   string
@@ -928,6 +939,8 @@ type UpdateVMOpts struct {
 	CPUModel    string `json:"cpuModel"`
 	Time        string `json:"time"`
 	Autostart   bool   `json:"autostart"`
+	// VideoModel is empty before TrueNAS 27. Then the job leaves it out.
+	VideoModel string `json:"videoModel"`
 
 	// The fields below match vm.update on 25.10. The edit dialog sends
 	// the full form, so a zero value or an empty string is a real
@@ -995,6 +1008,7 @@ func (s *Store) SubmitVMUpdate(opts UpdateVMOpts) (*Job, error) {
 		Cores: opts.Cores, Threads: opts.Threads, CPUSet: opts.CPUSet, NodeSet: opts.NodeSet,
 		MinMemoryMiB: opts.MinMemoryMiB, ShutdownTimeout: opts.ShutdownTimeout,
 		MachineType: opts.MachineType, ArchType: opts.ArchType,
+		VideoModel: opts.VideoModel,
 	}); err != nil {
 		return nil, err
 	}

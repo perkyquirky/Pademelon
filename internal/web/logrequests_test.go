@@ -36,7 +36,7 @@ func (s *syncBuf) String() string {
 func TestLogRequestsSkipsSuccessfulReads(t *testing.T) {
 	var buf syncBuf
 	log := slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
-	s := New(Config{Cache: model.NewCache(), Log: log, Theme: DefaultTheme})
+	s := New(Config{Truenas: adminKey(), Cache: model.NewCache(), Log: log, Theme: DefaultTheme})
 	h := s.Handler()
 
 	do := func(method, path string) {

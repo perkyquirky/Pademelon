@@ -15,27 +15,25 @@ import (
 	"pademelon/internal/truenas"
 )
 
-// handleTruenasStatus tells if the middleware integration is on, and if
-// its connection is up. The route exists also when the integration is
-// off. The page must show "off" and "down" differently, and the
-// capabilities route cannot tell which one is true now.
+// handleTruenasStatus tells if the middleware connection is up, and if
+// Pademelon is locked. It answers also while Pademelon is locked, so the
+// page can show why.
 func (s *Server) handleTruenasStatus(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 
-	if s.truenas == nil {
-		s.writeJSON(w, map[string]any{"enabled": false})
-		return
-	}
-	st := s.truenas.Status()
+	st := s.truenasStatus()
+	_, reason := keyProblem(st)
 	s.writeJSON(w, map[string]any{
-		"enabled":   true,
+		// ready is true when the API routes answer. reason tells why
+		// they do not.
+		"ready":     reason == "",
+		"reason":    reason,
 		"connected": st.Connected,
 		"version":   st.Version,
 		"error":     st.Error,
 		"since":     st.Since,
 		"host":      st.Host,
-		"fullAdmin": st.FullAdmin,
 	})
 }
 
@@ -163,7 +161,10 @@ func (s *Server) handleWizard(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
-	s.writeJSON(w, map[string]any{"vms": vms, "bridges": bridges, "isos": isos, "diskImages": disks})
+	// The list is empty when this TrueNAS release has no video choice.
+	videoModels := truenas.VideoModels(s.truenasStatus().Version)
+	s.writeJSON(w, map[string]any{"vms": vms, "bridges": bridges, "isos": isos, "diskImages": disks,
+		"videoModels": videoModels})
 }
 
 // handleVMConfig collects all that the edit dialog shows when it opens.
@@ -248,8 +249,10 @@ func (s *Server) handleVMConfig(w http.ResponseWriter, r *http.Request) {
 			"cpuMode":     inst.CPUMode,
 			"cpuModel":    inst.CPUModel,
 			"time":        inst.Time,
-			"autostart":   inst.Autostart,
-			"status":      inst.Status,
+			// Empty before TrueNAS 27. Then the dialog shows no choice.
+			"videoModel": inst.VideoModel,
+			"autostart":  inst.Autostart,
+			"status":     inst.Status,
 
 			"cores":             inst.Cores,
 			"threads":           inst.Threads,

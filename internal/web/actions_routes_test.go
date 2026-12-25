@@ -70,6 +70,7 @@ func (f *fakeActions) SubmitDelete(_ context.Context, domain, snapshotID string)
 
 func newActionsTestServer(token string, submitter ActionSubmitter) *Server {
 	return New(Config{
+		Truenas: adminKey(),
 		Cache:   model.NewCache(),
 		Log:     discardLogger(),
 		Theme:   DefaultTheme,
@@ -117,7 +118,7 @@ func TestTypedNilStoreCountsAsDisabled(t *testing.T) {
 	// that panicked when used. Capabilities also said that actions were
 	// on. A typed nil must count as off, as an untyped nil does.
 	var typedNil *actions.Store
-	s := New(Config{Cache: model.NewCache(), Log: discardLogger(), Theme: DefaultTheme, Actions: typedNil})
+	s := New(Config{Truenas: adminKey(), Cache: model.NewCache(), Log: discardLogger(), Theme: DefaultTheme, Actions: typedNil})
 
 	code, _, body := doGetBody(s, "/api/capabilities", nil)
 	if code != http.StatusOK || !strings.Contains(body, `"actions": false`) {
