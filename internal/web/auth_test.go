@@ -49,6 +49,17 @@ func TestEmptyTokenRefusesPrivateRoutes(t *testing.T) {
 	}
 }
 
+// TestNASReadsNeedLogin checks that the reads that show more of the NAS
+// than the VMs refuse a request without the login.
+func TestNASReadsNeedLogin(t *testing.T) {
+	s := newTestServer(testToken)
+	for _, path := range []string{"/api/datasets", "/api/wizard", "/api/image/virtual-size", "/api/tasks"} {
+		if code, _, _ := doGetBody(s, path, nil); code != http.StatusUnauthorized {
+			t.Errorf("%s without the login = %d, want 401", path, code)
+		}
+	}
+}
+
 // TestAuthEnabledPublicTier checks the allowlist. The page, the health
 // probe and the capabilities stay open. /api/vms stays open, because the
 // reads are public by design. Only the private tier needs the token.

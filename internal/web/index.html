@@ -3062,6 +3062,12 @@ function setReady(ready) {
     document.getElementById("vms-count").textContent = "";
     return;
   }
+  document.getElementById("upgrade-missing").hidden = true;
+  // The page opened in setup mode, so it has no login button yet.
+  if (capsSetup) {
+    startAuth();
+    return;
+  }
   // TrueNAS keeps the trim schedule, so read the capabilities again.
   checkCapabilities().then(() => {
     if (capsActions && authOK) seedJobs();
@@ -3218,6 +3224,39 @@ const authDialog = document.getElementById("auth-dialog");
 const authForm = document.getElementById("auth-form");
 const authMsg = document.getElementById("auth-msg");
 let authOK = false;
+let afterLogin = null; // what the user wanted to open before the login
+
+// setAuth follows the login state. After a logout, the page drops the
+// data that needs the login.
+function setAuth(ok) {
+  authOK = ok;
+  paintAuth();
+  if (!ok) tasksData = trimData = datasetList = wizardList = null;
+  paintPanelTasks();
+}
+
+function openLogin(next) {
+  authMsg.textContent = "";
+  afterLogin = next || null;
+  authDialog.showModal();
+}
+
+// needLogin opens the login dialog when the user is not logged in. After
+// the login, next runs. The server counts each request without a login as
+// a failed attempt, so do not send a request that needs the login.
+function needLogin(next) {
+  if (authOK) return false;
+  openLogin(next);
+  return true;
+}
+
+// checkLogin throws when the server refused the login, for example after
+// a new token.
+function checkLogin(res) {
+  if (res.status !== 401) return;
+  setAuth(false);
+  throw new Error(tr("auth.log_in_first"));
+}
 
 function paintAuth() {
   btnAuth.textContent = tr(authOK ? "auth.log_out" : "common.log_in");
@@ -3257,16 +3296,14 @@ btnAuth.addEventListener("click", async () => {
     } catch (e) {
       // The page cannot reach the server. Clear the state in the page, so that the UI shows the logout.
     }
-    authOK = false;
-    paintAuth();
+    setAuth(false);
     return;
   }
-  authMsg.textContent = "";
-  authDialog.showModal();
+  openLogin();
 });
 document.getElementById("auth-cancel").addEventListener("click", () => authDialog.close());
 // The token does not stay in the page after the dialog closes.
-authDialog.addEventListener("close", () => authForm.reset());
+authDialog.addEventListener("close", () => { authForm.reset(); afterLogin = null; });
 
 authForm.addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -3278,12 +3315,13 @@ authForm.addEventListener("submit", async (e) => {
       headers: { Authorization: "Bearer " + token },
     });
     if (res.ok) {
-      authOK = true;
-      paintAuth();
+      const next = afterLogin;
+      setAuth(true);
       authDialog.close();
       // Get the data that needs the login.
       if (capsReady && capsActions) seedJobs();
       if (capsReady && selectedDomain) refreshTasks();
+      if (next) next();
     } else {
       authMsg.textContent = tr("auth.wrong_token");
     }
@@ -3299,12 +3337,14 @@ async function startAuth() {
   if (capsSetup) return;
   try {
     const chk = await fetch("/api/auth/check", { cache: "no-store" });
-    authOK = chk.ok;
+    setAuth(chk.ok);
   } catch (e) {
     // The button still shows, so the user can log in later.
   }
   btnAuth.hidden = false;
   paintAuth();
+  // The user can open a VM before this check ends.
+  if (capsReady && authOK && selectedDomain) refreshTasks();
   // Pick up jobs that were already in flight when this page loaded.
   if (capsReady && capsActions && authOK) seedJobs();
 }
@@ -3405,6 +3445,7 @@ async function fetchDatasets() {
   showDatasetsLoading();
   try {
     const res = await fetch("/api/datasets", { cache: "no-store" });
+    checkLogin(res);
     if (!res.ok) throw new Error(serverText((await res.text()).trim()));
     const body = await res.json();
     datasetList = body.datasets || [];
@@ -3449,8 +3490,8 @@ function rememberLocation(sel, key, msg) {
 
 document.getElementById("btn-settings").addEventListener("click", () => {
   settingsMsg.textContent = "";
-  // While Pademelon is locked, the list request fails.
-  const locations = !!capsReady;
+  // The list of datasets needs the login, and an unlocked server.
+  const locations = !!capsReady && authOK;
   document.getElementById("settings-locations").hidden = !locations;
   settingsDialog.showModal();
   if (locations && datasetList === null) loadDatasets();
@@ -3848,13 +3889,15 @@ function paintImageLocation() {
     : tr("images.no_location");
 }
 
-btnImages.addEventListener("click", () => {
+btnImages.addEventListener("click", openImages);
+function openImages() {
+  if (needLogin(openImages)) return;
   if (!imgBusy) imgMsg("");
   imagesDialog.showModal();
   paintImageLocation();
   paintImageSource();
   pollDownloads();
-});
+}
 imagesDialog.addEventListener("close", () => clearTimeout(imgPoll));
 document.getElementById("images-close").addEventListener("click", () => imagesDialog.close());
 imgSource.addEventListener("change", paintImageSource);
@@ -4785,6 +4828,7 @@ async function loadWizardList() {
   try {
     const qs = image ? "?image=" + encodeURIComponent(image) : "";
     const res = await fetch("/api/wizard" + qs, { cache: "no-store" });
+    checkLogin(res);
     if (!res.ok) throw new Error(serverText((await res.text()).trim()));
     wizardList = await res.json();
     wizardImage = image;
@@ -4795,6 +4839,7 @@ async function loadWizardList() {
 }
 
 async function openWizard() {
+  if (needLogin(openWizard)) return;
   createMsg.textContent = "";
   // No create before the lists load: the request would have no installer,
   // no disk and no NIC.
@@ -4810,6 +4855,10 @@ async function openWizard() {
   // wizard: the zvol picker stays on its placeholder, and the message
   // tells why.
   const dsFailure = datasetList === null ? await loadDatasets() : "";
+  if (!wizardList) { // the login ended between the two requests
+    createMsg.textContent = dsFailure;
+    return;
+  }
   paintWizard();
   if (dsFailure) createMsg.textContent = dsFailure;
 }
@@ -4868,6 +4917,7 @@ async function diskImagePicked(sel, sizeInput, note, dataset) {
   try {
     const res = await fetch("/api/image/virtual-size?dataset=" + encodeURIComponent(dataset) +
       "&name=" + encodeURIComponent(name), { cache: "no-store" });
+    checkLogin(res);
     if (!res.ok) throw new Error(serverText((await res.text()).trim()) || "HTTP " + res.status);
     bytes = (await res.json()).size || 0;
   } catch (err) {
@@ -4972,6 +5022,7 @@ cloneSource.addEventListener("change", paintCloneDisks);
 cloneNameInput.addEventListener("input", followCloneName);
 
 async function openClone() {
+  if (needLogin(openClone)) return;
   cloneMsg.textContent = "";
   cloneSubmit.disabled = true;
   cloneDialog.showModal();
@@ -5820,15 +5871,17 @@ let trimData = null;   // the last /api/trim-schedule reply; null when there is 
 let tfEditing = 0;     // the task id the form edits; 0 makes a new task
 
 async function refreshTasks() {
+  if (!authOK) { paintPanelTasks(); return; }
   try {
     const res = await fetch("/api/tasks", { cache: "no-store" });
+    checkLogin(res);
     if (!res.ok) throw new Error(serverText((await res.text()).trim()) || ("HTTP " + res.status));
     tasksData = await res.json();
   } catch (err) {
     tasksData = { error: err.message };
   }
   // The trim loop runs only with actions on.
-  if (capsActions) {
+  if (capsActions && authOK) {
     try {
       const res = await fetch("/api/trim-schedule", { cache: "no-store" });
       trimData = res.ok ? await res.json() : res.status === 404 ? null : { error: serverText((await res.text()).trim()) || ("HTTP " + res.status) };
@@ -5938,6 +5991,7 @@ function paintPanelTasks() { keepFocus(() => paintPanelTasksNow()); }
 function paintPanelTasksNow() {
   const host = document.querySelector("#detail .tasklist");
   if (!host || !selectedDomain) return;
+  if (!authOK) { host.innerHTML = `<div class="note">${trh("auth.log_in_first")}</div>`; return; }
   if (!tasksData) { host.innerHTML = `<div class="note">${trh("common.loading")}</div>`; return; }
   if (tasksData.error) { host.innerHTML = `<div class="note warn">${trh("task.load_failed", { err: tasksData.error })}</div>`; return; }
   const mine = (tasksData.tasks || []).filter(t => (t.vms || []).includes(selectedDomain));
@@ -5947,12 +6001,14 @@ function paintPanelTasksNow() {
   host.innerHTML = html;
 }
 
-btnTasks.addEventListener("click", () => {
+btnTasks.addEventListener("click", openTasks);
+function openTasks() {
+  if (needLogin(openTasks)) return;
   tasksMsg.textContent = "";
   tasksDialog.showModal();
   paintTasksDialog();
   refreshTasks();
-});
+}
 document.getElementById("tasks-close").addEventListener("click", () => tasksDialog.close());
 document.getElementById("tasks-add").addEventListener("click", () => openTaskForm(null, ""));
 
@@ -6121,7 +6177,8 @@ async function onTaskClick(e) {
   if (add) {
     const vm = latestVMs.find(v => v.domain === add.dataset.taskAdd);
     const first = vm && (vm.disks || []).map(d => d.source || "").find(src => src.startsWith("/dev/zvol/"));
-    openTaskForm(null, first ? first.slice("/dev/zvol/".length) : "");
+    const open = () => openTaskForm(null, first ? first.slice("/dev/zvol/".length) : "");
+    if (!needLogin(open)) open();
     return;
   }
   const edit = e.target.closest("[data-task-edit]");
@@ -6637,12 +6694,8 @@ async function apiSubmit(path, opts) {
     cache: "no-store",
     headers: { "X-Requested-With": "pademelon" },
   });
-  if (res.status === 401) {
-    authOK = false;
-    paintAuth();
-    authDialog.showModal();
-    throw new Error(tr("auth.log_in_first"));
-  }
+  if (res.status === 401) openLogin();
+  checkLogin(res);
   if (!res.ok) {
     let msg = "HTTP " + res.status;
     // Most routes answer {"error": ...}; the key gate and a few others

@@ -28,7 +28,13 @@ After TrueNAS confirmed the key, a lost connection does not lock Pademelon. The 
 
 ## The login token
 
-The token is necessary. The routes that change a VM or show a secret need the login. The VM list stays open without a login, by design.
+The token is necessary. These need the login:
+
+- each change to a VM or to the NAS;
+- the console and the edit dialog, because they show the console password;
+- the lists of datasets, ISOs, disk images and snapshot tasks.
+
+The VM list, the guest data, the raw XML and the snapshots of each VM stay open without a login, by design. The raw XML and the disk list show the zvol paths of the VM.
 
 1. Make a token with `openssl rand -hex 32`, or use a password that you choose. It must have 16 characters or more.
 2. Give the token to the container. Use one of these, in this order of priority:

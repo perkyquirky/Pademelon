@@ -185,22 +185,22 @@ func (f *fakeWizard) VirtualSize(ctx context.Context, dataset, name string) (int
 
 func TestWizardRoute(t *testing.T) {
 	// Off: the route answers 503 like every other middleware read.
-	off := New(Config{Truenas: adminKey(), Cache: model.NewCache(), Log: discardLogger(), Theme: DefaultTheme})
-	code, _, body := doGetBody(off, "/api/wizard", nil)
+	off := New(Config{Token: testToken, Truenas: adminKey(), Cache: model.NewCache(), Log: discardLogger(), Theme: DefaultTheme})
+	code, _, body := doGetBody(off, "/api/wizard", bearer())
 	if code != http.StatusServiceUnavailable {
 		t.Errorf("wizard with integration off = %d %s, want 503", code, body)
 	}
 
 	// On: the three lists flow through, and a missing image location
 	// answers an empty ISO list rather than an error.
-	on := New(Config{Truenas: adminKey(), Cache: model.NewCache(), Log: discardLogger(), Theme: DefaultTheme,
+	on := New(Config{Token: testToken, Truenas: adminKey(), Cache: model.NewCache(), Log: discardLogger(), Theme: DefaultTheme,
 		Wizard: &fakeWizard{
 			vms:     []truenas.VMRow{{ID: 7, Name: "alpine_test", Status: "RUNNING"}},
 			bridges: []string{"br0"},
 			isos:    []string{"install.iso"},
 			disks:   []truenas.DiskImage{{Name: "haos.qcow2", Size: 400 << 20}},
 		}})
-	code, _, body = doGetBody(on, "/api/wizard", nil)
+	code, _, body = doGetBody(on, "/api/wizard", bearer())
 	if code != http.StatusOK {
 		t.Fatalf("wizard without an image location = %d, want 200", code)
 	}
@@ -210,30 +210,30 @@ func TestWizardRoute(t *testing.T) {
 		}
 	}
 
-	code, _, body = doGetBody(on, "/api/wizard?image=tank/isos", nil)
+	code, _, body = doGetBody(on, "/api/wizard?image=tank/isos", bearer())
 	if code != http.StatusOK || !strings.Contains(body, `"install.iso"`) || !strings.Contains(body, `"haos.qcow2"`) {
 		t.Errorf("wizard with an image location = %d %s, want the ISO and the disk image listed", code, body)
 	}
 
 	// The video card choice needs TrueNAS 27.
 	for version, want := range map[string]string{"25.10.5": `"videoModels": []`, "27.0.1": `"VIRTIO"`} {
-		s := New(Config{Truenas: &fakeTruenas{st: truenas.Status{Connected: true, RolesKnown: true, FullAdmin: true, Version: version}},
+		s := New(Config{Token: testToken, Truenas: &fakeTruenas{st: truenas.Status{Connected: true, RolesKnown: true, FullAdmin: true, Version: version}},
 			Cache: model.NewCache(), Log: discardLogger(), Theme: DefaultTheme, Wizard: &fakeWizard{}})
-		if _, _, body := doGetBody(s, "/api/wizard", nil); !strings.Contains(body, want) {
+		if _, _, body := doGetBody(s, "/api/wizard", bearer()); !strings.Contains(body, want) {
 			t.Errorf("wizard on %s = %s, want %s", version, body, want)
 		}
 	}
 
 	// The disk size of an image, for the size field of a new disk.
-	code, _, body = doGetBody(on, "/api/image/virtual-size?dataset=tank/isos&name=haos.qcow2", nil)
+	code, _, body = doGetBody(on, "/api/image/virtual-size?dataset=tank/isos&name=haos.qcow2", bearer())
 	if code != http.StatusOK || !strings.Contains(body, `"size": 21474836480`) {
 		t.Errorf("virtual size = %d %s, want 20 GiB", code, body)
 	}
 
 	// On but the middleware refused: the reason is the answer.
-	refused := New(Config{Truenas: adminKey(), Cache: model.NewCache(), Log: discardLogger(), Theme: DefaultTheme,
+	refused := New(Config{Token: testToken, Truenas: adminKey(), Cache: model.NewCache(), Log: discardLogger(), Theme: DefaultTheme,
 		Wizard: &fakeWizard{err: errors.New("[Errno 13] call not permitted")}})
-	code, _, body = doGetBody(refused, "/api/wizard?image=tank/isos", nil)
+	code, _, body = doGetBody(refused, "/api/wizard?image=tank/isos", bearer())
 	if code != http.StatusBadGateway {
 		t.Errorf("refused wizard = %d, want 502", code)
 	}
@@ -255,16 +255,16 @@ func (f *fakeDatasets) Datasets(context.Context) ([]string, error) {
 func TestDatasetsRoute(t *testing.T) {
 	// Off: the route answers 503 with a reason, as the snapshot sweep
 	// does. The settings dialog shows the reason, not a list.
-	off := New(Config{Truenas: adminKey(), Cache: model.NewCache(), Log: discardLogger(), Theme: DefaultTheme})
-	code, _, body := doGetBody(off, "/api/datasets", nil)
+	off := New(Config{Token: testToken, Truenas: adminKey(), Cache: model.NewCache(), Log: discardLogger(), Theme: DefaultTheme})
+	code, _, body := doGetBody(off, "/api/datasets", bearer())
 	if code != http.StatusServiceUnavailable {
 		t.Errorf("datasets with integration off = %d %s, want 503", code, body)
 	}
 
 	// On: the names flow through as the dialog's two pickers expect.
-	on := New(Config{Truenas: adminKey(), Cache: model.NewCache(), Log: discardLogger(), Theme: DefaultTheme,
+	on := New(Config{Token: testToken, Truenas: adminKey(), Cache: model.NewCache(), Log: discardLogger(), Theme: DefaultTheme,
 		Datasets: &fakeDatasets{out: []string{"nvme", "nvme/vms"}}})
-	code, _, body = doGetBody(on, "/api/datasets", nil)
+	code, _, body = doGetBody(on, "/api/datasets", bearer())
 	if code != http.StatusOK {
 		t.Fatalf("datasets = %d, want 200", code)
 	}
@@ -275,9 +275,9 @@ func TestDatasetsRoute(t *testing.T) {
 	}
 
 	// On but the middleware refused the call: the reason is the answer.
-	refused := New(Config{Truenas: adminKey(), Cache: model.NewCache(), Log: discardLogger(), Theme: DefaultTheme,
+	refused := New(Config{Token: testToken, Truenas: adminKey(), Cache: model.NewCache(), Log: discardLogger(), Theme: DefaultTheme,
 		Datasets: &fakeDatasets{err: errors.New("[Errno 13] call not permitted")}})
-	code, _, body = doGetBody(refused, "/api/datasets", nil)
+	code, _, body = doGetBody(refused, "/api/datasets", bearer())
 	if code != http.StatusBadGateway {
 		t.Errorf("refused datasets = %d, want 502", code)
 	}

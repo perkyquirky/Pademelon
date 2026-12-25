@@ -35,6 +35,7 @@ Pademelon 2.0 needs all three of these:
 ### Changed
 
 - The three integration tiers are gone. Pademelon has one level of access. It stays locked until TrueNAS confirms that the API key has `FULL_ADMIN`, and the page shows the reason.
+- The lists of datasets, ISOs, disk images and snapshot tasks need the login. Before, each device on the network could read them.
 - The header buttons wrap to a second line when they do not fit.
 - A stopped VM box shows a different background, not faded text.
 - Muted text in the bento and dracula themes has more contrast. Accent text and the focus outline in 5 themes also have more contrast.

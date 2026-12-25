@@ -157,9 +157,7 @@ func TestResolveTokenRejectsEmpty(t *testing.T) {
 
 // TestResolveAllowActions checks the flag and the environment variable of
 // the action switch. The flag is the default, and the environment variable
-// overrides it. A bad value is an error, not a silent false. main has the
-// rule that refuses actions without a token. The live checklist tests it,
-// because it is two lines of os.Exit.
+// overrides it. A bad value is an error, not a silent false.
 func TestResolveAllowActions(t *testing.T) {
 	tests := []struct {
 		name    string

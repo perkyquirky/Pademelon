@@ -112,7 +112,7 @@ func TestTasksRoute(t *testing.T) {
 		{Domain: "5_win", Disks: []model.Disk{{Source: "/dev/zvol/nvme/win-disk1"}}},
 	}})
 	when := time.Date(2026, 12, 8, 3, 0, 0, 0, time.UTC)
-	s := New(Config{Truenas: adminKey(), Cache: cache, Log: discardLogger(), Theme: DefaultTheme,
+	s := New(Config{Token: testToken, Truenas: adminKey(), Cache: cache, Log: discardLogger(), Theme: DefaultTheme,
 		Tasks: &fakeTasks{
 			snaps: []truenas.SnapshotTask{
 				{ID: 1, Dataset: "tank/vms", Recursive: true, Enabled: true, NamingSchema: "auto-%Y-%m-%d_%H-%M",
@@ -124,7 +124,7 @@ func TestTasksRoute(t *testing.T) {
 		},
 		TaskRuns: fakeRuns{2: {When: when, State: "FINISHED"}},
 	})
-	code, _, body := doGetBody(s, "/api/tasks", nil)
+	code, _, body := doGetBody(s, "/api/tasks", bearer())
 	if code != http.StatusOK {
 		t.Fatalf("tasks = %d %s", code, body)
 	}
@@ -155,8 +155,8 @@ func TestTasksRoute(t *testing.T) {
 		t.Errorf("replication covers %v, want 4_alpine", vms)
 	}
 
-	off := New(Config{Truenas: adminKey(), Cache: cache, Log: discardLogger(), Theme: DefaultTheme})
-	if code, _, _ := doGetBody(off, "/api/tasks", nil); code != http.StatusServiceUnavailable {
+	off := New(Config{Token: testToken, Truenas: adminKey(), Cache: cache, Log: discardLogger(), Theme: DefaultTheme})
+	if code, _, _ := doGetBody(off, "/api/tasks", bearer()); code != http.StatusServiceUnavailable {
 		t.Errorf("no tasks source = %d, want 503", code)
 	}
 }

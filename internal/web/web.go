@@ -1,7 +1,8 @@
 // Package web serves the dashboard.
 //
-// The read tier is GET only and needs no login. Every read handler reads
-// from the cache. Nothing in a request ever reaches libvirt: the poller
+// The read tier is GET only and needs no login. It shows the VMs. The
+// reads of the datasets, the image files and the snapshot tasks need the
+// login (see auth.go). Every handler of the read tier reads from the cache. Nothing in a request ever reaches libvirt: the poller
 // collects, and the handlers serve. /api/vm/{name}/xml and
 // /api/vm/{name}/display have a domain name in the URL. Both serve the
 // poller's copy: the raw XML and the parsed console. Both give 404 for a
@@ -287,10 +288,12 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/truenas", s.handleTruenasStatus)
 	mux.HandleFunc("GET /api/vm/{name}/snapshots", s.handleVMSnapshots)
 	mux.HandleFunc("POST /api/refresh-snapshots", s.handleRefreshSnapshots)
-	mux.HandleFunc("GET /api/datasets", s.handleDatasets)
-	mux.HandleFunc("GET /api/wizard", s.handleWizard)
-	mux.HandleFunc("GET /api/image/virtual-size", s.handleVirtualSize)
-	mux.HandleFunc("GET /api/tasks", s.handleTasks)
+	// These reads show more of the NAS than the VMs: the datasets, the
+	// image files and the snapshot tasks. Thus they need the login.
+	mux.Handle("GET /api/datasets", s.requireToken(http.HandlerFunc(s.handleDatasets)))
+	mux.Handle("GET /api/wizard", s.requireToken(http.HandlerFunc(s.handleWizard)))
+	mux.Handle("GET /api/image/virtual-size", s.requireToken(http.HandlerFunc(s.handleVirtualSize)))
+	mux.Handle("GET /api/tasks", s.requireToken(http.HandlerFunc(s.handleTasks)))
 	mux.HandleFunc("GET /console", s.handleConsole)
 	mux.HandleFunc("GET /i18n.js", handleI18nJS)
 	mux.Handle("GET /novnc/", http.StripPrefix("/novnc/", http.FileServer(http.FS(novncSub))))
