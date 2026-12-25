@@ -1,7 +1,9 @@
 package web
 
 import (
+	"log/slog"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -85,5 +87,42 @@ func TestSecurityHeaders(t *testing.T) {
 		if got := res.Header.Get(h); got != want {
 			t.Errorf("%s = %q, want %q", h, got, want)
 		}
+	}
+}
+
+// A server with a missing setting serves the page and tells what is
+// missing. It gives no VM data and reports that it is not healthy.
+func TestSetupMode(t *testing.T) {
+	h := New(Config{
+		Cache:   model.NewCache(),
+		Log:     slog.New(slog.DiscardHandler),
+		Missing: []string{"TRUENAS_HOST"},
+	}).Handler()
+	get := func(path string) (int, string) {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		return rec.Code, rec.Body.String()
+	}
+
+	for path, want := range map[string]int{
+		"/":                 http.StatusOK,
+		"/api/vms":          http.StatusServiceUnavailable,
+		"/api/settings":     http.StatusServiceUnavailable,
+		"/healthz":          http.StatusServiceUnavailable,
+		"/api/truenas":      http.StatusOK,
+		"/api/capabilities": http.StatusOK,
+	} {
+		if code, _ := get(path); code != want {
+			t.Errorf("GET %s = %d, want %d", path, code, want)
+		}
+	}
+	_, body := get("/api/truenas")
+	for _, want := range []string{`"ready": false`, `"TRUENAS_HOST"`, setupReason} {
+		if !strings.Contains(body, want) {
+			t.Errorf("/api/truenas lacks %q: %s", want, body)
+		}
+	}
+	if _, body := get("/api/capabilities"); !strings.Contains(body, `"setup": true`) {
+		t.Errorf("/api/capabilities lacks setup: %s", body)
 	}
 }

@@ -57,6 +57,7 @@ const themePlaceholder = `data-theme="` + DefaultTheme + `"`
 
 // Server wires the cache to HTTP.
 type Server struct {
+	missing  []string // see Config.Missing
 	cache    *model.Cache
 	log      *slog.Logger
 	theme    string
@@ -202,6 +203,11 @@ type Config struct {
 	TaskRuns TaskScheduler
 	Zvols    ZvolSubmitter
 
+	// Missing names the necessary settings that have no value. With one
+	// or more, the server is in setup mode: it serves the page, which
+	// tells what to set, and no VM data.
+	Missing []string
+
 	// SnapshotAutoRefresh is how often an open panel fetches its
 	// snapshot list again. The capabilities route tells the page. Zero
 	// turns the timer off. The panel still fetches when it opens and
@@ -245,6 +251,7 @@ func New(cfg Config) *Server {
 	}
 	return &Server{
 		cache:    cfg.Cache,
+		missing:  cfg.Missing,
 		log:      cfg.Log,
 		theme:    cfg.Theme,
 		auth:     authState{token: cfg.Token, failures: make(map[string]*authFailure)},
@@ -542,6 +549,11 @@ func (s *Server) handleRefresh(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	snap := s.cache.Get()
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	if len(s.missing) > 0 {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_, _ = w.Write([]byte("not set up\n"))
+		return
+	}
 	if !snap.Connected {
 		w.WriteHeader(http.StatusServiceUnavailable)
 		_, _ = w.Write([]byte("libvirt disconnected\n"))

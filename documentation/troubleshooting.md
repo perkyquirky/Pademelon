@@ -8,6 +8,10 @@ This page lists the usual problems and their fixes first. Then it gives the shel
 
 Pademelon refuses some settings at start. The last log line tells the problem. [configuration.md](configuration.md#settings) lists each case.
 
+### The page says "Pademelon is not set up"
+
+A necessary setting is missing. The page and the log name it. Set it in the compose file, then start the container again. [access.md](access.md#the-truenas-api-key) lists the settings.
+
 ### The header is red, or says "libvirt disconnected"
 
 libvirt refused the connection. Make sure that:

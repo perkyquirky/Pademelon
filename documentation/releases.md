@@ -66,6 +66,15 @@ A version has three numbers: `MAJOR.MINOR.PATCH`, for example `1.4.2`.
 
 To see the last release, run `git describe --tags --abbrev=0 stable`.
 
+## Tell users about a breaking change
+
+Do these things before a release that breaks an existing setup:
+
+- Start the `CHANGELOG.md` section of the version with the upgrade notes. Use full URLs for links, because the release page breaks relative links.
+- Change the text of the notice in `internal/web/index.html` and the `upgrade.*` keys of the translations.
+- Change `UPGRADE_NOTICE` in `internal/web/index.html`. Each browser then shows the notice again.
+- Change the notice in the start log in `cmd/pademelon/main.go`.
+
 ## Make a release
 
 Do these steps in the folder of the repository.

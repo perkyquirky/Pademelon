@@ -115,13 +115,6 @@ func main() {
 		os.Exit(2)
 	}
 
-	// The token is necessary. The API key has FULL_ADMIN, so without a
-	// login each device on the network could control the NAS.
-	if token == "" {
-		fmt.Fprintln(os.Stderr, "pademelon: a login token is necessary: set PADAMELON_TOKEN or PADAMELON_TOKEN_FILE; generate one with: openssl rand -hex 32")
-		os.Exit(2)
-	}
-
 	// The action flag also reads the environment, for compose parity with
 	// the token.
 	actionsOn, err := resolveAllowActions(*allowActions)
@@ -130,22 +123,15 @@ func main() {
 		os.Exit(2)
 	}
 	// Middleware resolution follows the same shapes as the token: flag,
-	// then environment, then Docker-secrets file. The host and the key are
-	// necessary. The key must have FULL_ADMIN; only TrueNAS can tell, so
-	// the web layer checks the role after the login.
+	// then environment, then Docker-secrets file. The token, the host and
+	// the key are necessary; missingSettings checks them below. The key
+	// must have FULL_ADMIN; only TrueNAS can tell, so the web layer checks
+	// the role after the login.
 	truenasAddr := resolveTruenasHost(*truenasHost)
 	truenasUsername := resolveTruenasUser(*truenasUser)
 	tnKey, tnKeySource, err := resolveTruenasKey(*truenasKey)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "pademelon: %v\n", err)
-		os.Exit(2)
-	}
-	if truenasAddr == "" {
-		fmt.Fprintln(os.Stderr, "pademelon: the address of TrueNAS is necessary: set TRUENAS_HOST")
-		os.Exit(2)
-	}
-	if tnKey == "" {
-		fmt.Fprintln(os.Stderr, "pademelon: a TrueNAS API key with FULL_ADMIN is necessary: set TRUENAS_API_KEY_FILE or TRUENAS_API_KEY; see documentation/truenas-service-account.md")
 		os.Exit(2)
 	}
 
@@ -188,6 +174,30 @@ func main() {
 		"agent_timeout_s", int64(*agentTimeout/time.Second),
 		"stats_period_s", int64(*statsPeriod/time.Second),
 	)
+	// This release changed the necessary settings. Tell it at each start,
+	// because the program cannot know that it was upgraded.
+	log.Info("Pademelon 2.0 needs TRUENAS_HOST, a TrueNAS API key with FULL_ADMIN and a login token", "release_notes", web.NoticeURL)
+
+	// Without a necessary setting, do not stop: a container that stops
+	// shows nothing in the browser. Serve only the page that tells what
+	// to set. It gives no VM data.
+	if missing := missingSettings(token, truenasAddr, tnKey); len(missing) > 0 {
+		log.Error("Pademelon is not set up: it serves only a notice page", "missing", strings.Join(missingNames(missing), ", "))
+		for _, m := range missing {
+			log.Error(m.fix)
+		}
+		log.Error("to stay on 1.x, use the image tag 1.1", "release_notes", web.NoticeURL)
+		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+		defer stop()
+		serve(ctx, stop, *listen, web.New(web.Config{
+			Cache:   model.NewCache(),
+			Log:     log,
+			Theme:   *theme,
+			Missing: missingNames(missing),
+		}).Handler(), log)
+		return
+	}
+
 	log.Info("private routes require the login token", "token_from", tokenSource, "cookie_days", int64(clocks.SessionCookieMaxAge/(24*time.Hour)))
 	if actionsOn {
 		log.Info("action routes enabled", "timeout", clocks.ActionTimeout.String())
@@ -381,31 +391,37 @@ func main() {
 		log.Warn("image downloads can connect to private LAN addresses (PADAMELON_IMAGE_URL_ALLOW_LAN)")
 	}
 
+	handler := web.New(web.Config{
+		Cache:               cache,
+		Log:                 log,
+		Theme:               *theme,
+		Token:               token,
+		Nudge:               nudge,
+		Actions:             actionStore,
+		Truenas:             tn,
+		Snaps:               snapService,
+		Datasets:            tn,
+		Wizard:              tn,
+		VMConfig:            tn,
+		ISOs:                tn,
+		Images:              imageFetcher,
+		VMs:                 vmSubmitter,
+		Guest:               guestJobs,
+		Trim:                trimControl(trimLoop),
+		Tasks:               tn,
+		TaskJobs:            taskJobs,
+		TaskRuns:            taskRuns,
+		Zvols:               zvolJobs,
+		SnapshotAutoRefresh: snapshotRefresh,
+	}).Handler()
+	serve(ctx, stop, *listen, handler, log)
+}
+
+// serve runs the HTTP server until ctx is done, then shuts it down.
+func serve(ctx context.Context, stop context.CancelFunc, listen string, handler http.Handler, log *slog.Logger) {
 	srv := &http.Server{
-		Addr: *listen,
-		Handler: web.New(web.Config{
-			Cache:               cache,
-			Log:                 log,
-			Theme:               *theme,
-			Token:               token,
-			Nudge:               nudge,
-			Actions:             actionStore,
-			Truenas:             tn,
-			Snaps:               snapService,
-			Datasets:            tn,
-			Wizard:              tn,
-			VMConfig:            tn,
-			ISOs:                tn,
-			Images:              imageFetcher,
-			VMs:                 vmSubmitter,
-			Guest:               guestJobs,
-			Trim:                trimControl(trimLoop),
-			Tasks:               tn,
-			TaskJobs:            taskJobs,
-			TaskRuns:            taskRuns,
-			Zvols:               zvolJobs,
-			SnapshotAutoRefresh: snapshotRefresh,
-		}).Handler(),
+		Addr:              listen,
+		Handler:           handler,
 		ReadHeaderTimeout: clocks.HeaderReadTimeout,
 		// Closes idle keep-alive connections. Read and write timeouts
 		// stay off: ISO uploads and console websockets run for a long
@@ -737,6 +753,38 @@ func resolveTrimSchedule(flagValue string) (string, *schedule.Schedule, error) {
 		return "", nil, fmt.Errorf("trim schedule %q: %w", line, err)
 	}
 	return line, &sched, nil
+}
+
+// missingSetting is a necessary setting that has no value.
+type missingSetting struct {
+	name string // the variable, for the page
+	fix  string // what to do, for the log
+}
+
+// missingSettings lists the necessary settings that have no value.
+func missingSettings(token, host, key string) []missingSetting {
+	var missing []missingSetting
+	if token == "" {
+		missing = append(missing, missingSetting{"PADAMELON_TOKEN",
+			"set PADAMELON_TOKEN_FILE or PADAMELON_TOKEN; make a token with: openssl rand -hex 32"})
+	}
+	if host == "" {
+		missing = append(missing, missingSetting{"TRUENAS_HOST",
+			"set TRUENAS_HOST to the address of your NAS"})
+	}
+	if key == "" {
+		missing = append(missing, missingSetting{"TRUENAS_API_KEY",
+			"set TRUENAS_API_KEY_FILE or TRUENAS_API_KEY to an API key with FULL_ADMIN, and TRUENAS_USER to its account"})
+	}
+	return missing
+}
+
+func missingNames(missing []missingSetting) []string {
+	names := make([]string, 0, len(missing))
+	for _, m := range missing {
+		names = append(names, m.name)
+	}
+	return names
 }
 
 // adminConnected tells if TrueNAS is connected and the API key has

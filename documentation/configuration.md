@@ -43,9 +43,10 @@ Rules for the values:
 - A boolean variable takes `true`, `false`, `1` or `0`. Other values stop the start with an error.
 - If you change `-listen`, change the `HEALTHCHECK` line in the Dockerfile too. If you do not, Docker probes the old port.
 
+Without a login token, a TrueNAS address or an API key, Pademelon starts in setup mode. Refer to [access.md](access.md#the-truenas-api-key).
+
 Pademelon refuses to start for these settings. The log line tells the problem:
 
-- No login token, no TrueNAS address or no API key.
 - A token shorter than 16 characters, or the example value `change-me-to-your-generated-token`.
 - `-snapshot-auto-refresh` between `0s` and `30s`.
 - A theme name that does not exist.

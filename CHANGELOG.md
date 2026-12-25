@@ -6,16 +6,31 @@ To make a release, refer to [documentation/releases.md](documentation/releases.m
 
 ## [Unreleased]
 
+## [2.0.0]
+
 ### Upgrade notes
 
-- **This release changes what you need.** Pademelon now needs `TRUENAS_HOST`, a TrueNAS API key with `FULL_ADMIN` and a login token. It does not start without all three.
-- A setup without a TrueNAS key, or with the scoped `SNAPSHOT_*` key, does not work after the upgrade. Make an administrator key and set `TRUENAS_USER`. Refer to [documentation/truenas-service-account.md](documentation/truenas-service-account.md).
+> [!WARNING]
+> **Read this before you upgrade from 1.x.** A 1.x setup can stop working.
+
+Pademelon 2.0 needs all three of these:
+
+| Setting | Value |
+|---|---|
+| `TRUENAS_HOST` | The address of your NAS. |
+| `TRUENAS_API_KEY_FILE` or `TRUENAS_API_KEY` | A TrueNAS API key with `FULL_ADMIN`. Set `TRUENAS_USER` to the account of the key. |
+| `PADAMELON_TOKEN_FILE` or `PADAMELON_TOKEN` | A login token of 16 characters or more. |
+
+- A setup without a TrueNAS key, or with the scoped `SNAPSHOT_*` key, does not work after the upgrade. Refer to [how to make the key](https://github.com/perkyquirky/Pademelon/blob/v2.0.0/documentation/truenas-service-account.md).
+- If a setting is missing, the page and the container log name it. Pademelon shows no VMs until you set it.
+- To stay on 1.x for now, use the image tag `1.1`.
 
 ### Added
 
+- After the upgrade, the page shows a notice one time in each browser. The container log gives the same notice at each start.
 - The snapshot dialog has an optional field for the name of a manual snapshot.
 - On TrueNAS 27, the create wizard and the edit dialog have a **video card** setting: VGA, QXL or VirtIO.
-- Support for TrueNAS Scale 27, made from its source code. It is not tested on a TrueNAS 27 system. Refer to [documentation/access.md](documentation/access.md#truenas-27).
+- Support for TrueNAS Scale 27, made from its source code. It is not tested on a TrueNAS 27 system. Refer to [the TrueNAS 27 notes](https://github.com/perkyquirky/Pademelon/blob/v2.0.0/documentation/access.md#truenas-27).
 
 ### Changed
 

@@ -191,7 +191,10 @@ func (s *Server) handleCapabilities(w http.ResponseWriter, r *http.Request) {
 	enc.SetIndent("", "  ")
 	_ = enc.Encode(map[string]any{
 		"actions": s.actions != nil,
-		"exec":    false, // permanently false for now; see §4
+		// setup is true while a necessary setting is missing. The page
+		// then shows no login button.
+		"setup": len(s.missing) > 0,
+		"exec":  false, // permanently false for now; see §4
 		// How often an open panel refetches its snapshot list, in ms.
 		// 0 means the timer is off: panels fetch on open and on the
 		// refresh button only.

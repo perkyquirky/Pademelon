@@ -6,11 +6,13 @@ CAUTION: Pademelon is for a home LAN. Do not make port 8088 reachable from the i
 
 ## The TrueNAS API key
 
-Pademelon has one level of access. It needs these three things, and it does not start without them:
+Pademelon has one level of access. It needs these three things:
 
 - the address of TrueNAS, in `TRUENAS_HOST`;
 - a TrueNAS API key with `FULL_ADMIN`;
 - a login token.
+
+If one is missing, Pademelon starts in setup mode. The page and the log name the missing setting. Pademelon shows no VMs, and the container shows as not healthy.
 
 [truenas-service-account.md](truenas-service-account.md) tells how to make the key.
 

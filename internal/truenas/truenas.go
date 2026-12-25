@@ -473,7 +473,7 @@ func (c *Client) ensureConnected(ctx context.Context) error {
 	st := c.Status()
 	c.log.Info("TrueNAS middleware ready", "version", version, "full_admin", st.FullAdmin)
 	if st.RolesKnown && !st.FullAdmin {
-		c.log.Warn("the API key does not have FULL_ADMIN; Pademelon stays locked")
+		c.log.Warn("the API key does not have FULL_ADMIN; Pademelon stays locked. Since 2.0, it needs an administrator key, and TRUENAS_USER must name its account")
 	}
 	if c.onReady != nil {
 		c.onReady()

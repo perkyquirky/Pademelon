@@ -917,6 +917,9 @@ select:disabled { opacity: 0.55; cursor: not-allowed; }
 /* The runner name is Latin text. It stays apart from a dataset name in a
    right-to-left line. */
 .task-runner { display: inline-block; unicode-bidi: isolate; }
+dialog#upgrade-dialog { max-width: 520px; font-size: 0.8125rem; line-height: 1.5; }
+#upgrade-dialog ul { padding-inline-start: 20px; }
+#upgrade-dialog a { color: var(--accent-ink, var(--accent)); }
 dialog#tasks-dialog { max-width: 720px; max-height: calc(100vh - 60px); overflow-y: auto; }
 dialog#move-dialog { max-width: 570px; }
 /* The delete and clone dialogs: one row per field, the label on the
@@ -1464,6 +1467,24 @@ dialog#images-dialog { max-width: 570px; }
 </main>
 
 <footer class="foot" id="foot"></footer>
+
+<dialog id="upgrade-dialog" aria-labelledby="upgrade-title">
+  <form method="dialog">
+    <h2 id="upgrade-title" class="card-title" data-i18n="upgrade.title">Pademelon 2.0: check your settings</h2>
+    <p data-i18n="upgrade.intro">If you upgraded from 1.x, your setup can need a change. Pademelon 2.0 needs all of these:</p>
+    <ul>
+      <li data-i18n="upgrade.need_host">the address of TrueNAS, in TRUENAS_HOST</li>
+      <li data-i18n="upgrade.need_key">a TrueNAS API key with FULL_ADMIN, and its account in TRUENAS_USER</li>
+      <li data-i18n="upgrade.need_token">a login token, in PADAMELON_TOKEN_FILE or PADAMELON_TOKEN</li>
+    </ul>
+    <p data-i18n="upgrade.tiers">The three access tiers are gone. A key for snapshots only does not work now.</p>
+    <p id="upgrade-missing" class="users-warn" hidden></p>
+    <p><a href="https://github.com/perkyquirky/Pademelon/releases" target="_blank" rel="noopener noreferrer" data-i18n="upgrade.notes">read the release notes</a></p>
+    <div class="auth-actions">
+      <button type="submit" id="upgrade-ok" autofocus data-i18n="upgrade.ok">OK</button>
+    </div>
+  </form>
+</dialog>
 
 <dialog id="auth-dialog" aria-labelledby="auth-title">
   <form id="auth-form" autocomplete="on">
@@ -2549,6 +2570,7 @@ async function refreshSnapshots(domain, force) {
 // refuses a combination that is not valid, and the toast tells
 // why. Force off is always available to recover.
 let capsActions = false;
+let capsSetup = false; // a necessary setting is missing: no login
 // The server answers the API only after TrueNAS confirms a FULL_ADMIN
 // key. null until the first /api/truenas reply.
 let capsReady = null;
@@ -3050,7 +3072,12 @@ function setReady(ready) {
 // when there is one.
 function paintLocked(statusEl, footEl) {
   const reason = serverText(truenasStatus.reason || "");
-  const detail = truenasStatus.error ? " (" + truenasStatus.error + ")" : "";
+  const missing = (truenasStatus.missing || []).join(", ");
+  const extra = missing || truenasStatus.error;
+  const detail = extra ? " (" + extra + ")" : "";
+  const missingEl = document.getElementById("upgrade-missing");
+  missingEl.hidden = !missing;
+  missingEl.textContent = missing ? tr("upgrade.missing", { list: missing }) : "";
   if (Date.now() >= statusHoldUntil && !selectionTouches(statusEl)) {
     statusEl.className = "status bad";
     statusEl.textContent = statusEl.title = reason + detail;
@@ -3204,6 +3231,7 @@ async function checkCapabilities() {
     if (!res.ok) return;
     const caps = await res.json();
     capsActions = !!caps.actions;
+    capsSetup = !!caps.setup;
     // The open-panel snapshot timer, in ms. 0 means off: panels fetch on
     // open and on the refresh button only.
     capsSnapAutoRefresh = Math.max(0, Number(caps.snapshotAutoRefreshMs) || 0);
@@ -3268,6 +3296,7 @@ authForm.addEventListener("submit", async (e) => {
 // login can still be valid.
 async function startAuth() {
   await checkCapabilities();
+  if (capsSetup) return;
   try {
     const chk = await fetch("/api/auth/check", { cache: "no-store" });
     authOK = chk.ok;
@@ -3281,6 +3310,21 @@ async function startAuth() {
 }
 
 startAuth();
+
+// --- upgrade notice -------------------------------------------------------
+// The server keeps no state, so it cannot know that it was upgraded. Each
+// browser shows the notice one time. Change the value for a new notice.
+const UPGRADE_NOTICE = "2.0";
+const NOTICE_KEY = "pademelon.notice";
+const upgradeDialog = document.getElementById("upgrade-dialog");
+upgradeDialog.addEventListener("close", () => {
+  try { localStorage.setItem(NOTICE_KEY, UPGRADE_NOTICE); } catch (e) {}
+});
+(function showUpgradeNotice() {
+  let seen = "";
+  try { seen = localStorage.getItem(NOTICE_KEY) || ""; } catch (e) {}
+  if (seen !== UPGRADE_NOTICE) upgradeDialog.showModal();
+})();
 
 // --- settings dialog --------------------------------------------------------
 

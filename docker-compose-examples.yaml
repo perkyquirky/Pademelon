@@ -3,8 +3,8 @@
 # this file. documentation/configuration.md gives the full list.
 #
 # Pademelon needs three things: TRUENAS_HOST, a TrueNAS API key with
-# FULL_ADMIN, and a login token. It does not start without them. Refer
-# to documentation/access.md.
+# FULL_ADMIN, and a login token. Without them, it shows no VMs. Refer to
+# documentation/access.md.
 #
 # Each line that starts with "# -" is optional. Remove the "# " to use it.
 # The values in this file are the defaults, except where a comment says

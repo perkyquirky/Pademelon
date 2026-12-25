@@ -23,12 +23,14 @@ func (s *Server) handleTruenasStatus(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 
 	st := s.truenasStatus()
-	_, reason := keyProblem(st)
+	_, reason := s.lockReason()
 	s.writeJSON(w, map[string]any{
 		// ready is true when the API routes answer. reason tells why
 		// they do not.
-		"ready":     reason == "",
-		"reason":    reason,
+		"ready":  reason == "",
+		"reason": reason,
+		// missing names the necessary settings that have no value.
+		"missing":   s.missing,
 		"connected": st.Connected,
 		"version":   st.Version,
 		"error":     st.Error,

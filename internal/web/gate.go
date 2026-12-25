@@ -44,13 +44,22 @@ func keyProblem(st truenas.Status) (code int, reason string) {
 	}
 }
 
+// lockReason is keyProblem for this server. A server that is not set up
+// is locked, whatever the middleware says.
+func (s *Server) lockReason() (code int, reason string) {
+	if len(s.missing) > 0 {
+		return http.StatusServiceUnavailable, setupReason
+	}
+	return keyProblem(s.truenasStatus())
+}
+
 // requireAdminKey refuses each API route, apart from openRoutes, until
 // TrueNAS confirms the key. The check is in one place, so a new route
 // cannot miss it.
 func (s *Server) requireAdminKey(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/api/") && !openRoutes[r.URL.Path] {
-			if code, reason := keyProblem(s.truenasStatus()); reason != "" {
+			if code, reason := s.lockReason(); reason != "" {
 				w.Header().Set("Cache-Control", "no-store")
 				http.Error(w, reason, code)
 				return

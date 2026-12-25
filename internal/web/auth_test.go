@@ -38,8 +38,8 @@ func doGetBody(s *Server, path string, header http.Header) (int, *http.Response,
 }
 
 // TestEmptyTokenRefusesPrivateRoutes checks that a server with no token
-// does not open the private routes. main refuses to start without a
-// token; this is the second protection.
+// does not open the private routes. main starts only the setup page
+// without a token; this is the second protection.
 func TestEmptyTokenRefusesPrivateRoutes(t *testing.T) {
 	s := newTestServer("")
 	for _, path := range []string{"/api/auth/check", "/api/vm/1_alpha/config"} {

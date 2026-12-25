@@ -2,7 +2,7 @@
 
 Pademelon talks to the TrueNAS middleware over its websocket API (JSON-RPC 2.0 over `wss`) with an API key. The key must have `FULL_ADMIN`. This page tells how to make the key, and how to give it to the container.
 
-Pademelon does not start without a key. With a key that does not have `FULL_ADMIN`, it starts, but it is locked and shows the reason. [access.md](access.md#the-truenas-api-key) tells what that means.
+Pademelon needs a key. Without a key, or with a key that does not have `FULL_ADMIN`, it is locked and shows the reason. [access.md](access.md#the-truenas-api-key) tells what that means.
 
 ## Make the key
 
@@ -78,7 +78,7 @@ secrets:
 
 This is [docker-compose.yaml](../docker-compose.yaml).
 
-Pademelon refuses to start without `TRUENAS_HOST`, a key and a login token.
+Pademelon needs `TRUENAS_HOST`, a key and a login token.
 
 ### The certificate
 

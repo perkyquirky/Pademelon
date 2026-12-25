@@ -86,7 +86,7 @@ Tested with Windows Server 2022 and Ubuntu Server 24.04 guests on TrueNAS Scale 
 - A TrueNAS API key with `FULL_ADMIN`
 - A login token that you choose
 
-Pademelon does not start without them. Details: [documentation/access.md](documentation/access.md).
+Without them, Pademelon only tells you what to set. Details: [documentation/access.md](documentation/access.md).
 
 ## Get started
 
