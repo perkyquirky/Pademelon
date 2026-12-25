@@ -8,10 +8,10 @@ To make a release, refer to [documentation/releases.md](documentation/releases.m
 
 ## [2.0.0]
 
-### Upgrade notes
+### Breaking change: read this before you upgrade from 1.x
 
 > [!WARNING]
-> **Read this before you upgrade from 1.x.** A 1.x setup can stop working.
+> Pademelon now needs a TrueNAS API key with `FULL_ADMIN` and a login token. A 1.x setup without them stops working after the upgrade.
 
 Pademelon 2.0 needs all three of these:
 
@@ -21,16 +21,30 @@ Pademelon 2.0 needs all three of these:
 | `TRUENAS_API_KEY_FILE` or `TRUENAS_API_KEY` | A TrueNAS API key with `FULL_ADMIN`. Set `TRUENAS_USER` to the account of the key. |
 | `PADAMELON_TOKEN_FILE` or `PADAMELON_TOKEN` | A login token of 16 characters or more. |
 
-- A setup without a TrueNAS key, or with the scoped `SNAPSHOT_*` key, does not work after the upgrade. Refer to [how to make the key](https://github.com/perkyquirky/Pademelon/blob/v2.0.0/documentation/truenas-service-account.md).
-- If a setting is missing, the page and the container log name it. Pademelon shows no VMs until you set it.
-- To stay on 1.x for now, use the image tag `1.1`.
+These 1.x setups need a change:
+
+- a setup without a TrueNAS API key;
+- a setup with the scoped `SNAPSHOT_*` key;
+- a setup without a login token.
+
+To upgrade:
+
+1. Make an administrator API key. Refer to [how to make the key](https://github.com/perkyquirky/Pademelon/blob/v2.0.0/documentation/truenas-service-account.md).
+2. Set the three settings in your compose file, and set `TRUENAS_USER`. Refer to [the compose file](https://github.com/perkyquirky/Pademelon/blob/v2.0.0/docker-compose.yaml).
+3. Pull the new image, then start the container again.
+
+If a setting is missing, the page and the container log name it. Pademelon shows no VMs until you set it.
+
+To stay on 1.x for now, use the image tag `1.1`.
 
 ### Added
 
 - After the upgrade, the page shows a notice one time in each browser. The container log gives the same notice at each start.
+- Without a necessary setting, Pademelon starts in setup mode. The page tells what to set.
 - The snapshot dialog has an optional field for the name of a manual snapshot.
 - On TrueNAS 27, the create wizard and the edit dialog have a **video card** setting: VGA, QXL or VirtIO.
 - Support for TrueNAS Scale 27, made from its source code. It is not tested on a TrueNAS 27 system. Refer to [the TrueNAS 27 notes](https://github.com/perkyquirky/Pademelon/blob/v2.0.0/documentation/access.md#truenas-27).
+- A security policy, a guide for contributors and an accessibility page.
 
 ### Changed
 
@@ -40,6 +54,7 @@ Pademelon 2.0 needs all three of these:
 - A stopped VM box shows a different background, not faded text.
 - Muted text in the bento and dracula themes has more contrast. Accent text and the focus outline in 5 themes also have more contrast.
 - The guest OS picker has a text in all languages. These translations are machine drafts.
+- The CI uses versions of the GitHub Actions that run on Node.js 24.
 
 ### Fixed
 
@@ -51,7 +66,7 @@ Pademelon 2.0 needs all three of these:
 - The restore dialog starts on the staged mode each time. It shows an error inside the dialog, and one click sends one request.
 - The "not responding" badge and the status dots stay correct after a poll.
 - A text selection in the VM panel stays during a poll. The scheduled snapshots stay after a panel update.
-- The buttons go when the API key loses its role.
+- Without a login, a click on a VM does not count as a failed login.
 - Old finished jobs do not show again in the status line.
 - The copy buttons also work over plain HTTP.
 - The create button waits for the wizard lists.
