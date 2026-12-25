@@ -169,8 +169,8 @@ func (s *Server) handleWizard(w http.ResponseWriter, r *http.Request) {
 // handleVMConfig collects all that the edit dialog shows when it opens.
 // That is the configuration of the VM and its device rows. It is also
 // the bridge and ISO lists of the wizard, which a device edit needs. The
-// middleware VM id comes from the poller's cache, from the TrueNAS
-// prefix of the domain name. It never comes from the request. A VM name
+// middleware VM id comes from the poller's cache: from the domain name,
+// or on TrueNAS 27 from the VM list. It never comes from the request. A VM
 // without a middleware id gets a clear answer: TrueNAS did not make that
 // VM, and there is nothing to edit here.
 func (s *Server) handleVMConfig(w http.ResponseWriter, r *http.Request) {

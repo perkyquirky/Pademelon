@@ -11,6 +11,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -516,12 +517,30 @@ func (c *Client) VMAttachNic(ctx context.Context, vmID, order int, d NicDevice) 
 		"nic_attach": d.Attach,
 	}
 	if d.MAC != "" {
-		attrs["mac"] = d.MAC
+		attrs["mac"] = colonMAC(d.MAC)
 	}
 	if d.TrustGuestRxFilters {
 		attrs["trust_guest_rx_filters"] = true
 	}
 	return c.attachDevice(ctx, vmID, order, attrs)
+}
+
+// bareMACRE matches six hex pairs with ":", "-" or no separator.
+var bareMACRE = regexp.MustCompile(`^([0-9A-Fa-f]{2}[:-]?){5}[0-9A-Fa-f]{2}$`)
+
+// colonMAC writes a MAC address with colons. TrueNAS 27 refuses the
+// other forms. A value that is not a MAC address stays as it is, and
+// the middleware refuses it.
+func colonMAC(mac string) string {
+	if !bareMACRE.MatchString(mac) {
+		return mac
+	}
+	hex := strings.NewReplacer(":", "", "-", "").Replace(mac)
+	pairs := make([]string, 0, 6)
+	for i := 0; i < len(hex); i += 2 {
+		pairs = append(pairs, hex[i:i+2])
+	}
+	return strings.ToLower(strings.Join(pairs, ":"))
 }
 
 // VMAttachDisplay attaches the console. The client always sends web, so
@@ -554,13 +573,22 @@ func (c *Client) VMAttachDisplay(ctx context.Context, vmID, order int, d Display
 }
 
 // NicAttachChoices lists what a NIC can attach to. 25.10 answers with
-// a dict, with one key for each interface. Later builds answer with a
-// list of {value,label} rows. The client accepts both, so a TrueNAS
-// upgrade does not break the drop-down of the wizard.
+// a dict, with one key for each interface. TrueNAS 27 answers with two
+// lists of interfaces, under "BRIDGE" and "MACVLAN". The client also
+// accepts a list of {value,label} rows.
 func (c *Client) NicAttachChoices(ctx context.Context) ([]string, error) {
 	res, err := c.Call(ctx, "vm.device.nic_attach_choices")
 	if err != nil {
 		return nil, err
+	}
+	var grouped struct {
+		Bridge  []string `json:"BRIDGE"`
+		Macvlan []string `json:"MACVLAN"`
+	}
+	if json.Unmarshal(res, &grouped) == nil && (grouped.Bridge != nil || grouped.Macvlan != nil) {
+		out := append(append([]string{}, grouped.Bridge...), grouped.Macvlan...)
+		sort.Strings(out)
+		return out, nil
 	}
 	var asMap map[string]json.RawMessage
 	if json.Unmarshal(res, &asMap) == nil {

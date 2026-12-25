@@ -161,6 +161,8 @@ What VMs exist:
 virsh -c 'qemu+unix:///system?socket=/run/truenas_libvirt/libvirt-sock' list --all
 ```
 
+On TrueNAS 27, the domain name is the UUID of the VM. Use `list --all --title` to see the VM names. Use the UUID in the place of `12_test` in the commands below. A VM that did not start is not in the list.
+
 Is the agent channel up? `state='connected'`; `disconnected` means the agent isn't running inside the guest.
 
 ```shell

@@ -345,7 +345,7 @@ func (s *Store) GuestSSHKeys(domain, user string) ([]string, error) {
 	}
 	var keys agent.SSHKeys
 	err := s.cfg.Conn.WithConnection(func(doms libvirtsrc.Domains) error {
-		dom, err := findDomain(doms, domain)
+		dom, err := s.findDomain(doms, domain)
 		if err != nil {
 			return err
 		}

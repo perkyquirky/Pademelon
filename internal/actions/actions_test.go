@@ -343,6 +343,47 @@ func TestStartGoesThroughTrueNAS(t *testing.T) {
 	}
 }
 
+// TrueNAS 27 does not define a domain before the first start. Such a VM
+// starts through vm.start, and a libvirt start gives the reason.
+func TestStartVMWithoutDomain(t *testing.T) {
+	vm := model.VM{Domain: "7_new", ID: 7, State: "stopped", LibvirtName: "uuid-7", Undefined: true}
+	active := true
+	run := func(want string) (*fakeDomains, *fakeStarter, Job) {
+		fds := &fakeDomains{}
+		st := &fakeStarter{}
+		s, _ := newTestStore(snapWith(vm), &fakeConn{doms: fds}, time.Second)
+		s.cfg.Starter = st
+		s.cfg.StartActive = func() bool { return active }
+		job, err := s.Submit(vm.Domain, ActionStart)
+		if err != nil {
+			t.Fatalf("Submit: %v", err)
+		}
+		return fds, st, waitForJob(t, s, job.ID, want)
+	}
+
+	fds, st, _ := run(StateOK)
+	if len(st.ids) != 1 || st.ids[0] != 7 || len(fds.calls) != 0 {
+		t.Errorf("vm.start ids = %v, libvirt calls = %v; want vm.start 7 only", st.ids, fds.calls)
+	}
+
+	active = false
+	fds, _, done := run(StateFailed)
+	if len(fds.calls) != 0 || !strings.Contains(done.Detail, "only TrueNAS can start it") {
+		t.Errorf("tier 2: libvirt calls = %v, detail %q", fds.calls, done.Detail)
+	}
+}
+
+// The key of a VM on TrueNAS 27 is not the libvirt name.
+func TestFindDomainUsesTheLibvirtName(t *testing.T) {
+	fds := &fakeDomains{}
+	vm := model.VM{Domain: "3_alpine", LibvirtName: "14_alpine_test", State: "running", Running: true}
+	s, _ := newTestStore(snapWith(vm), &fakeConn{doms: fds}, time.Second)
+	dom, err := s.findDomain(fds, "3_alpine")
+	if err != nil || dom.Name != "14_alpine_test" {
+		t.Errorf("findDomain = %q, %v", dom.Name, err)
+	}
+}
+
 func TestRebootOrchestration(t *testing.T) {
 	// Reboot = graceful shutdown → wait until the guest is off → start
 	// again. The fake takes the wait loop from "still running" to "shut

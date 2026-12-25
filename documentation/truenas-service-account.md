@@ -24,6 +24,8 @@ Tier 3 also needs a login token. Refer to [access.md](access.md#the-login-token)
 
 A tier 2 account can only read, make, roll back and delete snapshots. It has the roles `SNAPSHOT_READ`, `SNAPSHOT_WRITE` and `SNAPSHOT_DELETE`, and no other roles.
 
+On TrueNAS 27, also add the role `VM_READ`. It lets Pademelon read the VM list, which TrueNAS 27 does not give through libvirt. It cannot change a VM. Refer to [access.md](access.md#truenas-27). Add `"VM_READ"` to the `roles` list in step 3.
+
 Do not add `POOL_WRITE`. Rollback works with `SNAPSHOT_WRITE` only, and `POOL_WRITE` also allows `pool.export`, `pool.detach`, `pool.remove` and `pool.replace`.
 
 Run these commands as an administrator in the NAS shell. Keep each command on one line. Each step prints a number that the next step needs.

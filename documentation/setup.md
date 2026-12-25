@@ -16,6 +16,7 @@ This guide takes a working TrueNAS Scale host to a running Pademelon dashboard. 
 
   | Version | Support |
   |---|---|
+  | 27.x | Made from the source code of TrueNAS 27.0.1. Not tested on a TrueNAS 27 system. It needs a build of Pademelon after 1.1.1. Refer to [access.md](access.md#truenas-27). |
   | 25.10.x | Tested. Pademelon is built against this version. |
   | 25.04.2 and later 25.04 releases | Supported. |
   | 25.04.0 and 25.04.1 | Not supported. These releases run VMs on Incus, not libvirt, so Pademelon sees no VMs. |

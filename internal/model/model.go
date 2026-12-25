@@ -130,12 +130,19 @@ type Display struct {
 
 // VM is everything Pademelon knows about one virtual machine.
 type VM struct {
-	// Identity. Domain is what libvirt calls it ("12_test"); ID and Name are
-	// that split apart, because TrueNAS names domains "<vm_id>_<vm_name>".
+	// Identity. Domain is the key of the VM in Pademelon, for example
+	// "12_test". ID and Name are the TrueNAS id and name. Before TrueNAS 27,
+	// Domain is also the name in libvirt. LibvirtName is that name on each
+	// release. Without the VM list of TrueNAS 27, Domain is the VM name.
 	Domain string `json:"domain"`
 	ID     int    `json:"id"`
 	Name   string `json:"name"`
 	UUID   string `json:"uuid"`
+
+	LibvirtName string `json:"-"`
+	// Undefined is true for a VM that libvirt does not know. TrueNAS 27
+	// defines a domain only when the VM starts.
+	Undefined bool `json:"-"`
 
 	// Host-side state. Always available, even for a VM with no agent.
 	State   string `json:"state"`

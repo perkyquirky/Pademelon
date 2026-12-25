@@ -9,6 +9,7 @@ To make a release, refer to [documentation/releases.md](documentation/releases.m
 ### Added
 
 - The snapshot dialog has an optional field for the name of a manual snapshot.
+- Support for TrueNAS Scale 27, made from its source code. It is not tested on a TrueNAS 27 system. On TrueNAS 27, the VM list needs an API key with `FULL_ADMIN` or `VM_READ`. Refer to [documentation/access.md](documentation/access.md#truenas-27).
 
 ### Changed
 
@@ -20,6 +21,9 @@ To make a release, refer to [documentation/releases.md](documentation/releases.m
 
 ### Fixed
 
+- On TrueNAS 27, the snapshot list shows the dates and the sizes.
+- On TrueNAS 27, the network list shows the interfaces, not "BRIDGE" and "MACVLAN".
+- A MAC address with hyphens or with no separator goes to TrueNAS with colons. TrueNAS 27 refuses the other forms.
 - The name of a field with a ⓘ hint belongs to the field again. A click on the name does not open the hint, and a screen reader reads the name.
 - A slow reply cannot fill the edit dialog or the console dialog with the data of another VM.
 - The restore dialog starts on the staged mode each time. It shows an error inside the dialog, and one click sends one request.

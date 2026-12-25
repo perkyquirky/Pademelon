@@ -49,11 +49,21 @@ const (
 // guestAgentChannel is the virtio-serial channel TrueNAS adds to every VM.
 const guestAgentChannel = "org.qemu.guest_agent.0"
 
-// domainNameRE splits TrueNAS's "<vm_id>_<vm_name>" domain naming.
+// The states of a VM that is off.
+const (
+	stateStopped = "stopped"
+	stateCrashed = "crashed"
+)
+
+// domainNameRE splits the "<vm_id>_<vm_name>" domain names of TrueNAS 25.
 var domainNameRE = regexp.MustCompile(`^(\d+)_(.+)$`)
 
 // Config is everything the Source needs to know.
 type Config struct {
+	// Definitions gives the VM list of TrueNAS 27. It gives nothing on an
+	// older release, and it can be nil.
+	Definitions func() []model.VM
+
 	// Socket is the libvirt unix socket. On TrueNAS this is the non-standard
 	// /run/truenas_libvirt/libvirt-sock, not /var/run/libvirt/libvirt-sock.
 	Socket string
@@ -427,6 +437,9 @@ func (s *Source) Poll() (model.Snapshot, error) {
 	}
 
 	vms, slowest, slowestTook := s.collect(domains, func(d libvirt.Domain) model.VM { return s.inspect(conn, d) })
+	if s.cfg.Definitions != nil {
+		vms = mergeDefinitions(vms, s.cfg.Definitions())
+	}
 
 	withAgent := 0
 	for _, v := range vms {
@@ -627,6 +640,7 @@ func baseRow(d libvirt.Domain) model.VM {
 	vm := model.VM{
 		Domain:      d.Name,
 		Name:        d.Name,
+		LibvirtName: d.Name,
 		Interfaces:  []model.Iface{},
 		Filesystems: []model.Filesystem{},
 		Updated:     time.Now(),
@@ -691,6 +705,9 @@ func (s *Source) inspect(conn *libvirt.Libvirt, d libvirt.Domain) model.VM {
 
 	dx := parseDomainXML(xmlDesc)
 	vm.UUID = dx.UUID
+	if dx.Title != "" && uuidNamed(d) {
+		vm.Domain, vm.Name = dx.Title, dx.Title
+	}
 	vm.Disks = diskShapes(&dx)
 	vm.Nics = nicShapes(&dx)
 	vm.Display = displayShape(&dx)
@@ -1175,6 +1192,7 @@ func (s *Source) logMemoryStale(domain string, stale bool) {
 type domainXML struct {
 	XMLName xml.Name `xml:"domain"`
 	UUID    string   `xml:"uuid"`
+	Title   string   `xml:"title"` // the VM name on TrueNAS 27
 	Devices struct {
 		Disks []struct {
 			Device string `xml:"device,attr"` // disk, cdrom, floppy, lun
@@ -1337,9 +1355,9 @@ func stateName(state uint8) string {
 	case libvirt.DomainShutdown:
 		return "shutting down"
 	case libvirt.DomainShutoff:
-		return "stopped"
+		return stateStopped
 	case libvirt.DomainCrashed:
-		return "crashed"
+		return stateCrashed
 	case libvirt.DomainPmsuspended:
 		return "suspended"
 	default:

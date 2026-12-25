@@ -249,7 +249,21 @@ func main() {
 	// comes while another nudge waits, and does not queue it.
 	nudge := make(chan struct{}, 1)
 
+	// TrueNAS 27 needs the VM list of the middleware for the VM rows. An
+	// early poll after each login puts the rows in place at once.
+	var definitions func() []model.VM
+	if truenasClient != nil {
+		definitions = truenasClient.Definitions
+		truenasClient.OnReady(func() {
+			select {
+			case nudge <- struct{}{}:
+			default:
+			}
+		})
+	}
+
 	src := libvirtsrc.New(libvirtsrc.Config{
+		Definitions:  definitions,
 		Socket:       *socket,
 		AgentTimeout: *agentTimeout,
 		StatsPeriod:  *statsPeriod,

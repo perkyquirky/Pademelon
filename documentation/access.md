@@ -78,3 +78,23 @@ Who does what:
 - **Configuration** (create, edit, devices, delete) goes through TrueNAS only. TrueNAS writes each VM definition again from its own database at each start, so a change made in libvirt would be lost.
 - **Storage** (snapshots, restore, zvols, tasks) goes through TrueNAS only.
 - **Reboot** does not force a VM off. The TrueNAS restart forces the VM off if it does not stop in time. Pademelon ends the job with a timeout message instead, and does not touch the VM. You then choose to force it off or wait.
+
+## TrueNAS 27
+
+TrueNAS 27 changed how it uses libvirt:
+
+- The name of a libvirt domain is the UUID of the VM. Before TrueNAS 27, the name was `<vm_id>_<vm_name>`.
+- TrueNAS defines a domain only when the VM starts. libvirt does not have a VM that did not start since TrueNAS defined it last.
+- The domain of a stopped VM shows the configuration of its last start.
+
+Pademelon gets the missing data from the VM list of TrueNAS (`vm.query`). This needs an API key with `FULL_ADMIN`, or a scoped key with `VM_READ`.
+
+| Connection to TrueNAS | VM list on TrueNAS 27 | Start of a VM |
+|---|---|---|
+| `FULL_ADMIN` key | All VMs | Through TrueNAS |
+| Scoped key with `VM_READ` | All VMs | Through libvirt, only for a VM that libvirt has |
+| No key, or a scoped key without `VM_READ` | Only the VMs that libvirt has, with no TrueNAS id | Through libvirt |
+
+Without the VM list, a snapshot of a stopped VM uses the disks of its last start. A disk that you added or moved after that start is not in the snapshot. Give a scoped key the `VM_READ` role.
+
+A start through libvirt does not run the start steps of TrueNAS. Use it only when you cannot use a `FULL_ADMIN` key.

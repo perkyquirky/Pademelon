@@ -994,9 +994,14 @@ func (s *Store) execute(doms libvirtsrc.Domains, job *Job) (string, error) {
 	if job.Action == ActionDelete {
 		return s.executeDelete(job)
 	}
-	dom, err := findDomain(doms, job.Domain)
+	dom, err := s.findDomain(doms, job.Domain)
 	if err != nil {
-		return "", err
+		vm := s.lookupVM(s.cfg.Snapshot(), job.Domain)
+		if vm == nil || !vm.Undefined || !errors.Is(err, ErrUnknownDomain) {
+			return "", err
+		}
+		// libvirt does not know this VM, so the VM is off.
+		doms, dom = offDomain{doms}, libvirt.Domain{Name: vm.LibvirtName}
 	}
 	switch job.Action {
 	case ActionStart:
@@ -1415,7 +1420,7 @@ func (s *Store) SweepLoop(ctx context.Context) {
 func (s *Store) forceThaw(ctx context.Context, domain string) {
 	s.cfg.Log.Warn("guest frozen longer than the hold bound; force-thawing", "domain", domain)
 	err := s.cfg.Conn.WithConnection(func(doms libvirtsrc.Domains) error {
-		dom, err := findDomain(doms, domain)
+		dom, err := s.findDomain(doms, domain)
 		if err != nil {
 			return err
 		}
@@ -1439,7 +1444,7 @@ func (s *Store) sweepAgents(ctx context.Context, only map[string]bool) {
 			if vm.State != "running" || vm.Agent != model.AgentOK {
 				continue
 			}
-			dom, err := findDomain(doms, vm.Domain)
+			dom, err := s.findDomain(doms, vm.Domain)
 			if err != nil {
 				continue // not running right now; nothing to thaw
 			}
@@ -1550,11 +1555,12 @@ func (s *Store) middlewareStart(domain string) int {
 	return vm.ID
 }
 
-// startDomain starts one VM. TrueNAS defines the libvirt domain when it
-// creates the VM, and writes it again from its device list at each
-// vm.start. A libvirt start skips that step, so a VM made by the wizard
-// would boot with no disk, no NIC and no display. So a start goes
-// through vm.start when the key may call it, and to libvirt otherwise.
+// startDomain starts one VM. TrueNAS writes the libvirt domain from its
+// device list at each vm.start. TrueNAS 25 also writes it when it creates
+// the VM; TrueNAS 27 does not. A libvirt start skips that step, so a VM
+// made by the wizard would boot with no disk, no NIC and no display. So a
+// start goes through vm.start when the key may call it, and to libvirt
+// otherwise.
 func (s *Store) startDomain(doms libvirtsrc.Domains, dom libvirt.Domain, domain string) (string, error) {
 	if id := s.middlewareStart(domain); id != 0 {
 		ctx, cancel := context.WithTimeout(context.Background(), clocks.VMStartTimeout)
@@ -1631,8 +1637,13 @@ func isAgentGoneErr(err error) bool {
 	return strings.Contains(err.Error(), "Guest agent disappeared")
 }
 
-// findDomain resolves a domain name to its handle.
-func findDomain(doms libvirtsrc.Domains, name string) (libvirt.Domain, error) {
+// findDomain resolves the key of a VM to its libvirt handle. TrueNAS 27
+// names a domain by the UUID of the VM, so the key is not always the name.
+func (s *Store) findDomain(doms libvirtsrc.Domains, key string) (libvirt.Domain, error) {
+	name := key
+	if vm := s.lookupVM(s.cfg.Snapshot(), key); vm != nil && vm.LibvirtName != "" {
+		name = vm.LibvirtName
+	}
 	doms_, _, err := doms.ConnectListAllDomains(1, 0)
 	if err != nil {
 		return libvirt.Domain{}, fmt.Errorf("list domains: %w", err)
@@ -1642,8 +1653,21 @@ func findDomain(doms libvirtsrc.Domains, name string) (libvirt.Domain, error) {
 			return d, nil
 		}
 	}
-	return libvirt.Domain{}, fmt.Errorf("%w: %s not running right now", ErrUnknownDomain, name)
+	return libvirt.Domain{}, fmt.Errorf("%w: %s not running right now", ErrUnknownDomain, key)
 }
+
+// errNotDefined is the answer to a libvirt start of a VM without a domain.
+var errNotDefined = errors.New("libvirt does not have this VM yet, so only TrueNAS can start it; use an administrator key, or start the VM in TrueNAS")
+
+// offDomain answers for a VM that libvirt does not know. The restore of a
+// stopped VM reads the state, and it can start the VM.
+type offDomain struct{ libvirtsrc.Domains }
+
+func (offDomain) DomainGetInfo(libvirt.Domain) (uint8, uint64, uint64, uint16, uint64, error) {
+	return uint8(libvirt.DomainShutoff), 0, 0, 0, 0, nil
+}
+
+func (offDomain) DomainCreate(libvirt.Domain) error { return errNotDefined }
 
 // resume continues a paused guest, or wakes a suspended guest. libvirt
 // refuses DomainResume on a guest in ACPI S3 (pmsuspended). Such a guest

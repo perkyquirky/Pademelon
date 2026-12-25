@@ -42,6 +42,7 @@ import (
 	"github.com/coder/websocket"
 
 	"pademelon/internal/clocks"
+	"pademelon/internal/model"
 )
 
 // apiPath is the websocket endpoint. The legacy /websocket path uses the
@@ -146,6 +147,14 @@ type Client struct {
 
 	stateMu sync.RWMutex
 	state   Status
+
+	// onReady runs after each good login. See OnReady.
+	onReady func()
+
+	// defs is the last good answer of Definitions.
+	defsMu     sync.Mutex
+	defs       []model.VM
+	defsFailed bool
 }
 
 // New checks the configuration that it can check without a dial. A
@@ -224,6 +233,10 @@ func (c *Client) timeout() time.Duration {
 	}
 	return clocks.MiddlewareTimeout
 }
+
+// OnReady sets a function that runs after each good login. Set it before
+// Run starts.
+func (c *Client) OnReady(fn func()) { c.onReady = fn }
 
 // Status is a snapshot of the connection state for readers.
 func (c *Client) Status() Status {
@@ -450,6 +463,9 @@ func (c *Client) ensureConnected(ctx context.Context) error {
 	}
 	st := c.Status()
 	c.log.Info("TrueNAS middleware ready", "version", version, "full_admin", st.FullAdmin)
+	if c.onReady != nil {
+		c.onReady()
+	}
 	return nil
 }
 
@@ -712,7 +728,7 @@ type zfsProp struct {
 // server. It makes one call for each dataset, never one query for the
 // whole pool.
 func (c *Client) Snapshots(ctx context.Context, dataset string) ([]Snapshot, error) {
-	res, err := c.Call(ctx, "pool.snapshot.query", [][]any{{"dataset", "=", dataset}}, map[string]any{})
+	res, err := c.Call(ctx, "pool.snapshot.query", [][]any{{"dataset", "=", dataset}}, snapshotListOptions)
 	if err != nil {
 		return nil, err
 	}
@@ -743,6 +759,15 @@ func (c *Client) Snapshots(ctx context.Context, dataset string) ([]Snapshot, err
 		out = append(out, s)
 	}
 	return out, nil
+}
+
+// snapshotListOptions are the query options for Snapshots. TrueNAS 27
+// sends no ZFS property unless the query asks for it. 25.10 sends all
+// properties by default, and this list makes its reply smaller.
+var snapshotListOptions = map[string]any{
+	"extra": map[string]any{
+		"properties": []string{"creation", "used", "referenced"},
+	},
 }
 
 // Datasets lists the pool datasets that the settings dialog offers for

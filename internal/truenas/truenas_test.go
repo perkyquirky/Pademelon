@@ -42,6 +42,8 @@ type fakeMiddleware struct {
 	vmRows        []map[string]any            // canned rows for vm.query
 	vmCreates     []map[string]any            // captured vm.create payloads
 	nextVMID      int                         // id vm.create hands back; 0 means derive
+	version       string                      // the system.version reply; empty is 25.10
+	snapshotOpts  []string                    // the options of each pool.snapshot.query
 	vmDeletes     []int                       // ids captured via vm.delete
 	vmStarts      [][]any                     // params captured via vm.start
 	deleteZvols   []bool                      // the zvols flag each delete carried
@@ -191,6 +193,11 @@ func newFake(t *testing.T, tls bool) *fakeMiddleware {
 					_ = conn.Write(ctx, websocket.MessageText, note)
 				}
 				result = "TrueNAS-TEST-25.10.5"
+				f.mu.Lock()
+				if f.version != "" {
+					result = f.version
+				}
+				f.mu.Unlock()
 			case "core.ping":
 				result = nil
 				f.reply(conn, req.ID, result)
@@ -211,6 +218,7 @@ func newFake(t *testing.T, tls bool) *fakeMiddleware {
 				_ = json.Unmarshal(wrapper[0], &filters)
 				ds, _ := filters[0][2].(string)
 				f.mu.Lock()
+				f.snapshotOpts = append(f.snapshotOpts, string(wrapper[1]))
 				canned := f.snapshots[ds]
 				f.mu.Unlock()
 				items := []map[string]any{}
