@@ -1,0 +1,47 @@
+# Build the website and the demo, and publish them to GitHub Pages.
+# The demo uses the real page of Pademelon, so a change of the page also
+# publishes the website again. Refer to site/build.py.
+
+name: pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "site/**"
+      - "internal/web/index.html"
+      - "internal/web/i18n.js"
+      - "internal/web/i18n.go"
+      - "internal/web/i18n/*.json"
+      - "images/icons/**"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One publish at a time. A publish that started must end.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/configure-pages@v6
+      - name: Build the website
+        run: python3 site/build.py _site
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+      - id: deploy
+        uses: actions/deploy-pages@v5

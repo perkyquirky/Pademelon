@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pademelon: a dashboard for TrueNAS SCALE virtual machines</title>
+<meta name="description" content="Pademelon is a free, open source web dashboard for the virtual machines on TrueNAS SCALE. See inside each guest, take clean snapshots, and create, clone and move VMs.">
+<link rel="canonical" href="https://perkyquirky.github.io/Pademelon/">
+<link rel="icon" href="img/pademelon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="img/pademelon.png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Pademelon">
+<meta property="og:title" content="Pademelon: a dashboard for TrueNAS SCALE virtual machines">
+<meta property="og:description" content="See inside each guest, take clean snapshots, and create, clone and move VMs. Free and open source.">
+<meta property="og:url" content="https://perkyquirky.github.io/Pademelon/">
+<meta property="og:image" content="https://perkyquirky.github.io/Pademelon/img/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The Pademelon dashboard with six virtual machines, and the pixel art mascot behind it.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="fonts/atkinson-hyperlegible-next.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "Pademelon",
+  "description": "A web dashboard for the virtual machines on TrueNAS SCALE.",
+  "url": "https://perkyquirky.github.io/Pademelon/",
+  "image": "https://perkyquirky.github.io/Pademelon/img/share.png",
+  "applicationCategory": "UtilitiesApplication",
+  "operatingSystem": "TrueNAS SCALE",
+  "license": "https://www.gnu.org/licenses/gpl-3.0.html",
+  "downloadUrl": "https://github.com/perkyquirky/Pademelon/releases/latest",
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+}
+</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+
+<div class="hero">
+  <header class="wrap top">
+    <a class="brand" href="./"><img src="img/pademelon.svg" alt="" width="36" height="36">Pademelon</a>
+    <nav aria-label="Site">
+      <a href="#features">Features</a>
+      <a href="#install">Install</a>
+      <a href="https://github.com/perkyquirky/Pademelon/blob/stable/documentation/README.md">Docs</a>
+      <a href="https://github.com/perkyquirky/Pademelon">GitHub</a>
+    </nav>
+  </header>
+  <div class="wrap intro">
+    <h1>A better dashboard for the VMs on your TrueNAS</h1>
+    <p>Pademelon shows what happens inside each virtual machine. It also lets you start, snapshot, clone, edit and move them, all from one page. It is one container on your NAS, free and open source.</p>
+    <p class="actions">
+      <a class="button" href="demo/">Try the demo</a>
+      <a class="button plain" href="#install">Install it</a>
+    </p>
+    <p class="small">The demo is the real interface with sample data. It runs in your browser.</p>
+  </div>
+  <div class="wrap stage">
+    <img class="peek" src="img/pademelon.svg" alt="" width="300" height="300">
+    <a class="window" href="demo/" aria-label="Open the demo">
+      <img src="img/main.webp" srcset="img/main-1000.webp 1000w, img/main.webp 2000w" sizes="(max-width: 560px) 150vw, (max-width: 1240px) 92vw, 1176px" width="2000" height="1344" fetchpriority="high"
+        alt="The dashboard. A list of six VMs shows the CPU, memory and address of each. The open VM, docker-host, shows its operating system, drives, network, storage and snapshots.">
+    </a>
+  </div>
+</div>
+
+<main id="main">
+  <section id="features" class="wrap split">
+    <div>
+      <h2>It looks inside each VM</h2>
+      <p>TrueNAS gives each VM a channel for the QEMU guest agent, but the TrueNAS interface does not use it. Pademelon does. Install the agent in a VM, and you see what the guest sees.</p>
+      <dl>
+        <dt>Addresses and system</dt>
+        <dd>The IP addresses, the hostname, and the OS with its kernel or build.</dd>
+        <dt>Storage</dt>
+        <dd>The usage of each partition, with a note when one is 90% full.</dd>
+        <dt>Load</dt>
+        <dd>CPU, memory, and the live speed of each disk and network card.</dd>
+        <dt>Clock</dt>
+        <dd>The difference between the guest clock and the host clock, with a button to correct it.</dd>
+        <dt>Users</dt>
+        <dd>The people who are logged in. You get a warning before you shut down a VM that someone uses.</dd>
+      </dl>
+    </div>
+    <img class="shot" src="img/guest.webp" width="1552" height="1544" loading="lazy" alt="The panel of a Windows Server 2022 VM. The clock is 41 seconds off, Administrator is logged in, and drive C is almost full.">
+  </section>
+
+  <section class="tint">
+    <div class="wrap split flip">
+      <div>
+        <h2>Snapshots with a guest freeze</h2>
+        <p>A snapshot of a running disk is like a power cut. Most systems recover, but a database can lose its last writes.</p>
+        <p>Pademelon first asks the guest to flush and freeze its filesystems. Then TrueNAS takes the ZFS snapshot, and the guest continues.</p>
+        <ul>
+          <li>Take a snapshot now, with a name that you choose.</li>
+          <li>Make scheduled tasks, with or without the freeze. The calendar shows the next runs.</li>
+          <li>Restore in safe steps: shut down, confirm that the VM is off, roll back, start again.</li>
+          <li>Each snapshot is a normal ZFS snapshot, so TrueNAS shows it too.</li>
+        </ul>
+      </div>
+      <div class="stack">
+        <img class="shot" src="img/job.webp" width="1040" height="324" loading="lazy" alt="A snapshot job with three steps: prepare guest, take snapshot, resume guest.">
+        <img class="shot" src="img/schedule.webp" width="1800" height="1268" loading="lazy" alt="The schedule editor, with the cron fields, a calendar, and a list of the next runs.">
+      </div>
+    </div>
+  </section>
+
+  <section class="wrap">
+    <h2>Create, change and repair VMs</h2>
+    <div class="cols">
+      <div>
+        <h3>Create</h3>
+        <p>Start from an ISO or from a disk image. Pademelon reads qcow2, vmdk, vhdx, vdi, qed, raw and img files. Upload the file, or give a URL.</p>
+      </div>
+      <div>
+        <h3>Clone</h3>
+        <p>Copy a VM, and give each new disk a name that makes sense.</p>
+      </div>
+      <div>
+        <h3>Move a disk</h3>
+        <p>Stop the VM, then move a disk to another dataset or pool. Its snapshots and its tasks go with it.</p>
+      </div>
+      <div>
+        <h3>Edit</h3>
+        <p>Change the CPU, the memory, the firmware, and the network, disk, CD-ROM and display devices.</p>
+      </div>
+      <div>
+        <h3>Open the console</h3>
+        <p>Use the VNC console in a browser tab. Paste a password or a command as key presses, with 23 keyboard layouts.</p>
+      </div>
+      <div>
+        <h3>Get back in</h3>
+        <p>Reset a guest password or add an SSH key from the panel. The guest agent does the work, so you do not need a login.</p>
+      </div>
+    </div>
+    <p class="more"><a href="https://github.com/perkyquirky/Pademelon/tree/stable#features">Read the full list of features</a></p>
+  </section>
+
+  <section class="plum">
+    <div class="wrap">
+      <h2>15 themes, 13 languages, and your phone</h2>
+      <p>The page works on a small screen, with a keyboard only, and with a screen reader. Five of the themes:</p>
+      <ul class="phones">
+        <li><img src="img/phone-lotus-garden.webp" width="780" height="1520" loading="lazy" alt="Pademelon on a phone in a pale green and red theme.">Lotus garden</li>
+        <li><img src="img/phone-deep-forest-night.webp" width="780" height="1520" loading="lazy" alt="Pademelon on a phone in a dark green theme.">Deep forest night</li>
+        <li><img src="img/phone-tropical-punch.webp" width="780" height="1520" loading="lazy" alt="Pademelon on a phone in a cream and orange theme.">Tropical punch</li>
+        <li><img src="img/phone-cinder-rose.webp" width="780" height="1520" loading="lazy" alt="Pademelon on a phone in a dark rose theme.">Cinder rose</li>
+        <li><img src="img/phone-bento.webp" width="780" height="1520" loading="lazy" alt="Pademelon on a phone in a white and indigo theme.">Bento</li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="install" class="wrap split wide">
+    <div>
+      <h2>Install it</h2>
+      <ol>
+        <li><strong>Install the guest agent</strong> in each VM. On Debian and Ubuntu the package is <code>qemu-guest-agent</code>. On Windows, use the virtio-win guest tools.</li>
+        <li><strong>Make an API key</strong> in TrueNAS, in Credentials, API Keys. The user of the key must be a full administrator.</li>
+        <li>
+          <strong>Get the files.</strong> Open a shell on the NAS, go to a folder on your pool, and run:
+          <div class="code">
+            <button type="button" data-copy="get">Copy</button>
+<pre tabindex="0"><code id="get">curl -LO https://raw.githubusercontent.com/perkyquirky/Pademelon/stable/docker-compose.yaml
+openssl rand -hex 32 > pademelon_token.txt
+nano truenas_api_key.txt   # paste the API key, then save</code></pre>
+          </div>
+        </li>
+        <li><strong>Set your values</strong> in <code>docker-compose.yaml</code>: <code>TZ</code>, <code>TRUENAS_HOST</code> and <code>TRUENAS_USER</code>.</li>
+        <li>
+          <strong>Start it:</strong>
+          <div class="code">
+            <button type="button" data-copy="up">Copy</button>
+<pre tabindex="0"><code id="up">sudo docker compose up -d</code></pre>
+          </div>
+        </li>
+        <li><strong>Open</strong> <code>http://&lt;your-nas&gt;:8088</code> and log in with the token from <code>pademelon_token.txt</code>.</li>
+      </ol>
+      <p>You can also use a TrueNAS custom app or Dockge. The <a href="https://github.com/perkyquirky/Pademelon/blob/stable/documentation/setup.md">setup guide</a> has each step, with a check at the end.</p>
+    </div>
+    <aside aria-labelledby="know">
+      <h2 id="know">Know this first</h2>
+      <h3>It is for your home network</h3>
+      <p>Do not make Pademelon reachable from the internet. The login is not made for that.</p>
+      <h3>The key is powerful</h3>
+      <p>The API key needs <code>FULL_ADMIN</code>, so it can change all of your NAS. Keep the key and the login token secret.</p>
+      <h3>You can turn the changes off</h3>
+      <p>Remove one line from the compose file for a read-only dashboard.</p>
+      <h3>TrueNAS versions</h3>
+      <table>
+        <tbody>
+          <tr><th scope="row">27</th><td>Support is new, and not tested on a real system</td></tr>
+          <tr><th scope="row">25.10</th><td>Tested</td></tr>
+          <tr><th scope="row">25.04.2 and later 25.04</th><td>Supported</td></tr>
+          <tr><th scope="row">25.04.0, 25.04.1</th><td>Not supported</td></tr>
+        </tbody>
+      </table>
+    </aside>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap foot">
+    <img src="img/pademelon.svg" alt="The Pademelon mascot, a small purple marsupial in pixel art." width="120" height="120">
+    <div>
+      <h2>What is a pademelon?</h2>
+      <p>A small marsupial, related to the kangaroo and the wallaby. It carries its young in a pouch, as a hypervisor carries a VM. It is also adorable.</p>
+    </div>
+    <nav aria-label="Project">
+      <a href="https://github.com/perkyquirky/Pademelon">Source code</a>
+      <a href="https://github.com/perkyquirky/Pademelon/releases">Releases</a>
+      <a href="https://github.com/perkyquirky/Pademelon/issues">Report a problem</a>
+      <a href="https://github.com/perkyquirky/Pademelon/blob/stable/documentation/troubleshooting.md">Troubleshooting</a>
+      <a href="https://github.com/perkyquirky/Pademelon/blob/stable/documentation/ai-use.md">How this project uses AI</a>
+    </nav>
+    <p class="small">Pademelon is a hobby project under the GPL-3.0 licence. It is not a product of TrueNAS or iXsystems. This website does not track you.</p>
+  </div>
+</footer>
+
+<script>
+for (const button of document.querySelectorAll("[data-copy]")) {
+  button.addEventListener("click", async () => {
+    const code = document.getElementById(button.dataset.copy);
+    try {
+      await navigator.clipboard.writeText(code.textContent);
+      button.textContent = "Copied";
+      setTimeout(() => { button.textContent = "Copy"; }, 1500);
+    } catch (e) {
+      // Without the clipboard, select the text so that the user can copy it.
+      getSelection().selectAllChildren(code);
+    }
+  });
+}
+</script>
+</body>
+</html>

@@ -59,6 +59,21 @@ Some values are in two places. A test fails if they disagree:
 
 The texts of the pages are in `internal/web/i18n/*.json`. To add a text, a language or a correction, follow [the translation guide](../internal/web/i18n/README.md).
 
+## The website
+
+`site/` has the website at <https://perkyquirky.github.io/Pademelon/>. `site/build.py` makes it, with no packages to install.
+
+The demo is the real `internal/web/index.html`. `site/demo/demo.js` takes the place of the server and answers each API call with sample data. When you add or change an API route that the page uses, change `demo.js` too.
+
+To see the website on your computer:
+
+```bash
+python3 site/build.py /tmp/pademelon-site
+python3 -m http.server -d /tmp/pademelon-site 8000
+```
+
+The output folder must be empty or new. A push to `main` that changes the website or the page publishes the website again (`.github/workflows/pages.yml`).
+
 ## Third-party code and generated files
 
 - `internal/web/novnc` is an unchanged copy of noVNC. Update it with `scripts/update-novnc.sh <tag>`, and review the diff. CI does not update it. A test checks the tree against its `PROVENANCE` hash.
