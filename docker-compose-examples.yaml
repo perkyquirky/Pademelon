@@ -79,6 +79,12 @@ services:
       # on your LAN.
       # - PADAMELON_IMAGE_URL_ALLOW_LAN=false
 
+      # The listen address in the container. The healthcheck uses it too.
+      # If you change the port, change the right side of the ports line.
+      # To change only the port on the NAS, change the left side of the
+      # ports line, and do not set this variable.
+      # - PADAMELON_LISTEN=:8088
+
       # --- Logs --------------------------------------------------------
       # debug, info, warn or error. Refer to documentation/configuration.md.
       # - PADAMELON_LOG_LEVEL=info
@@ -119,8 +125,8 @@ services:
       # Mount the file in volumes too.
       # - "-truenas-ca-file=/certs/truenas-ca.pem"
 
-      # The listen address in the container. Change the ports line to
-      # change the port on the NAS.
+      # The listen address in the container. Use PADAMELON_LISTEN above
+      # instead. The healthcheck does not see this flag.
       # - "-listen=:8088"
 
       # The path of the libvirt socket. Change it only if TrueNAS moves

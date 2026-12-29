@@ -6,6 +6,10 @@ To make a release, refer to [documentation/releases.md](documentation/releases.m
 
 ## [Unreleased]
 
+### Added
+
+- The `PADAMELON_LISTEN` variable sets the listen address, for example `:9000`. The Docker healthcheck reads it too, so it probes the correct port. The `-listen` flag still works, and it wins over the variable.
+
 ## [2.0.0]
 
 ### Breaking change: read this before you upgrade from 1.x

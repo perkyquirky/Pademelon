@@ -41,7 +41,7 @@ var version = "dev"
 
 func main() {
 	var (
-		listen       = flag.String("listen", ":8088", "address to serve the dashboard on")
+		listen       = flag.String("listen", ":8088", "address to serve the dashboard on (default: $PADAMELON_LISTEN, then :8088)")
 		socket       = flag.String("socket", "/run/truenas_libvirt/libvirt-sock", "path to the libvirt unix socket")
 		interval     = flag.Duration("interval", clocks.DefaultPollInterval, "how often to poll libvirt")
 		agentTimeout = flag.Duration("agent-timeout", clocks.DefaultAgentTimeout, "how long to allow one guest agent command, e.g. 5s")
@@ -63,6 +63,11 @@ func main() {
 		healthcheck  = flag.Bool("healthcheck", false, "probe a running instance and exit 0 or 1")
 	)
 	flag.Parse()
+
+	// The Docker healthcheck is a second process. It does not see the flags
+	// of the first one, but it sees the same environment. So the probe finds
+	// a port that the variable sets.
+	*listen = flagOrEnv("listen", *listen, "PADAMELON_LISTEN")
 
 	// These two modes need no configuration, so they run before the checks.
 	if *showVersion {

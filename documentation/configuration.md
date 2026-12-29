@@ -8,7 +8,7 @@ Most settings are command-line flags. Some flags also read an environment variab
 
 | Flag | Variable | Default | What it sets |
 |---|---|---|---|
-| `-listen` | — | `:8088` | The address that the dashboard listens on. |
+| `-listen` | `PADAMELON_LISTEN` | `:8088` | The address that the dashboard listens on, for example `:9000`. Use the variable, so that the healthcheck probes the same port. |
 | `-socket` | — | `/run/truenas_libvirt/libvirt-sock` | The path to the libvirt socket. |
 | `-interval` | — | `30s` | How often Pademelon polls libvirt. Refer to [Timers](#timers). |
 | `-agent-timeout` | — | `5s` | The longest time for one guest agent command. |
@@ -41,7 +41,7 @@ Rules for the values:
 
 - `-interval`, `-agent-timeout` and `-stats-period` are Go durations with a unit: write `5s`, not `5`. A value below one second is refused, because libvirt takes whole seconds. `-stats-period=0s` is the one exception.
 - A boolean variable takes `true`, `false`, `1` or `0`. Other values stop the start with an error.
-- If you change `-listen`, change the `HEALTHCHECK` line in the Dockerfile too. If you do not, Docker probes the old port.
+- To change the port in the container, set `PADAMELON_LISTEN`. The healthcheck reads it too. The healthcheck does not see the `-listen` flag, so with the flag Docker probes the old port. After you change the port, change the right side of the `ports` line too.
 
 Without a login token, a TrueNAS address or an API key, Pademelon starts in setup mode. Refer to [access.md](access.md#the-truenas-api-key).
 

@@ -1,6 +1,9 @@
 package main
 
 import (
+	"flag"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
@@ -289,5 +292,44 @@ func TestResolveImageURLAllowLAN(t *testing.T) {
 				t.Errorf("resolveImageURLAllowLAN = %v, want %v", got, tc.want)
 			}
 		})
+	}
+}
+
+// TestListenAddress checks the order for the listen address: the flag, then
+// $PADAMELON_LISTEN, then the default. It also checks that the healthcheck
+// probes the address from the variable.
+func TestListenAddress(t *testing.T) {
+	old := flag.CommandLine
+	t.Cleanup(func() { flag.CommandLine = old })
+	flag.CommandLine = flag.NewFlagSet("test", flag.ContinueOnError)
+	listen := flag.String("listen", ":8088", "")
+	resolve := func() string { return flagOrEnv("listen", *listen, "PADAMELON_LISTEN") }
+
+	t.Setenv("PADAMELON_LISTEN", "")
+	if got := resolve(); got != ":8088" {
+		t.Errorf("default = %q, want :8088", got)
+	}
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/healthz" {
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+	addr := srv.Listener.Addr().String()
+	t.Setenv("PADAMELON_LISTEN", addr)
+	if got := resolve(); got != addr {
+		t.Errorf("env = %q, want %q", got, addr)
+	}
+	if code := probe(resolve()); code != 0 {
+		t.Errorf("probe of the env address = %d, want 0", code)
+	}
+
+	// The flag wins, also when its value is the default.
+	if err := flag.Set("listen", ":8088"); err != nil {
+		t.Fatal(err)
+	}
+	if got := resolve(); got != ":8088" {
+		t.Errorf("flag = %q, want :8088", got)
 	}
 }
