@@ -1,3 +1,19 @@
+<p align="center">
+  <b>English</b> ·
+  <a href="documentation/readme/README.zh-Hans.md">简体中文</a> ·
+  <a href="documentation/readme/README.ja.md">日本語</a> ·
+  <a href="documentation/readme/README.ko.md">한국어</a> ·
+  <a href="documentation/readme/README.hi.md">हिन्दी</a> ·
+  <a href="documentation/readme/README.fr.md">Français</a> ·
+  <a href="documentation/readme/README.de.md">Deutsch</a> ·
+  <a href="documentation/readme/README.es.md">Español</a> ·
+  <a href="documentation/readme/README.it.md">Italiano</a> ·
+  <a href="documentation/readme/README.ru.md">Русский</a> ·
+  <a href="documentation/readme/README.pt-BR.md">Português (Brasil)</a> ·
+  <a href="documentation/readme/README.pl.md">Polski</a> ·
+  <a href="documentation/readme/README.ar.md">العربية</a>
+</p>
+
 # Pademelon
 
 [Website](https://perkyquirky.github.io/Pademelon/) · [Demo with sample data](https://perkyquirky.github.io/Pademelon/demo/)
