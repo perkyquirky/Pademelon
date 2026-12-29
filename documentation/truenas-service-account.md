@@ -56,6 +56,7 @@ services:
       - "8088:8088"
     environment:
       - TZ=Europe/London
+      - PADAMELON_LISTEN=:8088
       - TRUENAS_HOST=192.168.1.100
       - TRUENAS_USER=truenas_admin
       - TRUENAS_API_KEY_FILE=/run/secrets/truenas_api_key

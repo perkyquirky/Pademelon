@@ -52,7 +52,7 @@ Pademelon refuses to start for these settings. The log line tells the problem:
 - A theme name that does not exist.
 - A cron line that is not valid.
 
-The container time zone comes from `TZ`, for example `TZ=Europe/London`. Set it to the time zone of the NAS. Freeze tasks and the trim schedule run on this clock, and snapshot names use it.
+The container time zone comes from `TZ`, for example `TZ=Europe/London`. Set it to the time zone of the NAS. Without it, Pademelon uses UTC. Freeze tasks and the trim schedule run on this clock, and snapshot names use it.
 
 ## Logs
 

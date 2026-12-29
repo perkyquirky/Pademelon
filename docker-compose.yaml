@@ -34,9 +34,14 @@ services:
     user: "0:0"
 
     environment:
-      # The time zone of the NAS, for example Europe/London. Freeze tasks,
-      # trims and snapshot names use this clock.
+      # Set this to the time zone of the NAS, for example Europe/London.
+      # Freeze tasks, trims and snapshot names use this clock. With the
+      # wrong zone, they run at the wrong time.
       - TZ=Etc/UTC
+      # The port in the container. The healthcheck uses it too. If you
+      # change it, change the right side of the ports line to match.
+      # Version 2.0 and older ignore this line.
+      - PADAMELON_LISTEN=:8088
       # The login token.
       - PADAMELON_TOKEN_FILE=/run/secrets/pademelon_token
       # Remove this line for a read-only dashboard.

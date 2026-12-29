@@ -33,8 +33,9 @@ services:
     user: "0:0"
 
     environment:
-      # The time zone of the NAS, for example Europe/London. Freeze tasks,
-      # trims and snapshot names use this clock.
+      # Set this to the time zone of the NAS, for example Europe/London.
+      # Freeze tasks, trims and snapshot names use this clock. With the
+      # wrong zone, they run at the wrong time.
       - TZ=Etc/UTC
 
       # --- Login token -------------------------------------------------

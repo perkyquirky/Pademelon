@@ -6,9 +6,16 @@ To make a release, refer to [documentation/releases.md](documentation/releases.m
 
 ## [Unreleased]
 
+## [2.1.0]
+
 ### Added
 
-- The `PADAMELON_LISTEN` variable sets the listen address, for example `:9000`. The Docker healthcheck reads it too, so it probes the correct port. The `-listen` flag still works, and it wins over the variable.
+- The `PADAMELON_LISTEN` variable changes the port in the container, for example `PADAMELON_LISTEN=:9000`. Change the right side of the `ports` line to match, for example `"9000:9000"`. The default is still 8088, so an existing setup needs no change.
+- The Docker healthcheck reads `PADAMELON_LISTEN` too, so it probes the correct port. It does not see the `-listen` flag. The flag still works, and it wins over the variable.
+
+### Changed
+
+- The compose files and the setup guide show `PADAMELON_LISTEN`, and tell why `TZ` must be the time zone of the NAS. Without `TZ`, Pademelon uses UTC, and the schedules run at the wrong local time.
 
 ## [2.0.0]
 

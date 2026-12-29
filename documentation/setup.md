@@ -96,6 +96,7 @@ services:
     user: "0:0"
     environment:
       - TZ=Europe/London
+      - PADAMELON_LISTEN=:8088
       - TRUENAS_HOST=192.168.1.100
       - TRUENAS_USER=truenas_admin
       - TRUENAS_API_KEY_FILE=/run/secrets/truenas_api_key
@@ -118,11 +119,13 @@ You can give the values in the compose file, with `PADAMELON_TOKEN` and `TRUENAS
 
 `PADAMELON_ALLOW_ACTIONS=true` turns on the buttons that change VMs. Remove the line for a read-only dashboard.
 
-Three lines are more important than they look:
+These lines are more important than they look:
 
+- **`TZ`** is the clock for freeze tasks, trims and snapshot names. Set it to the time zone of the NAS. Without it, Pademelon uses UTC, and the schedules run at the wrong local time.
 - **`volumes`** gives the container the libvirt socket. TrueNAS puts the socket in `/run/truenas_libvirt`, not in the usual `/var/run/libvirt`. Mount the directory, not the socket file. libvirtd deletes and makes the socket again when it restarts, and a mounted file then points at nothing.
 - **`user: "0:0"`** lets the container open the socket. Without this line, the header stays red. [access.md](access.md#the-libvirt-socket) tells why Pademelon needs this access.
-- **`ports`** publishes the dashboard on port 8088.
+- **`ports`** publishes the dashboard on port 8088. To use a different port on the NAS, change only the left side, for example `"9000:8088"`.
+- **`PADAMELON_LISTEN`** sets the port in the container. Most setups do not need a change. If you change it, change the right side of the `ports` line to match, for example `PADAMELON_LISTEN=:9000` and `"9000:9000"`. The healthcheck follows the variable. Version 2.0 and older ignore it.
 
 The repository has two compose files. [docker-compose.yaml](../docker-compose.yaml) is the file above. [docker-compose-examples.yaml](../docker-compose-examples.yaml) shows each option. [configuration.md](configuration.md) lists all settings.
 
